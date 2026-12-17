@@ -19,11 +19,15 @@ npm run mobile:android
 
 ## Current native workflows
 
-- **Home:** concurrent Focus and Background sessions, pause/resume/mode changes, focus groups, inactivity review, and focus/background/gross/unique/unassigned metrics.
-- **Explore:** life areas and activities, with tracking entry points.
-- **Plan:** time-block schedules, recurring rules, occurrence generation/completion, schedule editing/cancellation, a seven-day date filter, and Android local reminders for timed occurrences.
-- **Timeline:** recent sessions and append-only historical correction UI.
-- **Inbox:** offline quick capture.
+- **Home:** concurrent Focus and Background sessions, focus groups, inactivity review, duration metrics, today’s schedule, and active life areas.
+- **Explore:** life-area and activity hierarchy with tracking entry points.
+- **Library:** create and browse the full existing node vocabulary (life areas, activities, subjects, pursuits, actions, tasks, resources, notes, ideas, people, places, events, artifacts, moments, topics, chapters, projects, and things), including optional parent containment.
+- **Graph:** inspect incoming/outgoing relationships, create links, and remove links with an append-only event/change-log record.
+- **Search:** offline global search across node titles, descriptions, and properties, grouped by node type, with direct relationship inspection.
+- **Plan:** time-block schedules, recurrence rules, occurrence generation/completion, schedule editing/cancellation, seven-day planning, and Android local reminders.
+- **Calendar:** month grid and selected-day agenda for schedules and recurrence occurrences.
+- **Timeline:** horizontally scrollable day/week actual-activity lanes for concurrent sessions, range-specific Focus/Background/unclassified metrics, and append-only historical correction UI. A shared TypeScript engine reconstructs actual intervals, pauses, unassigned gaps, events, and contextual hierarchy scope.
+- **Inbox:** offline title/body capture, transactional conversion into Notes, Ideas, or Tasks, and archive.
 - **Data:** passphrase-encrypted backup export and non-destructive merge restore.
 
 All records are stored locally in SQLite. Tracking, planning and recurrence domain rules are ports of the existing FastAPI implementation and contracts in `mal-func/task-manager`; SQLite repositories and React Native screens are mobile-specific adapters.
@@ -46,8 +50,11 @@ GitHub Actions additionally generates an Android native project and builds an AR
 
 - Physical Android device/emulator interaction, notification delivery and persistence testing.
 - Backup/restore round-trip tests, wrong-passphrase tests, and large-backup performance tests.
-- Full calendar views and richer recurrence-rule editing.
-- Sync transport/server adapter, conflict persistence/resolution UI, and web-app integration.
-- Cross-platform parity tests against the complete backend integration suite.
+- Planned-vs-actual and contextual timeline projections, event markers, and full timeline interaction parity.
+- Full node detail/edit/archive workflows, arbitrary relationship properties, spatial graph layout, and dedicated People/Social/Milestones/Resources workspaces.
+- Complete recurrence-rule editing/lifecycle and calendar-to-plan editing flows.
+- Authenticated sync transport/server adapter, conflict persistence/resolution UI, and web-app integration. The current change log is a local foundation, not a working sync client.
+- Backup/restore round-trip, wrong-passphrase, and large-backup performance tests.
+- Cross-platform parity tests against the complete backend integration suite and physical Android device/emulator testing.
 
 The implemented local workflows do not require a hosted backend.
