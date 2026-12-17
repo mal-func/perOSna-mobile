@@ -94,6 +94,39 @@ export default function GraphScreen() {
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
+      {root ? <View style={styles.spatialSection}>
+        <View style={styles.spatialHeader}>
+          <Text style={styles.sectionTitle}>Spatial overview</Text>
+          <Text style={styles.spatialMeta}>{relationships.length} links · showing {Math.min(8, relationships.length)}</Text>
+        </View>
+        <View style={styles.graphCanvas}>
+          {relationships.slice(0, 8).map((item, index) => {
+            const angle = (Math.PI * 2 * index) / Math.max(relationships.slice(0, 8).length, 1) - Math.PI / 2;
+            const radius = 92;
+            return <View key={item.id + "-edge"} style={[styles.graphEdge, {
+              left: 150 + (radius / 2) * Math.cos(angle) - radius / 2,
+              top: 150 + (radius / 2) * Math.sin(angle) - 1,
+              transform: [{ rotate: angle + "rad" }],
+            }]} />;
+          })}
+          <View style={styles.graphCenter}>
+            <Text numberOfLines={2} style={styles.graphCenterText}>{root.title}</Text>
+            <Text style={styles.graphCenterType}>FOCUS</Text>
+          </View>
+          {relationships.slice(0, 8).map((item, index) => {
+            const angle = (Math.PI * 2 * index) / Math.max(relationships.slice(0, 8).length, 1) - Math.PI / 2;
+            const radius = 92;
+            const x = 150 + radius * Math.cos(angle) - 50;
+            const y = 150 + radius * Math.sin(angle) - 25;
+            return <Pressable key={item.id + "-node"} onPress={() => void openNode(item.relatedNodeId)} style={[styles.graphNode, { left: x, top: y }]}>
+              <Text numberOfLines={2} style={styles.graphNodeTitle}>{item.relatedNodeTitle}</Text>
+              <Text style={styles.graphNodeType}>{item.relationshipType}</Text>
+            </Pressable>;
+          })}
+        </View>
+        {relationships.length > 8 ? <Text style={styles.spatialHint}>The full relationship list below includes the remaining connections.</Text> : null}
+      </View> : null}
+
       {root ? <View style={styles.panel}>
         <Text style={styles.sectionTitle}>Add a connection</Text>
         <Pressable onPress={() => setSelectingTarget((value) => !value)} style={styles.selectButton}>
@@ -136,6 +169,18 @@ function Connection({ item, onOpen, onRemove }: { item: LocalRelationship; onOpe
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#101014" },
+  spatialSection: { backgroundColor: "#1C1B21", borderWidth: 1, borderColor: "#34323A", borderRadius: 15, padding: 12, gap: 8 },
+  spatialHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  spatialMeta: { color: "#85828B", fontSize: 9 },
+  graphCanvas: { width: 300, height: 300, alignSelf: "center", position: "relative" },
+  graphEdge: { position: "absolute", width: 92, height: 1, backgroundColor: "#70634D" },
+  graphCenter: { position: "absolute", left: 100, top: 125, width: 100, height: 50, borderRadius: 12, borderWidth: 1, borderColor: "#D9B77E", backgroundColor: "#393127", alignItems: "center", justifyContent: "center", padding: 5, gap: 2 },
+  graphCenterText: { color: "#F3E8D4", fontSize: 10, fontWeight: "800", textAlign: "center" },
+  graphCenterType: { color: "#D9B77E", fontSize: 7, letterSpacing: 1, fontWeight: "800" },
+  graphNode: { position: "absolute", width: 100, height: 50, borderRadius: 10, borderWidth: 1, borderColor: "#46414A", backgroundColor: "#28272F", alignItems: "center", justifyContent: "center", padding: 5, gap: 2 },
+  graphNodeTitle: { color: "#EAE5DC", fontSize: 9, fontWeight: "700", textAlign: "center" },
+  graphNodeType: { color: "#A99C84", fontSize: 7, textAlign: "center" },
+  spatialHint: { color: "#85828B", fontSize: 9, lineHeight: 14 },
   content: { padding: 22, paddingTop: 64, paddingBottom: 42, gap: 13 },
   eyebrow: { color: "#D9B77E", fontSize: 9, letterSpacing: 1.8, fontWeight: "700" },
   heading: { color: "#F4F1EA", fontSize: 32, fontWeight: "700" },
