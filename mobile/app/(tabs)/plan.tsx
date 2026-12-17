@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
+import { scheduleOccurrenceReminder } from "../../src/notifications";
 import type { RecurrenceFrequency, TaskOccurrence } from "@perosna/domain";
 import {
   createLocalRecurrenceRule,
@@ -184,6 +185,18 @@ export default function PlanScreen() {
     }
   };
 
+  const remindOccurrence = async (item: TaskOccurrence) => {
+    try {
+      if (!item.scheduledStartAt) throw new Error("This occurrence has no scheduled time for a reminder.");
+      const fireAt = new Date(Date.parse(item.scheduledStartAt) - 10 * 60 * 1000).toISOString();
+      await scheduleOccurrenceReminder(db, item, nodes.find((node) => node.id === item.nodeId)?.title ?? "PerOSna reminder", fireAt);
+      setMessage("Local reminder scheduled for 10 minutes before this occurrence.");
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not schedule reminder.");
+    }
+  };
+
   const completeOccurrence = async (item: TaskOccurrence) => {
     try {
       await updateLocalOccurrence(db, item.id, "completed");
@@ -291,7 +304,10 @@ export default function PlanScreen() {
               <Text style={styles.cardMeta}>{item.status.replace("_", " ")}</Text>
             </View>
             {item.status !== "completed" && item.status !== "skipped" && item.status !== "dismissed" && item.status !== "rescheduled" ? (
-              <Action label="Complete" quiet onPress={() => void completeOccurrence(item)} />
+              <>
+                <Action label="Complete" quiet onPress={() => void completeOccurrence(item)} />
+                {item.scheduledStartAt ? <Action label="Remind me" quiet onPress={() => void remindOccurrence(item)} /> : null}
+              </>
             ) : null}
           </View>
         </View>
