@@ -93,3 +93,18 @@ describe("planned timeline projection", () => {
     expect(result.items.map((item) => item.id)).toEqual(["availability", "child"]);
   });
 });
+
+describe("planned timeline date-only boundaries", () => {
+  it("does not treat a one-day item as continuing indefinitely", async () => {
+    const { buildPlanningTimeline } = await import("./engine");
+    const result = buildPlanningTimeline({
+      range: { from: "2026-01-05T00:00:00Z", to: "2026-01-08T00:00:00Z", asOf: "2026-01-08T00:00:00Z", timezone: "UTC" },
+      nodes: [{ id: "n", nodeType: "task", title: "Task" }],
+      items: [
+        { id: "past", nodeId: "n", itemType: "schedule", title: "Past date", status: "active", startAt: null, endAt: null, startDate: "2026-01-02", endDate: null, deadlineAt: null, timezone: "UTC" },
+        { id: "inside", nodeId: "n", itemType: "schedule", title: "Inside date", status: "active", startAt: null, endAt: null, startDate: "2026-01-06", endDate: null, deadlineAt: null, timezone: "UTC" },
+      ],
+    });
+    expect(result.items.map((item) => item.id)).toEqual(["inside"]);
+  });
+});
