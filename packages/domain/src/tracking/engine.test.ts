@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  acknowledgeInactivityReview,
+  applyHistoricalCorrection,
   calculateTrackingMetrics,
+  effectiveTrackingSegments,
+  isInactivityReviewRecommended,
   startSession,
   transitionSession,
 } from "./engine";
@@ -85,6 +89,33 @@ describe("tracking state machine", () => {
     expect(() =>
       transitionSession(makeSession(), { action: "pause", at: at(-1) }),
     ).toThrow(/precede/);
+  });
+
+
+  it("flags inactivity for ordinary sessions but exempts persistent background sessions", () => {
+    const ordinary = makeSession();
+    expect(isInactivityReviewRecommended(ordinary, at(60), 3600)).toBe(true);
+    const reviewed = acknowledgeInactivityReview(ordinary, at(60), 3600);
+    expect(isInactivityReviewRecommended(reviewed, at(120), 3600)).toBe(false);
+    const persistent = startSession({ id: "persistent", title: "Music", mode: "background", at: start, segmentId: "persistent-segment", persistentBackground: true });
+    expect(isInactivityReviewRecommended(persistent, at(240), 3600)).toBe(false);
+    expect(() => acknowledgeInactivityReview(persistent, at(240), 3600)).toThrow(/exempt/);
+  });
+
+  it("applies historical corrections as overlays without rewriting source segments", () => {
+    const original = makeSession();
+    const first = applyHistoricalCorrection(original, [{ mode: "focus", startedAt: at(0), endedAt: at(12) }], "Timer was left running", at(60), "correction-1");
+    expect(first.session.status).toBe("paused");
+    expect(first.session.segments[0].endedAt).toBe(at(60));
+    expect(effectiveTrackingSegments(first.session, [first.correction])[0].endedAt).toBe(at(12));
+    const second = applyHistoricalCorrection(first.session, [{ mode: "focus", startedAt: at(0), endedAt: at(8) }], "Second correction", at(70), "correction-2");
+    expect(effectiveTrackingSegments(second.session, [first.correction, second.correction])[0].endedAt).toBe(at(8));
+    expect(first.session.segments[0].endedAt).toBe(at(60));
+  });
+
+  it("rejects overlapping or future correction segments", () => {
+    expect(() => applyHistoricalCorrection(makeSession(), [{ mode: "focus", startedAt: at(0), endedAt: at(20) }, { mode: "background", startedAt: at(15), endedAt: at(25) }], "Invalid overlap", at(30), "bad-1")).toThrow(/non-overlapping/);
+    expect(() => applyHistoricalCorrection(makeSession(), [{ mode: "focus", startedAt: at(0), endedAt: at(40) }], "Future segment", at(30), "bad-2")).toThrow(/beyond/);
   });
 
   it("requires explicit timezone offsets", () => {

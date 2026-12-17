@@ -1,4 +1,4 @@
-export const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 2;
 
 export const INITIAL_SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -290,4 +290,22 @@ CREATE INDEX IF NOT EXISTS idx_inbox_items_owner_status
   ON inbox_items(owner_id, status, created_at DESC);
 
 PRAGMA user_version = 1;
+`;
+
+export const MIGRATION_2 = `
+ALTER TABLE tracking_sessions ADD COLUMN inactivity_reviewed_at TEXT;
+
+CREATE TABLE IF NOT EXISTS tracking_session_corrections (
+  id TEXT PRIMARY KEY NOT NULL,
+  owner_id TEXT NOT NULL DEFAULT 'local-user',
+  session_id TEXT NOT NULL REFERENCES tracking_sessions(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  segments_json TEXT NOT NULL,
+  corrected_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tracking_corrections_session_time
+  ON tracking_session_corrections(session_id, corrected_at DESC);
+
+PRAGMA user_version = 2;
 `;

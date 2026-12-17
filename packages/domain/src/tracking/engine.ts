@@ -52,8 +52,11 @@ function assertProjectionConsistent(session: TrackingSession): void {
   } else if (open.length !== 0) {
     throw new Error("A paused or completed session cannot have an open segment.");
   }
-  if (session.status === "completed" && session.endedAt === null) {
-    throw new Error("A completed session must have endedAt.");
+  if (session.status === "completed" && (session.endedAt === null || session.currentStateSince !== null)) {
+    throw new Error("A completed session must have endedAt and no current state timestamp.");
+  }
+  if (session.status === "paused" && (session.endedAt !== null || session.currentStateSince !== null)) {
+    throw new Error("A paused session cannot have endedAt or currentStateSince.");
   }
 }
 
@@ -272,4 +275,90 @@ export function calculateTrackingMetrics(
       end: iso(interval.end),
     })),
   };
+}
+
+
+export function isInactivityReviewRecommended(
+  session: TrackingSession,
+  at: string,
+  thresholdSeconds: number,
+): boolean {
+  if (!Number.isFinite(thresholdSeconds) || thresholdSeconds < 1) {
+    throw new Error("Inactivity threshold must be a positive number of seconds.");
+  }
+  if (!ACTIVE.has(session.status) || session.persistentBackground || session.inactivityReviewedAt) {
+    return false;
+  }
+  const since = session.currentStateSince ?? session.startedAt;
+  return instantMs(at) - instantMs(since) >= thresholdSeconds * 1000;
+}
+
+export function acknowledgeInactivityReview(
+  session: TrackingSession,
+  at: string,
+  thresholdSeconds: number,
+): TrackingSession {
+  if (!ACTIVE.has(session.status)) throw new Error("Only active sessions can receive an inactivity review.");
+  if (session.persistentBackground) throw new Error("Persistent Background sessions are exempt from inactivity review.");
+  if (!isInactivityReviewRecommended(session, at, thresholdSeconds)) throw new Error("The inactivity threshold has not been reached.");
+  return { ...session, inactivityReviewedAt: iso(instantMs(at)) };
+}
+
+export function applyHistoricalCorrection(
+  session: TrackingSession,
+  segments: readonly import("./types").HistoricalSegmentInput[],
+  reason: string,
+  correctedAt: string,
+  correctionId: string,
+): { session: TrackingSession; correction: import('./types').TrackingCorrection } {
+  assertProjectionConsistent(session);
+  const cleanReason = reason.trim();
+  if (cleanReason.length < 3) throw new Error("A correction reason is required.");
+  if (segments.length < 1 || segments.length > 500) throw new Error("A correction must contain between 1 and 500 segments.");
+  const correctedTime = instantMs(correctedAt);
+  if (session.status === "completed" && session.endedAt && correctedTime < instantMs(session.endedAt)) {
+    throw new Error("Correction timestamp cannot precede the completed session end.");
+  }
+  const ordered = [...segments].map((segment) => ({
+    mode: segment.mode,
+    start: instantMs(segment.startedAt),
+    end: instantMs(segment.endedAt),
+  })).sort((a, b) => a.start - b.start);
+  let previousEnd: number | null = null;
+  const normalized = ordered.map((segment) => {
+    if (segment.end <= segment.start || (previousEnd !== null && segment.start < previousEnd)) throw new Error("Corrected segments must be positive and non-overlapping.");
+    if (segment.end > correctedTime) throw new Error("Corrected segments cannot extend beyond the correction timestamp.");
+    previousEnd = segment.end;
+    return { mode: segment.mode, startedAt: iso(segment.start), endedAt: iso(segment.end) };
+  });
+  const next: TrackingSession = {
+    ...session,
+    segments: session.segments.map((segment) => ({ ...segment })),
+    startedAt: normalized[0].startedAt,
+    focusGroupId: null,
+    inactivityReviewedAt: null,
+  };
+  if (ACTIVE.has(session.status)) {
+    closeOpenSegment(next, iso(correctedTime));
+    next.status = "paused";
+    next.currentStateSince = null;
+  }
+  if (session.status === "completed") next.endedAt = normalized[normalized.length - 1].endedAt;
+  const correction: import('./types').TrackingCorrection = {
+    id: correctionId, sessionId: session.id, reason: cleanReason, segments: normalized, correctedAt: iso(correctedTime),
+  };
+  return { session: next, correction };
+}
+
+export function effectiveTrackingSegments(
+  session: TrackingSession,
+  corrections: readonly import('./types').TrackingCorrection[],
+): TrackingSegment[] {
+  const latest = [...corrections].filter((item) => item.sessionId === session.id)
+    .sort((a, b) => b.correctedAt.localeCompare(a.correctedAt) || b.id.localeCompare(a.id))[0];
+  if (!latest) return session.segments;
+  return latest.segments.map((segment, index) => ({
+    id: 'correction:' + latest.id + ':' + index,
+    sessionId: session.id, mode: segment.mode, startedAt: segment.startedAt, endedAt: segment.endedAt,
+  }));
 }

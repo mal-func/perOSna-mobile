@@ -21,6 +21,8 @@ export interface TrackingSession {
   currentStateSince: string | null;
   focusGroupId: string | null;
   persistentBackground: boolean;
+  inactivityReviewedAt?: string | null;
+  inactivityReviewRecommended?: boolean;
   segments: TrackingSegment[];
 }
 
@@ -43,4 +45,18 @@ export interface TrackingRange {
   from: string;
   to: string;
   trackingStartedAt: string | null;
+}
+
+export interface HistoricalSegmentInput {
+  mode: TrackingMode;
+  startedAt: string;
+  endedAt: string;
+}
+
+export interface TrackingCorrection {
+  id: string;
+  sessionId: string;
+  reason: string;
+  segments: HistoricalSegmentInput[];
+  correctedAt: string;
 }

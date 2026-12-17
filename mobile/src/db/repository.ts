@@ -2,6 +2,12 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import {
   startSession,
   transitionSession,
+  acknowledgeInactivityReview,
+  applyHistoricalCorrection,
+  effectiveTrackingSegments,
+  isInactivityReviewRecommended,
+  type HistoricalSegmentInput,
+  type TrackingCorrection,
   type TrackingSession,
   type TrackingTransition,
   type TrackingSegment,
@@ -25,6 +31,7 @@ type SessionRow = {
   current_state_since: string | null;
   focus_group_id: string | null;
   persistent_background: number;
+  inactivity_reviewed_at: string | null;
 };
 
 type SegmentRow = {
@@ -61,6 +68,7 @@ function mapSession(row: SessionRow, segments: SegmentRow[]): TrackingSession {
     currentStateSince: row.current_state_since,
     focusGroupId: row.focus_group_id,
     persistentBackground: row.persistent_background === 1,
+    inactivityReviewedAt: row.inactivity_reviewed_at,
     segments: segments
       .filter((segment) => segment.session_id === row.id)
       .map((segment): TrackingSegment => ({
@@ -119,7 +127,7 @@ async function appendChange(
 export async function listCurrentSessions(db: SQLiteDatabase): Promise<TrackingSession[]> {
   const rows = await db.getAllAsync<SessionRow>(
     `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
-            focus_group_id, persistent_background
+            focus_group_id, persistent_background, inactivity_reviewed_at
        FROM tracking_sessions
       WHERE status IN ('focus', 'background', 'paused')
       ORDER BY started_at DESC`,
@@ -132,13 +140,13 @@ export async function listCurrentSessions(db: SQLiteDatabase): Promise<TrackingS
       )
       ORDER BY started_at ASC`,
   );
-  return rows.map((row) => mapSession(row, segments));
+  return attachCorrections(db, rows.map((row) => mapSession(row, segments)));
 }
 
 export async function listRecentSessions(db: SQLiteDatabase): Promise<TrackingSession[]> {
   const rows = await db.getAllAsync<SessionRow>(
     `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
-            focus_group_id, persistent_background
+            focus_group_id, persistent_background, inactivity_reviewed_at
        FROM tracking_sessions
       ORDER BY started_at DESC LIMIT 100`,
   );
@@ -146,7 +154,40 @@ export async function listRecentSessions(db: SQLiteDatabase): Promise<TrackingSe
     `SELECT id, session_id, mode, started_at, ended_at
        FROM tracking_session_segments ORDER BY started_at ASC`,
   );
-  return rows.map((row) => mapSession(row, segments));
+  return attachCorrections(db, rows.map((row) => mapSession(row, segments)));
+}
+
+type CorrectionRow = {
+  id: string;
+  session_id: string;
+  reason: string;
+  segments_json: string;
+  corrected_at: string;
+};
+
+async function attachCorrections(
+  db: SQLiteDatabase,
+  sessions: TrackingSession[],
+): Promise<TrackingSession[]> {
+  if (!sessions.length) return sessions;
+  const rows = await db.getAllAsync<CorrectionRow>(
+    `SELECT id, session_id, reason, segments_json, corrected_at
+       FROM tracking_session_corrections
+      ORDER BY corrected_at DESC, id DESC`,
+  );
+  const corrections: TrackingCorrection[] = rows.map((row) => ({
+    id: row.id,
+    sessionId: row.session_id,
+    reason: row.reason,
+    segments: JSON.parse(row.segments_json) as HistoricalSegmentInput[],
+    correctedAt: row.corrected_at,
+  }));
+  const timestamp = now();
+  return sessions.map((session) => ({
+    ...session,
+    segments: effectiveTrackingSegments(session, corrections),
+    inactivityReviewRecommended: isInactivityReviewRecommended(session, timestamp, 3600),
+  }));
 }
 
 export async function listExploreAreas(db: SQLiteDatabase): Promise<ExploreArea[]> {
@@ -294,7 +335,7 @@ export async function transitionLocalSession(
   await db.withExclusiveTransactionAsync(async (transaction) => {
     const row = await transaction.getFirstAsync<SessionRow>(
       `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
-              focus_group_id, persistent_background
+              focus_group_id, persistent_background, inactivity_reviewed_at
          FROM tracking_sessions WHERE id = ?`,
       sessionId,
     );
@@ -328,7 +369,7 @@ export async function transitionLocalSession(
     await transaction.runAsync(
       `UPDATE tracking_sessions
           SET status = ?, ended_at = ?, current_state_since = ?, focus_group_id = ?,
-              revision = revision + 1, updated_at = ?
+              inactivity_reviewed_at = NULL, revision = revision + 1, updated_at = ?
         WHERE id = ?`,
       next.status,
       next.endedAt,
@@ -392,4 +433,96 @@ export async function listInboxItems(
     `SELECT id, title, created_at FROM inbox_items
       WHERE status = 'open' ORDER BY created_at DESC LIMIT 100`,
   );
+}
+
+
+export async function reviewLocalSession(
+  db: SQLiteDatabase,
+  sessionId: string,
+  at: string,
+  thresholdSeconds = 3600,
+): Promise<void> {
+  await db.withExclusiveTransactionAsync(async (transaction) => {
+    const row = await transaction.getFirstAsync<SessionRow>(
+      `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
+              focus_group_id, persistent_background, inactivity_reviewed_at
+         FROM tracking_sessions WHERE id = ?`,
+      sessionId,
+    );
+    if (!row) throw new Error('Tracking session not found.');
+    const segmentRows = await transaction.getAllAsync<SegmentRow>(
+      `SELECT id, session_id, mode, started_at, ended_at
+         FROM tracking_session_segments WHERE session_id = ? ORDER BY started_at ASC`,
+      sessionId,
+    );
+    const reviewed = acknowledgeInactivityReview(mapSession(row, segmentRows), at, thresholdSeconds);
+    await transaction.runAsync(
+      `UPDATE tracking_sessions
+          SET inactivity_reviewed_at = ?, revision = revision + 1, updated_at = ?
+        WHERE id = ?`,
+      reviewed.inactivityReviewedAt ?? null, at, sessionId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: 'tracking_session', entityId: sessionId, operation: 'transition',
+      payload: { sessionId, inactivityReviewedAt: reviewed.inactivityReviewedAt },
+      eventType: 'session_inactivity_reviewed', occurredAt: at, nodeId: reviewed.nodeId, sessionId,
+    });
+  });
+}
+
+export async function correctLocalSession(
+  db: SQLiteDatabase,
+  sessionId: string,
+  reason: string,
+  correctedSegments: readonly HistoricalSegmentInput[],
+  correctedAt = now(),
+): Promise<void> {
+  const correctionId = uuid();
+  await db.withExclusiveTransactionAsync(async (transaction) => {
+    const row = await transaction.getFirstAsync<SessionRow>(
+      `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
+              focus_group_id, persistent_background, inactivity_reviewed_at
+         FROM tracking_sessions WHERE id = ?`,
+      sessionId,
+    );
+    if (!row) throw new Error('Tracking session not found.');
+    const segmentRows = await transaction.getAllAsync<SegmentRow>(
+      `SELECT id, session_id, mode, started_at, ended_at
+         FROM tracking_session_segments WHERE session_id = ? ORDER BY started_at ASC`,
+      sessionId,
+    );
+    const result = applyHistoricalCorrection(
+      mapSession(row, segmentRows), correctedSegments, reason, correctedAt, correctionId,
+    );
+    for (const segment of result.session.segments) {
+      await transaction.runAsync(
+        `INSERT INTO tracking_session_segments
+          (id, session_id, mode, started_at, ended_at, created_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET ended_at = excluded.ended_at`,
+        segment.id, segment.sessionId, segment.mode, segment.startedAt, segment.endedAt, correctedAt,
+      );
+    }
+    await transaction.runAsync(
+      `UPDATE tracking_sessions
+          SET started_at = ?, status = ?, ended_at = ?, current_state_since = ?,
+              focus_group_id = NULL, inactivity_reviewed_at = NULL,
+              revision = revision + 1, updated_at = ?
+        WHERE id = ?`,
+      result.session.startedAt, result.session.status, result.session.endedAt,
+      result.session.currentStateSince, correctedAt, sessionId,
+    );
+    await transaction.runAsync(
+      `INSERT INTO tracking_session_corrections
+        (id, session_id, reason, segments_json, corrected_at)
+        VALUES (?, ?, ?, ?, ?)`,
+      result.correction.id, result.correction.sessionId, result.correction.reason,
+      JSON.stringify(result.correction.segments), result.correction.correctedAt,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: 'tracking_session', entityId: sessionId, operation: 'correction',
+      payload: result.correction, eventType: 'session_corrected',
+      occurredAt: result.correction.correctedAt, nodeId: result.session.nodeId, sessionId,
+    });
+  });
 }

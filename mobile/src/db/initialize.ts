@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from "expo-sqlite";
-import { DATABASE_VERSION, INITIAL_SCHEMA } from "./schema";
+import { DATABASE_VERSION, INITIAL_SCHEMA, MIGRATION_2 } from "./schema";
 
 export async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
   await db.execAsync("PRAGMA foreign_keys = ON;");
@@ -17,6 +17,12 @@ export async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
   if (currentVersion < 1) {
     await db.withExclusiveTransactionAsync(async (transaction) => {
       await transaction.execAsync(INITIAL_SCHEMA);
+    });
+  }
+
+  if (currentVersion < 2) {
+    await db.withExclusiveTransactionAsync(async (transaction) => {
+      await transaction.execAsync(MIGRATION_2);
     });
   }
 }

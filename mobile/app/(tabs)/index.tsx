@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TrackingSession } from "@perosna/domain";
-import { listCurrentSessions, transitionLocalSession } from "../../src/db/repository";
+import { listCurrentSessions, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
 
 function formatTimestamp(value: string): string {
   return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -12,9 +12,11 @@ function formatTimestamp(value: string): string {
 function SessionCard({
   session,
   onTransition,
+  onReview,
 }: {
   session: TrackingSession;
   onTransition: (session: TrackingSession, action: "pause" | "resume" | "complete") => void;
+  onReview: (session: TrackingSession) => void;
 }) {
   const active = session.status === "focus" || session.status === "background";
   return (
@@ -35,6 +37,9 @@ function SessionCard({
           <ActionButton label="Resume focus" onPress={() => onTransition(session, "resume")} />
         )}
         <ActionButton label="Complete" subtle onPress={() => onTransition(session, "complete")} />
+        {session.inactivityReviewRecommended ? (
+          <ActionButton label="Still active" subtle onPress={() => onReview(session)} />
+        ) : null}
       </View>
     </View>
   );
@@ -97,6 +102,15 @@ export default function HomeScreen() {
     }
   };
 
+  const review = async (session: TrackingSession) => {
+    try {
+      await reviewLocalSession(db, session.id, new Date().toISOString());
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not record the inactivity review.");
+    }
+  };
+
   const focused = sessions.filter((session) => session.status === "focus");
   const background = sessions.filter((session) => session.status === "background");
   const paused = sessions.filter((session) => session.status === "paused");
@@ -124,17 +138,17 @@ export default function HomeScreen() {
 
       <SectionTitle title="Focus" count={focused.length} />
       {focused.length ? focused.map((session) => (
-        <SessionCard key={session.id} session={session} onTransition={transition} />
+        <SessionCard key={session.id} session={session} onTransition={transition} onReview={review} />
       )) : <EmptyText text="No active focus sessions." />}
 
       <SectionTitle title="Background" count={background.length} />
       {background.length ? background.map((session) => (
-        <SessionCard key={session.id} session={session} onTransition={transition} />
+        <SessionCard key={session.id} session={session} onTransition={transition} onReview={review} />
       )) : <EmptyText text="No background sessions." />}
 
       <SectionTitle title="Paused" count={paused.length} />
       {paused.length ? paused.map((session) => (
-        <SessionCard key={session.id} session={session} onTransition={transition} />
+        <SessionCard key={session.id} session={session} onTransition={transition} onReview={review} />
       )) : <EmptyText text="No paused sessions." />}
 
       <Text style={styles.hint}>Start tracking from an activity in Explore. Sessions are stored on this device.</Text>
