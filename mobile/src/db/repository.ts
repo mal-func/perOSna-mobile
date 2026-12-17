@@ -1214,6 +1214,52 @@ export async function listLocalRecurrenceRules(
   });
 }
 
+export async function updateLocalRecurrenceRule(
+  db: SQLiteDatabase,
+  ruleId: string,
+  changes: Pick<RecurrenceRule, "frequency" | "interval" | "byWeekday" | "localTime" | "timezone" | "startDate" | "endDate">,
+): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const row = await transaction.getFirstAsync<{
+      id: string; node_id: string; frequency: RecurrenceRule["frequency"]; interval: number;
+      by_weekday_json: string | null; local_time: string | null; timezone: string;
+      start_date: string; end_date: string | null; max_occurrences: number | null;
+      duration_seconds: number | null; reminder_offset_seconds: number | null;
+      status: RecurrenceRule["status"];
+    }>(
+      `SELECT id, node_id, frequency, interval, by_weekday_json, local_time, timezone,
+              start_date, end_date, max_occurrences, duration_seconds, reminder_offset_seconds, status
+         FROM recurrence_rules WHERE id = ?`,
+      ruleId,
+    );
+    if (!row) throw new Error("Recurrence rule not found.");
+    if (row.status === "ended") throw new Error("An ended recurrence rule cannot be edited.");
+    const next: RecurrenceRule = {
+      id: row.id, ownerId: "local-user", nodeId: row.node_id,
+      frequency: changes.frequency, interval: changes.interval, byWeekday: changes.byWeekday,
+      localTime: changes.localTime, timezone: changes.timezone, startDate: changes.startDate,
+      endDate: changes.endDate, maxOccurrences: row.max_occurrences,
+      durationSeconds: row.duration_seconds, reminderOffsetSeconds: row.reminder_offset_seconds,
+      status: row.status,
+    };
+    occurrenceDates(next, next.startDate, next.endDate ?? next.startDate);
+    await transaction.runAsync(
+      `UPDATE recurrence_rules
+          SET frequency = ?, interval = ?, by_weekday_json = ?, local_time = ?,
+              timezone = ?, start_date = ?, end_date = ?, updated_at = ?
+        WHERE id = ?`,
+      next.frequency, next.interval, next.byWeekday ? JSON.stringify(next.byWeekday) : null,
+      next.localTime, next.timezone, next.startDate, next.endDate, timestamp, ruleId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "recurrence_rule", entityId: ruleId, operation: "update",
+      payload: { ...next, previous: { frequency: row.frequency, interval: row.interval, byWeekday: row.by_weekday_json ? JSON.parse(row.by_weekday_json) : null, localTime: row.local_time, timezone: row.timezone, startDate: row.start_date, endDate: row.end_date } },
+      eventType: "recurrence_modified", occurredAt: timestamp, nodeId: row.node_id,
+    });
+  });
+}
+
 export async function updateLocalRecurrenceRuleStatus(db: SQLiteDatabase, ruleId: string, status: RecurrenceRule["status"]): Promise<void> {
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {

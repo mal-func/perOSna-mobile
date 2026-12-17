@@ -12,7 +12,7 @@ import {
   listLocalSchedules,
   listSchedulableNodes,
   materializeLocalOccurrences,
-  updateLocalOccurrence,
+  updateLocalOccurrence,\n  updateLocalRecurrenceRule,
   updateLocalRecurrenceRuleStatus,
   updateLocalSchedule,
   cancelLocalSchedule,
@@ -75,7 +75,7 @@ export default function PlanScreen() {
   const [schedules, setSchedules] = useState<LocalSchedule[]>([]);
   const [occurrences, setOccurrences] = useState<TaskOccurrence[]>([]);
   const [rules, setRules] = useState<import("@perosna/domain").RecurrenceRule[]>([]);
-  const [frequency, setFrequency] = useState<RecurrenceFrequency>("weekly");
+  const [frequency, setFrequency] = useState<RecurrenceFrequency>("weekly");\n  const [interval, setInterval] = useState("1");\n  const [endDate, setEndDate] = useState("");\n  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [startAt, setStartAt] = useState(tomorrowAtNine());
   const [endAt, setEndAt] = useState("2026-12-18T10:00");
   const [startDate, setStartDate] = useState(today());
@@ -128,15 +128,29 @@ export default function PlanScreen() {
   const saveRecurrence = async () => {
     try {
       if (!selectedNode) throw new Error("Create a schedulable activity or task in Explore first.");
+      if (editingRuleId) {
+        await updateLocalRecurrenceRule(db, editingRuleId, {
+          frequency, interval: Number(interval),
+          byWeekday: frequency === "weekly" || frequency === "custom" ? weekdays : null,
+          localTime: localTime.trim() || null,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata",
+          startDate, endDate: endDate.trim() || null,
+        });
+        setEditingRuleId(null);
+        setMessage("Recurrence definition updated. Existing generated occurrences are preserved; future generation uses the new rule.");
+        setError(null);
+        await refresh();
+        return;
+      }
       const ruleId = await createLocalRecurrenceRule(db, {
         nodeId: selectedNode,
         frequency,
-        interval: 1,
+        interval: Number(interval),
         byWeekday: frequency === "weekly" || frequency === "custom" ? weekdays : null,
         localTime,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata",
         startDate,
-        endDate: null,
+        endDate: endDate.trim() || null,
         maxOccurrences: null,
         durationSeconds: 3600,
         reminderOffsetSeconds: null,
@@ -148,6 +162,19 @@ export default function PlanScreen() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not create recurrence.");
     }
+  };
+
+  const beginRuleEdit = (rule: import("@perosna/domain").RecurrenceRule) => {
+    setEditingRuleId(rule.id);
+    setSelectedNode(rule.nodeId);
+    setFrequency(rule.frequency);
+    setInterval(String(rule.interval));
+    setWeekdays(rule.byWeekday ?? []);
+    setStartDate(rule.startDate);
+    setEndDate(rule.endDate ?? "");
+    setLocalTime(rule.localTime ?? "");
+    setMessage(null);
+    setError(null);
   };
 
   const changeRuleStatus = async (rule: import("@perosna/domain").RecurrenceRule, status: "active" | "paused" | "ended") => {
@@ -283,7 +310,7 @@ export default function PlanScreen() {
             </Pressable>
           ))}
         </View>
-        <Field label="START DATE" value={startDate} onChangeText={setStartDate} placeholder="YYYY-MM-DD" />
+        <Field label="START DATE" value={startDate} onChangeText={setStartDate} placeholder="YYYY-MM-DD" />\n        <Field label="END DATE (OPTIONAL)" value={endDate} onChangeText={setEndDate} placeholder="YYYY-MM-DD or blank" />\n        <Field label="INTERVAL" value={interval} onChangeText={setInterval} placeholder="Every N periods" />
         <Field label="LOCAL TIME" value={localTime} onChangeText={setLocalTime} placeholder="09:00" />
         {frequency === "weekly" || frequency === "custom" ? (
           <View style={styles.field}>
@@ -297,7 +324,7 @@ export default function PlanScreen() {
             </View>
           </View>
         ) : null}
-        <Action label="Create recurrence and generate next 30 days" onPress={() => void saveRecurrence()} />
+        <Action label={editingRuleId ? "Save recurrence changes" : "Create recurrence and generate next 30 days"} onPress={() => void saveRecurrence()} />\n        {editingRuleId ? <Action label="Cancel rule editing" quiet onPress={() => setEditingRuleId(null)} /> : null}
       </View>
 
       {message ? <Text style={styles.success}>{message}</Text> : null}
@@ -312,7 +339,7 @@ export default function PlanScreen() {
           <Text style={styles.cardTitle}>{nodes.find((node) => node.id === rule.nodeId)?.title ?? "Recurring item"}</Text>
           <Text style={styles.cardMeta}>{rule.frequency} · every {rule.interval} · {rule.localTime ?? "all day"} · {rule.timezone}</Text>
           <Text style={styles.cardMeta}>Starts {rule.startDate} · {rule.status.toUpperCase()}</Text>
-          {rule.status !== "ended" ? <View style={styles.occurrenceRow}>
+          {rule.status !== "ended" ? <View style={styles.occurrenceRow}>\n            <Action label="Edit rule" quiet onPress={() => beginRuleEdit(rule)} />
             {rule.status === "active"
               ? <Action label="Pause" quiet onPress={() => void changeRuleStatus(rule, "paused")} />
               : <Action label="Resume" quiet onPress={() => void changeRuleStatus(rule, "active")} />}
