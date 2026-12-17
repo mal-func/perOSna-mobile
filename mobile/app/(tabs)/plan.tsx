@@ -151,7 +151,7 @@ export default function PlanScreen() {
         frequency,
         interval: Number(interval),
         byWeekday: frequency === "weekly" || frequency === "custom" ? (weekdays.length ? weekdays : null) : null,
-        localTime,
+        localTime: localTime.trim() || null,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata",
         startDate,
         endDate: endDate.trim() || null,
