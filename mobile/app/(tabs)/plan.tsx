@@ -15,8 +15,18 @@ import {
 } from "../../src/db/repository";
 
 type NodeOption = { id: string; nodeType: string; title: string };
-const today = () => new Date().toISOString().slice(0, 10);
-const inThirtyDays = () => new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+const pad = (value: number) => String(value).padStart(2, "0");
+const localDate = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+const today = () => localDate(new Date());
+const inThirtyDays = () => {
+  const date = new Date();
+  return localDate(new Date(date.getFullYear(), date.getMonth(), date.getDate() + 30));
+};
+const tomorrowAtNine = () => {
+  const date = new Date();
+  const tomorrow = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+  return localDate(tomorrow) + "T09:00";
+};
 const localIso = (value: string) => {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) throw new Error("Enter a valid local date and time.");
@@ -56,7 +66,7 @@ export default function PlanScreen() {
   const [schedules, setSchedules] = useState<LocalSchedule[]>([]);
   const [occurrences, setOccurrences] = useState<TaskOccurrence[]>([]);
   const [frequency, setFrequency] = useState<RecurrenceFrequency>("weekly");
-  const [startAt, setStartAt] = useState("2026-12-18T09:00");
+  const [startAt, setStartAt] = useState(tomorrowAtNine());
   const [endAt, setEndAt] = useState("2026-12-18T10:00");
   const [startDate, setStartDate] = useState(today());
   const [weekdays, setWeekdays] = useState<number[]>([0, 2, 4]);
