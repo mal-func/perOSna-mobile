@@ -7,6 +7,7 @@ import {
   createLocalRecurrenceRule,
   createLocalSchedule,
   listLocalOccurrences,
+  listLocalRecurrenceRules,
   listLocalSchedules,
   listSchedulableNodes,
   materializeLocalOccurrences,
@@ -75,6 +76,12 @@ export default function PlanScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
+    const nextRules = await listLocalRecurrenceRules(db);
+    for (const rule of nextRules) {
+      if (rule.status === "active") {
+        await materializeLocalOccurrences(db, rule.id, today(), inThirtyDays());
+      }
+    }
     const [nextNodes, nextSchedules, nextOccurrences] = await Promise.all([
       listSchedulableNodes(db),
       listLocalSchedules(db),
