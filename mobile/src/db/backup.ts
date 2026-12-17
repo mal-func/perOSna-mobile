@@ -3,7 +3,7 @@ import { getRandomBytes } from "expo-crypto";
 import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { pbkdf2Async } from "@noble/hashes/pbkdf2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToUtf8, utf8ToBytes } from "@noble/hashes/utils.js";
+import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { fromByteArray, toByteArray } from "base64-js";
 
 const TABLES = ["memory_nodes","memory_relationships","tracking_focus_groups","tracking_sessions","tracking_session_segments","tracking_focus_group_memberships","user_tracking_state","planning_schedules","recurrence_rules","task_occurrences","reminders","domain_events","change_log","inbox_items","tracking_session_corrections"] as const;
@@ -87,7 +87,7 @@ export async function importEncryptedLocalBackup(db: SQLiteDatabase, raw: string
     const nonce = toByteArray(envelope.nonce);
     if (salt.length !== 16 || nonce.length !== 24) throw new Error("Invalid encryption parameters.");
     const key = await pbkdf2Async(sha256, utf8ToBytes(passphrase), salt, { c: envelope.iterations, dkLen: 32 });
-    plaintext = bytesToUtf8(xchacha20poly1305(key, nonce).decrypt(toByteArray(envelope.ciphertext)));
+    plaintext = new TextDecoder("utf-8", { fatal: true }).decode(xchacha20poly1305(key, nonce).decrypt(toByteArray(envelope.ciphertext)));
   } catch {
     throw new Error("Could not decrypt this backup. Check the passphrase or file integrity.");
   }
