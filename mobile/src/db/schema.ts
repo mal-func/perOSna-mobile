@@ -307,5 +307,15 @@ CREATE TABLE IF NOT EXISTS tracking_session_corrections (
 CREATE INDEX IF NOT EXISTS idx_tracking_corrections_session_time
   ON tracking_session_corrections(session_id, corrected_at DESC);
 
+CREATE TRIGGER IF NOT EXISTS tracking_corrections_no_update
+BEFORE UPDATE ON tracking_session_corrections BEGIN
+  SELECT RAISE(ABORT, 'tracking_session_corrections are append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS tracking_corrections_no_delete
+BEFORE DELETE ON tracking_session_corrections BEGIN
+  SELECT RAISE(ABORT, 'tracking_session_corrections are append-only');
+END;
+
 PRAGMA user_version = 2;
 `;
