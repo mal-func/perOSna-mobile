@@ -1,14 +1,8 @@
 # PerOSna Mobile
 
-Expo / React Native application for Android-first, offline-first use.
+Offline-first Android client built with Expo, React Native and SQLite.
 
-## Requirements
-
-- Node.js 22.13 or newer
-- npm
-- Android Studio / Android SDK for a local Android emulator, or an Android device with Expo Go
-
-## Install and run
+## Run locally
 
 From the repository root:
 
@@ -17,23 +11,42 @@ npm install
 npm run mobile:start
 ```
 
-Press `a` in the Expo CLI to open an Android emulator, or scan the QR code with a compatible Expo Go app.
-
-If the installed Expo Go version does not match the SDK in this project, use a development build or install a matching Expo Go version. Before a native build, run:
+For Android:
 
 ```bash
-cd mobile
-npx expo install --fix
-npx expo-doctor
+npm run mobile:android
 ```
 
-## Current vertical slice
+## Current native workflows
 
-- Local SQLite database and versioned initial schema.
-- Hierarchy creation for Life Areas and Activities.
-- Local Focus and Background session creation.
-- Concurrent sessions, pause, resume, mode transitions in the shared domain engine.
-- Local session history and inbox capture.
-- Domain events and a pending change log are written in the same SQLite transaction as local mutations.
+- **Home:** concurrent Focus and Background sessions, pause/resume/mode changes, focus groups, inactivity review, and daily focus/background/gross/unique/unassigned metrics.
+- **Explore:** life areas and activities, with activity tracking entry points.
+- **Plan:** local time-block schedules, recurring rules, occurrence generation, and completion.
+- **Timeline:** recent actual tracking sessions.
+- **Inbox:** offline quick capture.
 
-The current UI is an implementation baseline, not a production release. Planning/recurrence editing, reminders, correction workflows, export/restore, account management, sync and comprehensive native lifecycle testing remain to be implemented.
+All records are stored locally in SQLite. The shared TypeScript domain package is the platform-independent business-logic layer. Its tracking, planning, and recurrence rules are ports of the existing FastAPI domain implementation and contracts in `mal-func/task-manager`; Python unit tests are used as the behavioural reference. SQLite repositories and React Native screens are mobile-specific adapters.
+
+## Verification
+
+```bash
+npm run domain:typecheck
+npm run domain:test
+npm run mobile:typecheck
+python mobile/scripts/verify_schema.py
+cd mobile && npx expo install --check && npx expo-doctor
+```
+
+GitHub Actions runs the same checks on `mobile/offline-first`.
+
+## Not yet production-ready
+
+- Android device/emulator build and interaction testing.
+- Local notification permission, scheduling, delivery and rescheduling.
+- Schedule editing/cancellation UI and full calendar views.
+- Full timeline correction UI and hierarchy drill-down.
+- Encrypted export/restore and backup verification.
+- Sync protocol/server adapter; local change-log records are only the foundation.
+- Cross-platform parity tests against the complete backend integration suite.
+
+The mobile app does not require a hosted backend for its local workflows. Do not configure production sync until export/restore and conflict handling have been tested.

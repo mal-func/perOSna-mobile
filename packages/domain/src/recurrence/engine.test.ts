@@ -84,6 +84,18 @@ describe("recurrence engine (ported from FastAPI domain service)", () => {
     expect(result.replacement.scheduledDate).toBe("2026-01-02");
     expect(result.replacement.status).toBe("pending");
   });
+  it("allows explicit nulls when clearing a rescheduled time", () => {
+    const result = makeRescheduledOccurrence(
+      makeOccurrence({ scheduledStartAt: "2026-01-01T09:00:00.000Z" }),
+      { scheduledStartAt: null },
+      "new",
+    );
+    expect(result.replacement.scheduledStartAt).toBeNull();
+  });
+  it("rejects invalid custom weekdays and time zones", () => {
+    expect(() => occurrenceDates(makeRule({ frequency: "custom", byWeekday: null }), "2026-01-01", "2026-01-10")).toThrow(/requires byWeekday/);
+    expect(() => occurrenceDates(makeRule({ timezone: "Not/AZone" }), "2026-01-01", "2026-01-10")).toThrow(/IANA/);
+  });
   it("rejects rescheduling terminal occurrences", () => {
     expect(() => makeRescheduledOccurrence(makeOccurrence({ status: "completed" }), {}, "new")).toThrow(/no longer/);
   });
