@@ -2,10 +2,12 @@ import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import type { HistoricalSegmentInput, TrackingSession } from "@perosna/domain";
-import { correctLocalSession, getTrackingMetricsForRange, listDomainEvents, listRecentSessions, type LocalDomainEvent } from "../../src/db/repository";
+import type { HistoricalSegmentInput, TaskOccurrence, TrackingSession } from "@perosna/domain";
+import { correctLocalSession, getTrackingMetricsForRange, listDomainEvents, listLocalOccurrences, listLocalSchedules, listRecentSessions, type LocalDomainEvent, type LocalSchedule } from "../../src/db/repository";
 
 type Scale = "day" | "week";
+type TimelineView = "actual" | "planned";
+type PlannedLane = { id: string; title: string; kind: string; status: string; startMs: number; endMs: number; deadline: boolean };
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LABEL_WIDTH = 132;
 const DAY_WIDTH = 132;
@@ -29,6 +31,13 @@ function formatRange(from: Date, days: number): string {
   const b = end.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
   return days === 1 ? from.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : `${a} – ${b}`;
 }
+function localDateStart(value: string): number {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split("-").map(Number);
+    return new Date(year, month - 1, day).getTime();
+  }
+  return Date.parse(value);
+}
 function timeLabel(value: string): string {
   return new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
@@ -41,6 +50,8 @@ export default function TimelineScreen() {
   const [sessions, setSessions] = useState<TrackingSession[]>([]);
   const [metrics, setMetrics] = useState<import("@perosna/domain").TrackingMetrics | null>(null);
   const [events, setEvents] = useState<LocalDomainEvent[]>([]);
+  const [plannedLanes, setPlannedLanes] = useState<PlannedLane[]>([]);
+  const [view, setView] = useState<TimelineView>("actual");
   const [scale, setScale] = useState<Scale>("week");
   const [anchor, setAnchor] = useState(() => startOfLocalWeek(new Date()));
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -54,14 +65,44 @@ export default function TimelineScreen() {
     const end = Math.max(start, Math.min(start + (scale === "week" ? 7 : 1) * DAY_MS, Date.now()));
     const from = new Date(start).toISOString();
     const to = new Date(start + (scale === "week" ? 7 : 1) * DAY_MS).toISOString();
-    const [nextSessions, nextMetrics, nextEvents] = await Promise.all([
+    const [nextSessions, nextMetrics, nextEvents, schedules, occurrences, nodes] = await Promise.all([
       listRecentSessions(db),
       getTrackingMetricsForRange(db, from, new Date(end).toISOString()),
       listDomainEvents(db, from, to),
+      listLocalSchedules(db),
+      listLocalOccurrences(db),
+      db.getAllAsync<{ id: string; title: string }>("SELECT id, title FROM memory_nodes WHERE status = 'active'"),
     ]);
+    const nodeTitles = new Map(nodes.map((node) => [node.id, node.title]));
+    const scheduleLanes: PlannedLane[] = schedules.map((item: LocalSchedule) => {
+      const startValue = item.plannedStartAt ?? item.plannedStartDate ?? item.deadlineAt;
+      const startMs = startValue ? localDateStart(startValue) : 0;
+      const dateOnly = !item.plannedStartAt && Boolean(item.plannedStartDate);
+      const endValue = item.plannedEndAt ?? item.plannedEndDate;
+      const endMs = endValue ? localDateStart(endValue) + (!item.plannedEndAt ? DAY_MS : 0)
+        : dateOnly ? startMs + DAY_MS : startMs + 1;
+      return {
+        id: item.id, title: item.nodeId ? nodeTitles.get(item.nodeId) ?? "Planned item" : "Availability",
+        kind: item.scheduleKind.replace(/_/g, " "), status: item.status,
+        startMs, endMs, deadline: !item.plannedStartAt && !item.plannedStartDate && Boolean(item.deadlineAt),
+      };
+    }).filter((item) => item.startMs > 0);
+    const occurrenceLanes: PlannedLane[] = occurrences.map((item: TaskOccurrence) => {
+      const startValue = item.scheduledStartAt ?? item.scheduledDate ?? item.deadlineAt;
+      const startMs = startValue ? localDateStart(startValue) : 0;
+      const dateOnly = !item.scheduledStartAt && Boolean(item.scheduledDate);
+      const endMs = item.scheduledEndAt ? Date.parse(item.scheduledEndAt)
+        : dateOnly ? startMs + DAY_MS : startMs + 1;
+      return {
+        id: item.id, title: nodeTitles.get(item.nodeId) ?? "Recurring item",
+        kind: "recurrence", status: item.status, startMs, endMs,
+        deadline: !item.scheduledStartAt && !item.scheduledDate && Boolean(item.deadlineAt),
+      };
+    }).filter((item) => item.startMs > 0);
     setSessions(nextSessions);
     setMetrics(nextMetrics);
     setEvents(nextEvents);
+    setPlannedLanes([...scheduleLanes, ...occurrenceLanes]);
   }, [db, anchor, scale]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
@@ -75,6 +116,8 @@ export default function TimelineScreen() {
     const end = session.endedAt ? Date.parse(session.endedAt) : now;
     return start < rangeEnd && end > rangeStart;
   });
+
+  const visiblePlanned = plannedLanes.filter((item) => item.startMs < rangeEnd && item.endMs > rangeStart);
 
   const navigate = (direction: number) => setAnchor((current) => new Date(current.getTime() + direction * days * DAY_MS));
   const today = () => setAnchor(scale === "week" ? startOfLocalWeek(new Date()) : startOfLocalDay(new Date()));
@@ -126,7 +169,12 @@ export default function TimelineScreen() {
           <Button title="›" quiet onPress={() => navigate(1)} />
         </View>
       </View>
+      <View style={styles.viewSwitch}>
+        <Pressable onPress={() => setView("actual")} style={[styles.viewButton, view === "actual" && styles.viewButtonActive]}><Text style={[styles.viewText, view === "actual" && styles.viewTextActive]}>Actual</Text></Pressable>
+        <Pressable onPress={() => setView("planned")} style={[styles.viewButton, view === "planned" && styles.viewButtonActive]}><Text style={[styles.viewText, view === "planned" && styles.viewTextActive]}>Planned</Text></Pressable>
+      </View>
       <Text style={styles.rangeLabel}>{formatRange(new Date(rangeStart), days)}</Text>
+      {view === "actual" ? <>
       <View style={styles.legend}>
         <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: COLORS.focus }]} /><Text style={styles.legendText}>Focus</Text></View>
         <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: COLORS.background }]} /><Text style={styles.legendText}>Background</Text></View>
@@ -138,7 +186,7 @@ export default function TimelineScreen() {
         <Text style={styles.metricsText}>Background {Math.floor(metrics.backgroundSeconds / 3600)}h {Math.floor((metrics.backgroundSeconds % 3600) / 60)}m</Text>
         <Text style={styles.unassignedText}>Unclassified {Math.floor(metrics.unassignedSeconds / 3600)}h {Math.floor((metrics.unassignedSeconds % 3600) / 60)}m</Text>
       </View> : null}
-
+      </> : <View style={styles.legend}><Text style={styles.legendText}>Planned schedules and occurrences</Text><Text style={styles.legendMeta}>{visiblePlanned.length} items</Text></View>}
       <ScrollView horizontal showsHorizontalScrollIndicator persistentScrollbar style={styles.horizontalViewport}>
         <View style={{ width: LABEL_WIDTH + timelineWidth }}>
           <View style={styles.axisRow}>
@@ -155,49 +203,64 @@ export default function TimelineScreen() {
             </View>
           </View>
 
-          {visible.length ? visible.map((session) => (
-            <View key={session.id} style={styles.laneRow}>
-              <View style={styles.laneName}>
-                <Text numberOfLines={2} style={styles.laneTitle}>{session.title}</Text>
-                <Text style={styles.laneMeta}>{session.status.toUpperCase()} · {session.segments.length} segment{session.segments.length === 1 ? "" : "s"}</Text>
-                <Pressable onPress={() => beginCorrection(session)} hitSlop={8}><Text style={styles.editLink}>Edit history</Text></Pressable>
+          {view === "actual" ? <>
+            {visible.length ? visible.map((session) => (
+              <View key={session.id} style={styles.laneRow}>
+                <View style={styles.laneName}>
+                  <Text numberOfLines={2} style={styles.laneTitle}>{session.title}</Text>
+                  <Text style={styles.laneMeta}>{session.status.toUpperCase()} · {session.segments.length} segment{session.segments.length === 1 ? "" : "s"}</Text>
+                  <Pressable onPress={() => beginCorrection(session)} hitSlop={8}><Text style={styles.editLink}>Edit history</Text></Pressable>
+                </View>
+                <View style={[styles.track, { width: timelineWidth }]}>
+                  {Array.from({ length: days }, (_, index) => <View key={index} style={[styles.dayGridLine, { left: index * DAY_WIDTH }]} />)}
+                  {session.segments.map((segment) => {
+                    const start = Math.max(rangeStart, Date.parse(segment.startedAt));
+                    const end = Math.min(rangeEnd, segment.endedAt ? Date.parse(segment.endedAt) : now);
+                    if (end <= start) return null;
+                    const left = ((start - rangeStart) / (days * DAY_MS)) * timelineWidth;
+                    const width = Math.max(3, ((end - start) / (days * DAY_MS)) * timelineWidth);
+                    return <View key={segment.id} style={[styles.segment, { left, width, backgroundColor: COLORS[segment.mode] }]}>
+                      {width > 72 ? <Text numberOfLines={1} style={styles.segmentText}>{timeLabel(segment.startedAt)} – {segment.endedAt ? timeLabel(segment.endedAt) : "Now"}</Text> : null}
+                    </View>;
+                  })}
+                </View>
               </View>
+            )) : <View style={styles.emptyState}><Text style={styles.emptyTitle}>No recorded activity in this range</Text><Text style={styles.emptyText}>Sessions will appear here as horizontal intervals when you track work.</Text></View>}
+            {metrics?.unassignedIntervals.length ? <View style={styles.laneRow}>
+              <View style={styles.laneName}><Text style={styles.laneTitle}>Unclassified time</Text><Text style={styles.laneMeta}>No session assigned</Text></View>
               <View style={[styles.track, { width: timelineWidth }]}>
                 {Array.from({ length: days }, (_, index) => <View key={index} style={[styles.dayGridLine, { left: index * DAY_WIDTH }]} />)}
-                {session.segments.map((segment) => {
-                  const start = Math.max(rangeStart, Date.parse(segment.startedAt));
-                  const end = Math.min(rangeEnd, segment.endedAt ? Date.parse(segment.endedAt) : now);
+                {metrics.unassignedIntervals.map((interval, index) => {
+                  const start = Math.max(rangeStart, Date.parse(interval.start));
+                  const end = Math.min(rangeEnd, Date.parse(interval.end));
                   if (end <= start) return null;
                   const left = ((start - rangeStart) / (days * DAY_MS)) * timelineWidth;
                   const width = Math.max(3, ((end - start) / (days * DAY_MS)) * timelineWidth);
-                  return <View key={segment.id} style={[styles.segment, {
-                    left, width, backgroundColor: COLORS[segment.mode],
-                  }]}>
-                    {width > 72 ? <Text numberOfLines={1} style={styles.segmentText}>{timeLabel(segment.startedAt)} – {segment.endedAt ? timeLabel(segment.endedAt) : "Now"}</Text> : null}
-                  </View>;
+                  return <View key={index} style={[styles.segment, styles.unassignedSegment, { left, width }]} />;
                 })}
               </View>
-            </View>
-          )) : <View style={styles.emptyState}><Text style={styles.emptyTitle}>No recorded activity in this range</Text><Text style={styles.emptyText}>Sessions will appear here as horizontal intervals when you track work.</Text></View>}
-          {metrics?.unassignedIntervals.length ? <View style={styles.laneRow}>
-            <View style={styles.laneName}><Text style={styles.laneTitle}>Unclassified time</Text><Text style={styles.laneMeta}>No session assigned</Text></View>
-            <View style={[styles.track, { width: timelineWidth }]}>
-              {Array.from({ length: days }, (_, index) => <View key={index} style={[styles.dayGridLine, { left: index * DAY_WIDTH }]} />)}
-              {metrics.unassignedIntervals.map((interval, index) => {
-                const start = Math.max(rangeStart, Date.parse(interval.start));
-                const end = Math.min(rangeEnd, Date.parse(interval.end));
-                if (end <= start) return null;
-                const left = ((start - rangeStart) / (days * DAY_MS)) * timelineWidth;
-                const width = Math.max(3, ((end - start) / (days * DAY_MS)) * timelineWidth);
-                return <View key={index} style={[styles.segment, styles.unassignedSegment, { left, width }]} />;
-              })}
-            </View>
-          </View> : null}
+            </View> : null}
+          </> : <>
+            {visiblePlanned.length ? visiblePlanned.map((item) => {
+              const start = Math.max(rangeStart, item.startMs);
+              const end = Math.min(rangeEnd, item.endMs);
+              const left = ((start - rangeStart) / (days * DAY_MS)) * timelineWidth;
+              const width = Math.max(item.deadline ? 5 : 3, ((Math.max(end, start + 1) - start) / (days * DAY_MS)) * timelineWidth);
+              return <View key={item.id} style={styles.laneRow}>
+                <View style={styles.laneName}><Text numberOfLines={2} style={styles.laneTitle}>{item.title}</Text><Text style={styles.laneMeta}>{item.kind} · {item.status}</Text></View>
+                <View style={[styles.track, { width: timelineWidth }]}>
+                  {Array.from({ length: days }, (_, index) => <View key={index} style={[styles.dayGridLine, { left: index * DAY_WIDTH }]} />)}
+                  <View style={[styles.plannedSegment, { left, width }]} />
+                </View>
+              </View>;
+            }) : <View style={styles.emptyState}><Text style={styles.emptyTitle}>No planned items in this range</Text><Text style={styles.emptyText}>Schedules and recurring occurrences will appear here.</Text></View>}
+          </>}
+
         </View>
       </ScrollView>
 
       <Text style={styles.scrollHint}>Swipe horizontally to move across the time axis. Scroll vertically to move between sessions.</Text>
-      <View style={styles.eventSection}>
+      {view === "actual" ? <View style={styles.eventSection}>
         <View style={styles.eventHeader}><Text style={styles.eventTitle}>Event history</Text><Text style={styles.eventCount}>{events.length}</Text></View>
         {events.length ? events.slice().reverse().slice(0, 30).map((event) => <View key={event.id} style={styles.eventRow}>
           <View style={styles.eventDot} />
@@ -206,11 +269,11 @@ export default function TimelineScreen() {
             <Text style={styles.eventMeta}>{event.entity_type} · {timeLabel(event.occurred_at)}</Text>
           </View>
         </View>) : <Text style={styles.eventEmptyText}>No domain events recorded in this period.</Text>}
-      </View>
+      </View> : null}
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      {selected ? <View style={styles.editor}>
+      {view === "actual" && selected ? <View style={styles.editor}>
         <Text style={styles.editorTitle}>Correct: {selected.title}</Text>
         <Text style={styles.hint}>Each segment needs mode (focus/background), startedAt and endedAt as ISO timestamps with timezone offsets. Segments cannot overlap or extend beyond the correction time.</Text>
         <Text style={styles.label}>REASON</Text>
@@ -231,6 +294,12 @@ const styles = StyleSheet.create({
   description: { color: "#96939B", fontSize: 12, lineHeight: 18 },
   toolbar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
   scaleSwitch: { flexDirection: "row", padding: 3, borderRadius: 10, backgroundColor: "#1C1B21" },
+  viewSwitch: { flexDirection: "row", backgroundColor: "#1C1B21", borderRadius: 10, padding: 3, alignSelf: "flex-start" },
+  viewButton: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 8 },
+  viewButtonActive: { backgroundColor: "#3A352D" },
+  viewText: { color: "#8C8992", fontSize: 10, fontWeight: "600" },
+  viewTextActive: { color: "#E5C995" },
+  plannedSegment: { position: "absolute", height: 25, borderRadius: 6, backgroundColor: "#91A17E", top: 20 },
   scaleButton: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 8 },
   scaleActive: { backgroundColor: "#3A352D" },
   scaleText: { color: "#8C8992", fontSize: 11, fontWeight: "600" },
