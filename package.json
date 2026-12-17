@@ -11,5 +11,8 @@
     "mobile:typecheck": "npm --workspace @perosna/mobile run typecheck",
     "domain:typecheck": "npm --workspace @perosna/domain run typecheck",
     "domain:test": "npm --workspace @perosna/domain run test"
+  },
+  "overrides": {
+    "react": "19.3.0"
   }
 }
