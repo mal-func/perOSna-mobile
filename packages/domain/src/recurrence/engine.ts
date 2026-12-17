@@ -170,11 +170,11 @@ export function occurrenceKeyFor(rule: RecurrenceRule, day: string): string {
   return day + "T" + localTime + "[" + rule.timezone + "]";
 }
 
-export function markOverdue<T extends { status: OccurrenceStatus; scheduledStartAt: string | null; scheduledDate: string | null }>(
-  occurrence: T,
+export function markOverdue(
+  occurrence: TaskOccurrence,
   now: string,
   timezone: string,
-): T {
+): TaskOccurrence {
   if (occurrence.status !== "pending") return occurrence;
   let due = false;
   if (occurrence.scheduledStartAt) {
@@ -186,11 +186,11 @@ export function markOverdue<T extends { status: OccurrenceStatus; scheduledStart
   return due ? { ...occurrence, status: "overdue" } : occurrence;
 }
 
-export function transitionOccurrenceStatus<T extends { status: OccurrenceStatus; completedAt: string | null; updatedAt?: string | null }>(
-  occurrence: T,
+export function transitionOccurrenceStatus(
+  occurrence: TaskOccurrence,
   status: "in_progress" | "completed" | "skipped" | "dismissed",
   now: string,
-): T {
+): TaskOccurrence {
   if (["completed", "skipped", "dismissed", "rescheduled"].includes(occurrence.status)) {
     if (status !== occurrence.status) throw new Error("A closed occurrence cannot change state.");
     return occurrence;
@@ -204,14 +204,11 @@ export function transitionOccurrenceStatus<T extends { status: OccurrenceStatus;
   };
 }
 
-export function makeRescheduledOccurrence<T extends TaskOccurrence>(
-  occurrence: T,
-  changes: Partial<Pick<T, "scheduledDate" | "scheduledStartAt" | "scheduledEndAt" | "deadlineAt">>,
+export function makeRescheduledOccurrence(
+  occurrence: TaskOccurrence,
+  changes: Partial<Pick<TaskOccurrence, "scheduledDate" | "scheduledStartAt" | "scheduledEndAt" | "deadlineAt">>,
   newId: string,
-): {
-  original: Omit<T, "status"> & { status: "rescheduled" };
-  replacement: Omit<T, "status"> & { status: "pending" };
-} {
+): { original: TaskOccurrence; replacement: TaskOccurrence } {
   if (["completed", "skipped", "dismissed", "rescheduled"].includes(occurrence.status)) {
     throw new Error("This occurrence can no longer be rescheduled.");
   }
