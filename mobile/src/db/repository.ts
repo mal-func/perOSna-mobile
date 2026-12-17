@@ -169,6 +169,36 @@ async function appendChange(
   );
 }
 
+export interface LocalDomainEvent {
+  id: string;
+  event_type: string;
+  entity_type: string;
+  entity_id: string;
+  node_id: string | null;
+  session_id: string | null;
+  occurred_at: string;
+  recorded_at: string;
+  metadata_json: string;
+}
+
+export async function listDomainEvents(
+  db: SQLiteDatabase,
+  from: string,
+  to: string,
+  nodeId?: string,
+): Promise<LocalDomainEvent[]> {
+  return withLocalDatabaseLock(async () => db.getAllAsync(
+    `SELECT id, event_type, entity_type, entity_id, node_id, session_id,
+            occurred_at, recorded_at, metadata_json
+       FROM domain_events
+      WHERE occurred_at >= ? AND occurred_at < ?
+        AND (? IS NULL OR node_id = ?)
+      ORDER BY occurred_at ASC, id ASC
+      LIMIT 500`,
+    from, to, nodeId ?? null, nodeId ?? null,
+  ));
+}
+
 export async function listCurrentSessions(db: SQLiteDatabase): Promise<TrackingSession[]> {
   return withLocalDatabaseLock(async () => {
   const rows = await db.getAllAsync<SessionRow>(

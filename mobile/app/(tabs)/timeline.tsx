@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { HistoricalSegmentInput, TrackingSession } from "@perosna/domain";
-import { correctLocalSession, getTrackingMetricsForRange, listRecentSessions } from "../../src/db/repository";
+import { correctLocalSession, getTrackingMetricsForRange, listDomainEvents, listRecentSessions, type LocalDomainEvent } from "../../src/db/repository";
 
 type Scale = "day" | "week";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -40,6 +40,7 @@ export default function TimelineScreen() {
   const db = useSQLiteContext();
   const [sessions, setSessions] = useState<TrackingSession[]>([]);
   const [metrics, setMetrics] = useState<import("@perosna/domain").TrackingMetrics | null>(null);
+  const [events, setEvents] = useState<LocalDomainEvent[]>([]);
   const [scale, setScale] = useState<Scale>("week");
   const [anchor, setAnchor] = useState(() => startOfLocalWeek(new Date()));
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -51,12 +52,16 @@ export default function TimelineScreen() {
   const refresh = useCallback(async () => {
     const start = startOfLocalDay(anchor).getTime();
     const end = Math.max(start, Math.min(start + (scale === "week" ? 7 : 1) * DAY_MS, Date.now()));
-    const [nextSessions, nextMetrics] = await Promise.all([
+    const from = new Date(start).toISOString();
+    const to = new Date(start + (scale === "week" ? 7 : 1) * DAY_MS).toISOString();
+    const [nextSessions, nextMetrics, nextEvents] = await Promise.all([
       listRecentSessions(db),
-      getTrackingMetricsForRange(db, new Date(start).toISOString(), new Date(end).toISOString()),
+      getTrackingMetricsForRange(db, from, new Date(end).toISOString()),
+      listDomainEvents(db, from, to),
     ]);
     setSessions(nextSessions);
     setMetrics(nextMetrics);
+    setEvents(nextEvents);
   }, [db, anchor, scale]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
@@ -192,6 +197,16 @@ export default function TimelineScreen() {
       </ScrollView>
 
       <Text style={styles.scrollHint}>Swipe horizontally to move across the time axis. Scroll vertically to move between sessions.</Text>
+      <View style={styles.eventSection}>
+        <View style={styles.eventHeader}><Text style={styles.eventTitle}>Event history</Text><Text style={styles.eventCount}>{events.length}</Text></View>
+        {events.length ? events.slice().reverse().slice(0, 30).map((event) => <View key={event.id} style={styles.eventRow}>
+          <View style={styles.eventDot} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.eventName}>{event.event_type.replace(/_/g, " ")}</Text>
+            <Text style={styles.eventMeta}>{event.entity_type} · {timeLabel(event.occurred_at)}</Text>
+          </View>
+        </View>) : <Text style={styles.emptyText}>No domain events recorded in this period.</Text>}
+      </View>
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -257,6 +272,15 @@ const styles = StyleSheet.create({
   emptyTitle: { color: "#EAE5DC", fontSize: 13, fontWeight: "600" },
   emptyText: { color: "#89858F", fontSize: 11, lineHeight: 16 },
   scrollHint: { color: "#77757D", fontSize: 9, lineHeight: 14 },
+  eventSection: { backgroundColor: "#1C1B21", borderWidth: 1, borderColor: "#34323A", borderRadius: 13, padding: 13, gap: 9 },
+  eventHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  eventTitle: { color: "#EAE5DC", fontSize: 12, fontWeight: "700" },
+  eventCount: { color: "#85828B", fontSize: 9 },
+  eventRow: { flexDirection: "row", alignItems: "center", gap: 9, paddingVertical: 5, borderTopWidth: 1, borderTopColor: "#302E36" },
+  eventDot: { width: 6, height: 6, borderRadius: 6, backgroundColor: "#D9B77E" },
+  eventName: { color: "#D6D0C8", fontSize: 10, textTransform: "capitalize" },
+  eventMeta: { color: "#77757D", fontSize: 8, marginTop: 3 },
+  emptyText: { color: "#85828B", fontSize: 10 },
   success: { color: "#9EC6A7", fontSize: 11 },
   error: { color: "#E7A19A", fontSize: 11 },
   editor: { backgroundColor: "#242329", borderRadius: 16, padding: 15, gap: 10, borderWidth: 1, borderColor: "#514B40" },
