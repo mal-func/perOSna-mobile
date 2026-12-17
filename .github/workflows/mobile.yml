@@ -11,7 +11,7 @@ on:
       - ".github/workflows/mobile.yml"
   pull_request:
     branches:
-      - mobile/offline-first
+      - main
     paths:
       - "mobile/**"
       - "packages/domain/**"
