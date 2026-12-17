@@ -217,9 +217,9 @@ export default function TimelineScreen() {
       </View>
 
       {metrics ? <View style={styles.metricsSummary}>
-        <Text style={styles.metricsText}>Focus {Math.floor(metrics.focusSeconds / 3600)}h {Math.floor((metrics.focusSeconds % 3600) / 60)}m</Text>
-        <Text style={styles.metricsText}>Background {Math.floor(metrics.backgroundSeconds / 3600)}h {Math.floor((metrics.backgroundSeconds % 3600) / 60)}m</Text>
-        <Text style={styles.unassignedText}>Unclassified {Math.floor(metrics.unassignedSeconds / 3600)}h {Math.floor((metrics.unassignedSeconds % 3600) / 60)}m</Text>
+        <Text style={styles.metricsText}>{scopeNodeId ? "Account-wide · " : ""}Focus {Math.floor(metrics.focusSeconds / 3600)}h {Math.floor((metrics.focusSeconds % 3600) / 60)}m</Text>
+        <Text style={styles.metricsText}>{scopeNodeId ? "Account-wide · " : ""}Background {Math.floor(metrics.backgroundSeconds / 3600)}h {Math.floor((metrics.backgroundSeconds % 3600) / 60)}m</Text>
+        <Text style={styles.unassignedText}>{scopeNodeId ? "Account-wide · " : ""}Unclassified {Math.floor(metrics.unassignedSeconds / 3600)}h {Math.floor((metrics.unassignedSeconds % 3600) / 60)}m</Text>
       </View> : null}
       </> : <View style={styles.legend}><Text style={styles.legendText}>Planned schedules and occurrences</Text><Text style={styles.legendMeta}>{visiblePlanned.length} items</Text></View>}
       <ScrollView horizontal showsHorizontalScrollIndicator persistentScrollbar style={styles.horizontalViewport}>
