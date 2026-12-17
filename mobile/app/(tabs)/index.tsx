@@ -21,7 +21,7 @@ function SessionCard({
   onReview,
 }: {
   session: TrackingSession;
-  onTransition: (session: TrackingSession, action: "pause" | "resume" | "complete") => void;
+  onTransition: (session: TrackingSession, action: "pause" | "resume" | "complete" | "set-focus" | "set-background") => void;
   onReview: (session: TrackingSession) => void;
 }) {
   const active = session.status === "focus" || session.status === "background";
@@ -38,7 +38,14 @@ function SessionCard({
       </View>
       <View style={styles.actions}>
         {active ? (
-          <ActionButton label="Pause" onPress={() => onTransition(session, "pause")} />
+          <>
+            <ActionButton label="Pause" onPress={() => onTransition(session, "pause")} />
+            <ActionButton
+              label={session.status === "focus" ? "Background" : "Focus"}
+              subtle
+              onPress={() => onTransition(session, session.status === "focus" ? "set-background" : "set-focus")}
+            />
+          </>
         ) : (
           <ActionButton label="Resume focus" onPress={() => onTransition(session, "resume")} />
         )}
@@ -94,20 +101,20 @@ export default function HomeScreen() {
 
   const transition = async (
     session: TrackingSession,
-    action: "pause" | "resume" | "complete",
+    action: "pause" | "resume" | "complete" | "set-focus" | "set-background",
   ) => {
     try {
+      const at = new Date().toISOString();
       if (action === "resume") {
+        await transitionLocalSession(db, session.id, { action: "resume", mode: "focus", at });
+      } else if (action === "set-focus" || action === "set-background") {
         await transitionLocalSession(db, session.id, {
-          action: "resume",
-          mode: "focus",
-          at: new Date().toISOString(),
+          action: "set-mode",
+          mode: action === "set-focus" ? "focus" : "background",
+          at,
         });
       } else {
-        await transitionLocalSession(db, session.id, {
-          action,
-          at: new Date().toISOString(),
-        });
+        await transitionLocalSession(db, session.id, { action, at });
       }
       await refresh();
     } catch (cause) {
