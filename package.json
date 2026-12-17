@@ -8,6 +8,7 @@
   "scripts": {
     "mobile:start": "npm --workspace @perosna/mobile run start",
     "mobile:android": "npm --workspace @perosna/mobile run android",
+    "mobile:typecheck": "npm --workspace @perosna/mobile run typecheck",
     "domain:typecheck": "npm --workspace @perosna/domain run typecheck",
     "domain:test": "npm --workspace @perosna/domain run test"
   }

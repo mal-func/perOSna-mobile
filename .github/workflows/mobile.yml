@@ -26,9 +26,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22.13"
-          cache: npm
       - name: Install workspaces
-        run: npm install
+        run: npm install --no-audit --no-fund
       - name: Typecheck shared domain
         run: npm run domain:typecheck
       - name: Test shared domain
