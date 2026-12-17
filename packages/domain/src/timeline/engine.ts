@@ -163,8 +163,9 @@ export function buildPlanningTimeline(input: import("./types").PlanningTimelineI
     if (item.startDate || item.endDate) {
       const fromDate = dateKeyInZone(left, timezone);
       const toDate = dateKeyInZone(right - 1, timezone);
-      dateMatch = (!item.startDate || item.startDate <= toDate)
-        && (!item.endDate || item.endDate >= fromDate);
+      const dateStart = item.startDate ?? item.endDate!;
+      const dateEnd = item.endDate ?? item.startDate!;
+      dateMatch = dateStart <= toDate && dateEnd >= fromDate;
     }
     const start = item.startAt ? instant(item.startAt) : null;
     const end = item.endAt ? instant(item.endAt) : null;
