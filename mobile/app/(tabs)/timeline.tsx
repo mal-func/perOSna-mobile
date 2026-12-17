@@ -4,12 +4,43 @@ import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { HistoricalSegmentInput, TrackingSession } from "@perosna/domain";
 import { correctLocalSession, listRecentSessions } from "../../src/db/repository";
+
+type Scale = "day" | "week";
+const DAY_MS = 24 * 60 * 60 * 1000;
+const LABEL_WIDTH = 132;
+const DAY_WIDTH = 132;
+const COLORS = { focus: "#D9B77E", background: "#7898B2" };
+
+function startOfLocalDay(value: Date): Date {
+  return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+}
+function startOfLocalWeek(value: Date): Date {
+  const day = startOfLocalDay(value);
+  const offset = (day.getDay() + 6) % 7;
+  day.setDate(day.getDate() - offset);
+  return day;
+}
+function dateKey(value: Date): string {
+  return [value.getFullYear(), String(value.getMonth() + 1).padStart(2, "0"), String(value.getDate()).padStart(2, "0")].join("-");
+}
+function formatRange(from: Date, days: number): string {
+  const end = new Date(from.getTime() + (days - 1) * DAY_MS);
+  const a = from.toLocaleDateString([], { day: "numeric", month: "short" });
+  const b = end.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+  return days === 1 ? from.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : `${a} – ${b}`;
+}
+function timeLabel(value: string): string {
+  return new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 function Button({ title, onPress, quiet = false }: { title: string; onPress: () => void; quiet?: boolean }) {
   return <Pressable onPress={onPress} style={[styles.button, quiet && styles.quietButton]}><Text style={[styles.buttonText, quiet && styles.quietText]}>{title}</Text></Pressable>;
 }
+
 export default function TimelineScreen() {
   const db = useSQLiteContext();
   const [sessions, setSessions] = useState<TrackingSession[]>([]);
+  const [scale, setScale] = useState<Scale>("week");
+  const [anchor, setAnchor] = useState(() => startOfLocalWeek(new Date()));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [segmentsJson, setSegmentsJson] = useState("[]");
@@ -18,9 +49,35 @@ export default function TimelineScreen() {
   const selected = useMemo(() => sessions.find((item) => item.id === selectedId) ?? null, [sessions, selectedId]);
   const refresh = useCallback(async () => setSessions(await listRecentSessions(db)), [db]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+
+  const days = scale === "week" ? 7 : 1;
+  const rangeStart = startOfLocalDay(anchor).getTime();
+  const rangeEnd = rangeStart + days * DAY_MS;
+  const timelineWidth = days * DAY_WIDTH;
+  const now = Date.now();
+  const visible = sessions.filter((session) => {
+    const start = Date.parse(session.startedAt);
+    const end = session.endedAt ? Date.parse(session.endedAt) : now;
+    return start < rangeEnd && end > rangeStart;
+  });
+
+  const navigate = (direction: number) => setAnchor((current) => new Date(current.getTime() + direction * days * DAY_MS));
+  const today = () => setAnchor(scale === "week" ? startOfLocalWeek(new Date()) : startOfLocalDay(new Date()));
+  const changeScale = (next: Scale) => {
+    setScale(next);
+    setAnchor(next === "week" ? startOfLocalWeek(anchor) : startOfLocalDay(anchor));
+  };
+
   const beginCorrection = (session: TrackingSession) => {
-    setSelectedId(session.id); setReason(""); setMessage(null); setError(null);
-    setSegmentsJson(JSON.stringify(session.segments.map((segment) => ({ mode: segment.mode, startedAt: segment.startedAt, endedAt: segment.endedAt ?? new Date().toISOString() })), null, 2));
+    setSelectedId(session.id);
+    setReason("");
+    setMessage(null);
+    setError(null);
+    setSegmentsJson(JSON.stringify(session.segments.map((segment) => ({
+      mode: segment.mode,
+      startedAt: segment.startedAt,
+      endedAt: segment.endedAt ?? new Date().toISOString(),
+    })), null, 2));
   };
   const saveCorrection = async () => {
     try {
@@ -28,39 +85,151 @@ export default function TimelineScreen() {
       const parsed = JSON.parse(segmentsJson) as HistoricalSegmentInput[];
       if (!Array.isArray(parsed) || !parsed.length) throw new Error("Enter at least one corrected segment.");
       await correctLocalSession(db, selected.id, reason, parsed);
-      setSelectedId(null); setMessage("Historical correction saved; original history remains in the audit log."); setError(null); await refresh();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save correction."); }
+      setSelectedId(null);
+      setMessage("Historical correction saved. The original history remains in the audit log.");
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save correction.");
+    }
   };
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-    <Text style={styles.eyebrow}>ACTUAL ACTIVITY</Text><Text style={styles.heading}>Timeline</Text>
-    <Text style={styles.description}>Recorded sessions. Correct timestamps or modes with an append-only historical correction.</Text>
-    {message ? <Text style={styles.success}>{message}</Text> : null}{error ? <Text style={styles.error}>{error}</Text> : null}
-    {!sessions.length ? <Text style={styles.empty}>Your timeline will appear as you track activities.</Text> : sessions.map((session) => <View key={session.id} style={styles.card}>
-      <View style={styles.row}><Text style={styles.title}>{session.title}</Text><Text style={styles.status}>{session.status.toUpperCase()}</Text></View>
-      <Text style={styles.time}>{new Date(session.startedAt).toLocaleString()} {session.endedAt ? `— ${new Date(session.endedAt).toLocaleTimeString()}` : "— ongoing"}</Text>
-      <Text style={styles.meta}>{session.segments.length} effective segment(s)</Text>
-      <Button title={selectedId === session.id ? "Editing this session" : "Edit history"} quiet onPress={() => beginCorrection(session)} />
-    </View>)}
-    {selected ? <View style={styles.editor}>
-      <Text style={styles.editorTitle}>Correct: {selected.title}</Text>
-      <Text style={styles.hint}>Enter an array of segments. Each needs mode (focus/background), startedAt and endedAt as ISO timestamps with timezone offsets. Segments cannot overlap or extend beyond now.</Text>
-      <Text style={styles.label}>REASON</Text><TextInput value={reason} onChangeText={setReason} placeholder="Why is this history being corrected?" placeholderTextColor="#77757D" style={styles.input}/>
-      <Text style={styles.label}>CORRECTED SEGMENTS (JSON)</Text><TextInput value={segmentsJson} onChangeText={setSegmentsJson} multiline autoCapitalize="none" style={[styles.input, styles.json]}/>
-      <View style={styles.row}><Button title="Save correction" onPress={() => void saveCorrection()}/><Button title="Close" quiet onPress={() => setSelectedId(null)}/></View>
-    </View> : null}
-  </ScrollView>;
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <Text style={styles.eyebrow}>CHRONOLOGY</Text>
+      <Text style={styles.heading}>Timeline</Text>
+      <Text style={styles.description}>Actual engagement across concurrent sessions. Planned time remains separate from recorded activity.</Text>
+
+      <View style={styles.toolbar}>
+        <View style={styles.scaleSwitch}>
+          <Pressable onPress={() => changeScale("day")} style={[styles.scaleButton, scale === "day" && styles.scaleActive]}><Text style={[styles.scaleText, scale === "day" && styles.scaleTextActive]}>Day</Text></Pressable>
+          <Pressable onPress={() => changeScale("week")} style={[styles.scaleButton, scale === "week" && styles.scaleActive]}><Text style={[styles.scaleText, scale === "week" && styles.scaleTextActive]}>Week</Text></Pressable>
+        </View>
+        <View style={styles.navigation}>
+          <Button title="‹" quiet onPress={() => navigate(-1)} />
+          <Button title="Today" quiet onPress={today} />
+          <Button title="›" quiet onPress={() => navigate(1)} />
+        </View>
+      </View>
+      <Text style={styles.rangeLabel}>{formatRange(new Date(rangeStart), days)}</Text>
+      <View style={styles.legend}>
+        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: COLORS.focus }]} /><Text style={styles.legendText}>Focus</Text></View>
+        <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: COLORS.background }]} /><Text style={styles.legendText}>Background</Text></View>
+        <Text style={styles.legendMeta}>{visible.length} session{visible.length === 1 ? "" : "s"}</Text>
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator persistentScrollbar style={styles.horizontalViewport}>
+        <View style={{ width: LABEL_WIDTH + timelineWidth }}>
+          <View style={styles.axisRow}>
+            <View style={styles.axisName}><Text style={styles.axisNameText}>SESSION</Text></View>
+            <View style={{ width: timelineWidth, flexDirection: "row" }}>
+              {Array.from({ length: days }, (_, index) => {
+                const date = new Date(rangeStart + index * DAY_MS);
+                const isToday = dateKey(date) === dateKey(new Date());
+                return <View key={dateKey(date)} style={[styles.dayHeader, { width: DAY_WIDTH }, isToday && styles.todayHeader]}>
+                  <Text style={styles.dayName}>{date.toLocaleDateString([], { weekday: "short" }).toUpperCase()}</Text>
+                  <Text style={[styles.dayNumber, isToday && styles.todayText]}>{date.getDate()}</Text>
+                </View>;
+              })}
+            </View>
+          </View>
+
+          {visible.length ? visible.map((session) => (
+            <View key={session.id} style={styles.laneRow}>
+              <View style={styles.laneName}>
+                <Text numberOfLines={2} style={styles.laneTitle}>{session.title}</Text>
+                <Text style={styles.laneMeta}>{session.status.toUpperCase()} · {session.segments.length} segment{session.segments.length === 1 ? "" : "s"}</Text>
+                <Pressable onPress={() => beginCorrection(session)} hitSlop={8}><Text style={styles.editLink}>Edit history</Text></Pressable>
+              </View>
+              <View style={[styles.track, { width: timelineWidth }]}>
+                {Array.from({ length: days }, (_, index) => <View key={index} style={[styles.dayGridLine, { left: index * DAY_WIDTH }]} />)}
+                {session.segments.map((segment) => {
+                  const start = Math.max(rangeStart, Date.parse(segment.startedAt));
+                  const end = Math.min(rangeEnd, segment.endedAt ? Date.parse(segment.endedAt) : now);
+                  if (end <= start) return null;
+                  const left = ((start - rangeStart) / (days * DAY_MS)) * timelineWidth;
+                  const width = Math.max(3, ((end - start) / (days * DAY_MS)) * timelineWidth);
+                  return <View key={segment.id} style={[styles.segment, {
+                    left, width, backgroundColor: COLORS[segment.mode],
+                  }]}>
+                    {width > 72 ? <Text numberOfLines={1} style={styles.segmentText}>{timeLabel(segment.startedAt)} – {segment.endedAt ? timeLabel(segment.endedAt) : "Now"}</Text> : null}
+                  </View>;
+                })}
+              </View>
+            </View>
+          )) : <View style={styles.emptyState}><Text style={styles.emptyTitle}>No recorded activity in this range</Text><Text style={styles.emptyText}>Sessions will appear here as horizontal intervals when you track work.</Text></View>}
+        </View>
+      </ScrollView>
+
+      <Text style={styles.scrollHint}>Swipe horizontally to move across the time axis. Scroll vertically to move between sessions.</Text>
+      {message ? <Text style={styles.success}>{message}</Text> : null}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      {selected ? <View style={styles.editor}>
+        <Text style={styles.editorTitle}>Correct: {selected.title}</Text>
+        <Text style={styles.hint}>Each segment needs mode (focus/background), startedAt and endedAt as ISO timestamps with timezone offsets. Segments cannot overlap or extend beyond the correction time.</Text>
+        <Text style={styles.label}>REASON</Text>
+        <TextInput value={reason} onChangeText={setReason} placeholder="Why is this history being corrected?" placeholderTextColor="#77757D" style={styles.input} />
+        <Text style={styles.label}>CORRECTED SEGMENTS (JSON)</Text>
+        <TextInput value={segmentsJson} onChangeText={setSegmentsJson} multiline autoCapitalize="none" style={[styles.input, styles.json]} />
+        <View style={styles.editorActions}><Button title="Save correction" onPress={() => void saveCorrection()} /><Button title="Close" quiet onPress={() => setSelectedId(null)} /></View>
+      </View> : null}
+    </ScrollView>
+  );
 }
+
 const styles = StyleSheet.create({
- screen:{flex:1,backgroundColor:"#101014"},content:{padding:22,paddingTop:64,paddingBottom:40,gap:14},
- eyebrow:{color:"#D9B77E",fontSize:10,letterSpacing:2.4,fontWeight:"700"},heading:{color:"#F4F1EA",fontSize:32,fontWeight:"700"},
- description:{color:"#96939B",fontSize:13,lineHeight:19,marginBottom:8},empty:{color:"#77757D",fontSize:13,paddingVertical:16},
- card:{backgroundColor:"#1C1B21",borderColor:"#34323A",borderWidth:1,borderRadius:15,padding:15,gap:8},
- row:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8},title:{color:"#F4F1EA",fontSize:14,fontWeight:"600",flex:1},
- status:{color:"#D9B77E",fontSize:9,fontWeight:"700",letterSpacing:1},time:{color:"#AAA6AD",fontSize:11},meta:{color:"#77757D",fontSize:10},
- button:{borderRadius:9,backgroundColor:"#D9B77E",paddingVertical:9,paddingHorizontal:12,alignItems:"center"},buttonText:{color:"#17161A",fontWeight:"700",fontSize:11},
- quietButton:{backgroundColor:"#302F36",borderWidth:1,borderColor:"#514B40"},quietText:{color:"#D9B77E"},
- editor:{backgroundColor:"#242329",borderRadius:16,padding:15,gap:10,borderWidth:1,borderColor:"#514B40"},editorTitle:{color:"#F4F1EA",fontSize:15,fontWeight:"700"},
- hint:{color:"#9A969F",fontSize:10,lineHeight:15},label:{color:"#A7A1A9",fontSize:9,letterSpacing:1,fontWeight:"700"},
- input:{color:"#F4F1EA",backgroundColor:"#17161B",borderColor:"#3A3841",borderWidth:1,borderRadius:9,padding:10,fontSize:11},
- json:{minHeight:170,textAlignVertical:"top",fontFamily:"monospace"},success:{color:"#9EC6A7",fontSize:11},error:{color:"#E7A19A",fontSize:11}
+  screen: { flex: 1, backgroundColor: "#101014" },
+  content: { padding: 22, paddingTop: 64, paddingBottom: 40, gap: 13 },
+  eyebrow: { color: "#D9B77E", fontSize: 10, letterSpacing: 2.4, fontWeight: "700" },
+  heading: { color: "#F4F1EA", fontSize: 32, fontWeight: "700" },
+  description: { color: "#96939B", fontSize: 12, lineHeight: 18 },
+  toolbar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  scaleSwitch: { flexDirection: "row", padding: 3, borderRadius: 10, backgroundColor: "#1C1B21" },
+  scaleButton: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 8 },
+  scaleActive: { backgroundColor: "#3A352D" },
+  scaleText: { color: "#8C8992", fontSize: 11, fontWeight: "600" },
+  scaleTextActive: { color: "#E5C995" },
+  navigation: { flexDirection: "row", gap: 6 },
+  button: { borderRadius: 9, backgroundColor: "#D9B77E", paddingVertical: 8, paddingHorizontal: 12, alignItems: "center" },
+  buttonText: { color: "#17161A", fontWeight: "700", fontSize: 11 },
+  quietButton: { backgroundColor: "#302F36", borderWidth: 1, borderColor: "#514B40" },
+  quietText: { color: "#D9B77E" },
+  rangeLabel: { color: "#EAE5DC", fontSize: 14, fontWeight: "600" },
+  legend: { flexDirection: "row", alignItems: "center", gap: 14 },
+  legendItem: { flexDirection: "row", alignItems: "center", gap: 5 },
+  legendDot: { width: 7, height: 7, borderRadius: 7 },
+  legendText: { color: "#A7A3AB", fontSize: 10 },
+  legendMeta: { color: "#77757D", fontSize: 10, marginLeft: "auto" },
+  horizontalViewport: { borderRadius: 12, borderWidth: 1, borderColor: "#34323A", backgroundColor: "#17161B", maxHeight: 540 },
+  axisRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: "#34323A", backgroundColor: "#1D1C22" },
+  axisName: { width: LABEL_WIDTH, justifyContent: "center", paddingHorizontal: 10 },
+  axisNameText: { color: "#77757D", fontSize: 8, letterSpacing: 1.2, fontWeight: "700" },
+  dayHeader: { minHeight: 53, borderLeftWidth: 1, borderLeftColor: "#34323A", justifyContent: "center", alignItems: "center", gap: 2 },
+  todayHeader: { backgroundColor: "#302B24" },
+  dayName: { color: "#8C8992", fontSize: 8, letterSpacing: 1, fontWeight: "700" },
+  dayNumber: { color: "#EAE5DC", fontSize: 14, fontWeight: "600" },
+  todayText: { color: "#E4C48D" },
+  laneRow: { flexDirection: "row", minHeight: 66, borderBottomWidth: 1, borderBottomColor: "#2B2930" },
+  laneName: { width: LABEL_WIDTH, justifyContent: "center", paddingHorizontal: 10, gap: 3, borderRightWidth: 1, borderRightColor: "#34323A" },
+  laneTitle: { color: "#EAE5DC", fontSize: 10, fontWeight: "600" },
+  laneMeta: { color: "#77757D", fontSize: 8 },
+  editLink: { color: "#D9B77E", fontSize: 9, fontWeight: "600" },
+  track: { height: 66, position: "relative", justifyContent: "center" },
+  dayGridLine: { position: "absolute", top: 0, bottom: 0, width: 1, backgroundColor: "#2B2930" },
+  segment: { position: "absolute", height: 25, borderRadius: 6, justifyContent: "center", paddingHorizontal: 5, overflow: "hidden" },
+  segmentText: { color: "#17161A", fontSize: 8, fontWeight: "700" },
+  emptyState: { padding: 22, gap: 7 },
+  emptyTitle: { color: "#EAE5DC", fontSize: 13, fontWeight: "600" },
+  emptyText: { color: "#89858F", fontSize: 11, lineHeight: 16 },
+  scrollHint: { color: "#77757D", fontSize: 9, lineHeight: 14 },
+  success: { color: "#9EC6A7", fontSize: 11 },
+  error: { color: "#E7A19A", fontSize: 11 },
+  editor: { backgroundColor: "#242329", borderRadius: 16, padding: 15, gap: 10, borderWidth: 1, borderColor: "#514B40" },
+  editorTitle: { color: "#F4F1EA", fontSize: 15, fontWeight: "700" },
+  hint: { color: "#9A969F", fontSize: 10, lineHeight: 15 },
+  label: { color: "#A7A1A9", fontSize: 9, letterSpacing: 1, fontWeight: "700" },
+  input: { color: "#F4F1EA", backgroundColor: "#17161B", borderColor: "#3A3841", borderWidth: 1, borderRadius: 9, padding: 10, fontSize: 11 },
+  json: { minHeight: 170, textAlignVertical: "top", fontFamily: "monospace" },
+  editorActions: { flexDirection: "row", gap: 8 },
 });
