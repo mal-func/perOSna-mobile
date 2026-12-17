@@ -316,6 +316,89 @@ export async function createNode(
   return id;
 }
 
+export interface LocalRelationship {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  relationshipType: string;
+  direction: "outgoing" | "incoming";
+  relatedNodeId: string;
+  relatedNodeTitle: string;
+  relatedNodeType: string;
+}
+
+export async function listNodeRelationships(db: SQLiteDatabase, nodeId: string): Promise<LocalRelationship[]> {
+  return withLocalDatabaseLock(async () => db.getAllAsync(
+    `SELECT r.id, r.source_id AS sourceId, r.target_id AS targetId,
+            r.relationship_type AS relationshipType, 'outgoing' AS direction,
+            n.id AS relatedNodeId, n.title AS relatedNodeTitle, n.node_type AS relatedNodeType
+       FROM memory_relationships r JOIN memory_nodes n ON n.id = r.target_id
+      WHERE r.source_id = ?
+      UNION ALL
+     SELECT r.id, r.source_id AS sourceId, r.target_id AS targetId,
+            r.relationship_type AS relationshipType, 'incoming' AS direction,
+            n.id AS relatedNodeId, n.title AS relatedNodeTitle, n.node_type AS relatedNodeType
+       FROM memory_relationships r JOIN memory_nodes n ON n.id = r.source_id
+      WHERE r.target_id = ?
+      ORDER BY relationshipType, relatedNodeTitle COLLATE NOCASE`,
+    nodeId, nodeId,
+  ));
+}
+
+export async function createRelationship(
+  db: SQLiteDatabase,
+  input: { sourceId: string; targetId: string; relationshipType: string },
+): Promise<string> {
+  const relationshipType = input.relationshipType.trim();
+  if (!input.sourceId || !input.targetId || input.sourceId === input.targetId) {
+    throw new Error("Choose two different items to connect.");
+  }
+  if (!relationshipType) throw new Error("Choose a relationship type.");
+  const id = uuid();
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const nodes = await transaction.getAllAsync<{ id: string }>(
+      "SELECT id FROM memory_nodes WHERE id IN (?, ?)",
+      input.sourceId, input.targetId,
+    );
+    if (nodes.length !== 2) throw new Error("Both relationship endpoints must exist.");
+    const existing = await transaction.getFirstAsync<{ id: string }>(
+      "SELECT id FROM memory_relationships WHERE source_id = ? AND target_id = ? AND relationship_type = ?",
+      input.sourceId, input.targetId, relationshipType,
+    );
+    if (existing) throw new Error("This relationship already exists.");
+    await transaction.runAsync(
+      `INSERT INTO memory_relationships
+        (id, source_id, target_id, relationship_type, properties_json, created_at)
+        VALUES (?, ?, ?, ?, '{}', ?)`,
+      id, input.sourceId, input.targetId, relationshipType, timestamp,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "relationship", entityId: id, operation: "create",
+      payload: { id, ...input, relationshipType }, eventType: "relationship_created",
+      occurredAt: timestamp, nodeId: input.sourceId,
+    });
+  });
+  return id;
+}
+
+export async function deleteRelationship(db: SQLiteDatabase, relationshipId: string): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const row = await transaction.getFirstAsync<{ source_id: string; target_id: string; relationship_type: string }>(
+      "SELECT source_id, target_id, relationship_type FROM memory_relationships WHERE id = ?",
+      relationshipId,
+    );
+    if (!row) throw new Error("Relationship not found.");
+    await transaction.runAsync("DELETE FROM memory_relationships WHERE id = ?", relationshipId);
+    await appendChange(transaction, {
+      id: uuid(), entityType: "relationship", entityId: relationshipId, operation: "delete",
+      payload: { id: relationshipId, sourceId: row.source_id, targetId: row.target_id, relationshipType: row.relationship_type },
+      eventType: "relationship_deleted", occurredAt: timestamp, nodeId: row.source_id,
+    });
+  });
+}
+
 export async function startLocalSession(
   db: SQLiteDatabase,
   input: { nodeId: string; title: string; mode: "focus" | "background" },
