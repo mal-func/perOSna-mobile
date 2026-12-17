@@ -697,22 +697,22 @@ export async function closeLocalFocusGroup(db: SQLiteDatabase, groupId: string):
 
 export async function getTodayTrackingMetrics(db: SQLiteDatabase): Promise<TrackingMetrics> {
   return withLocalDatabaseLock(async () => {
-  const current = new Date();
-  const from = new Date(current.getFullYear(), current.getMonth(), current.getDate()).toISOString();
-  const to = current.toISOString();
-  const state = await db.getFirstAsync<{ tracking_started_at: string | null }>(
-    "SELECT tracking_started_at FROM user_tracking_state WHERE user_id = 'local-user'",
-  );
-  const rows = await db.getAllAsync<SegmentRow>(
-    "SELECT id, session_id, mode, started_at, ended_at FROM tracking_session_segments ORDER BY started_at ASC",
-  );
-  const segments: TrackingSegment[] = rows.map((row) => ({
-    id: row.id, sessionId: row.session_id, mode: row.mode,
-    startedAt: row.started_at, endedAt: row.ended_at,
-  }));
-  return calculateTrackingMetrics(segments, {
-    from, to, trackingStartedAt: state?.tracking_started_at ?? null,
+    const current = new Date();
+    const from = new Date(current.getFullYear(), current.getMonth(), current.getDate()).toISOString();
+    const to = current.toISOString();
+    const state = await db.getFirstAsync<{ tracking_started_at: string | null }>(
+      "SELECT tracking_started_at FROM user_tracking_state WHERE user_id = 'local-user'",
+    );
+    const sessionRows = await db.getAllAsync<SessionRow>(
+      "SELECT id, node_id, title, status, started_at, ended_at, current_state_since, focus_group_id, persistent_background, inactivity_reviewed_at FROM tracking_sessions",
+    );
+    const segmentRows = await db.getAllAsync<SegmentRow>(
+      "SELECT id, session_id, mode, started_at, ended_at FROM tracking_session_segments ORDER BY started_at ASC",
+    );
+    const sessions = await attachCorrections(db, sessionRows.map((row) => mapSession(row, segmentRows)));
+    const segments = sessions.flatMap((session) => session.segments);
+    return calculateTrackingMetrics(segments, {
+      from, to, trackingStartedAt: state?.tracking_started_at ?? null,
+    });
   });
-  });
-
 }
