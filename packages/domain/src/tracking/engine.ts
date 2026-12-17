@@ -110,6 +110,7 @@ export function transitionSession(
   const at = iso(time);
   const next = {
     ...session,
+    inactivityReviewedAt: null,
     segments: session.segments.map((segment) => ({ ...segment })),
   };
 
