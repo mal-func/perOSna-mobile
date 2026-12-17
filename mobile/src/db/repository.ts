@@ -591,6 +591,11 @@ export async function correctLocalSession(
       );
     }
     await transaction.runAsync(
+      "UPDATE tracking_focus_group_memberships SET left_at = ? WHERE session_id = ? AND left_at IS NULL",
+      correctedAt,
+      sessionId,
+    );
+    await transaction.runAsync(
       `UPDATE tracking_sessions
           SET started_at = ?, status = ?, ended_at = ?, current_state_since = ?,
               focus_group_id = NULL, inactivity_reviewed_at = NULL,
@@ -608,7 +613,7 @@ export async function correctLocalSession(
     );
     await appendChange(transaction, {
       id: uuid(), entityType: 'tracking_session', eventEntityType: 'session', entityId: sessionId, operation: 'correction',
-      payload: result.correction, eventType: 'session_corrected',
+      payload: { ...result.correction, previousFocusGroupId: row.focus_group_id }, eventType: 'session_corrected',
       occurredAt: result.correction.correctedAt, nodeId: result.session.nodeId, sessionId,
     });
   });
