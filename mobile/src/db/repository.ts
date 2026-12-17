@@ -58,6 +58,29 @@ function now(): string {
   return new Date().toISOString();
 }
 
+let localWriteQueue: Promise<void> = Promise.resolve();
+
+async function withLocalTransaction<T>(
+  db: SQLiteDatabase,
+  work: (transaction: SQLiteDatabase) => Promise<T>,
+): Promise<T> {
+  let release: () => void = () => undefined;
+  const previous = localWriteQueue;
+  localWriteQueue = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    let result!: T;
+    await db.withTransactionAsync(async () => {
+      result = await work(db);
+    });
+    return result;
+  } finally {
+    release();
+  }
+}
+
 function mapSession(row: SessionRow, segments: SegmentRow[]): TrackingSession {
   return {
     id: row.id,
@@ -225,7 +248,7 @@ export async function createNode(
 
   const id = uuid();
   const timestamp = now();
-  await db.withExclusiveTransactionAsync(async (transaction) => {
+  await withLocalTransaction(db, async (transaction) => {
     await transaction.runAsync(
       `INSERT INTO memory_nodes
         (id, node_type, title, properties_json, status, created_at, updated_at)
@@ -269,7 +292,7 @@ export async function startLocalSession(
   const segmentId = uuid();
   const timestamp = now();
 
-  await db.withExclusiveTransactionAsync(async (transaction) => {
+  await withLocalTransaction(db, async (transaction) => {
     const trackingState = await transaction.getFirstAsync<{ tracking_started_at: string | null; current_focus_group_id: string | null }>(
       "SELECT tracking_started_at, current_focus_group_id FROM user_tracking_state WHERE user_id = 'local-user'",
     );
@@ -361,7 +384,7 @@ export async function transitionLocalSession(
   transition: TrackingTransition,
 ): Promise<void> {
   const timestamp = new Date(transition.at).toISOString();
-  await db.withExclusiveTransactionAsync(async (transaction) => {
+  await withLocalTransaction(db, async (transaction) => {
     const row = await transaction.getFirstAsync<SessionRow>(
       `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
               focus_group_id, persistent_background, inactivity_reviewed_at
@@ -451,7 +474,7 @@ export async function createInboxItem(db: SQLiteDatabase, title: string): Promis
   if (!clean) return;
   const id = uuid();
   const timestamp = now();
-  await db.withExclusiveTransactionAsync(async (transaction) => {
+  await withLocalTransaction(db, async (transaction) => {
     await transaction.runAsync(
       `INSERT INTO inbox_items (id, title, status, created_at, updated_at)
         VALUES (?, ?, 'open', ?, ?)`,
@@ -488,7 +511,7 @@ export async function reviewLocalSession(
   at: string,
   thresholdSeconds = 3600,
 ): Promise<void> {
-  await db.withExclusiveTransactionAsync(async (transaction) => {
+  await withLocalTransaction(db, async (transaction) => {
     const row = await transaction.getFirstAsync<SessionRow>(
       `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
               focus_group_id, persistent_background, inactivity_reviewed_at
@@ -524,7 +547,7 @@ export async function correctLocalSession(
   correctedAt = now(),
 ): Promise<void> {
   const correctionId = uuid();
-  await db.withExclusiveTransactionAsync(async (transaction) => {
+  await withLocalTransaction(db, async (transaction) => {
     const row = await transaction.getFirstAsync<SessionRow>(
       `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
               focus_group_id, persistent_background, inactivity_reviewed_at
@@ -595,7 +618,7 @@ export async function createLocalFocusGroup(db: SQLiteDatabase, title?: string |
   if (clean && clean.length > 160) throw new Error('Focus group titles are limited to 160 characters.');
   const id = uuid();
   const timestamp = now();
-  await db.withExclusiveTransactionAsync(async (transaction) => {
+  await withLocalTransaction(db, async (transaction) => {
     await transaction.runAsync(
       "INSERT INTO tracking_focus_groups (id, title, started_at, created_at) VALUES (?, ?, ?, ?)",
       id, clean, timestamp, timestamp,
@@ -614,7 +637,7 @@ export async function createLocalFocusGroup(db: SQLiteDatabase, title?: string |
 
 export async function closeLocalFocusGroup(db: SQLiteDatabase, groupId: string): Promise<void> {
   const timestamp = now();
-  await db.withExclusiveTransactionAsync(async (transaction) => {
+  await withLocalTransaction(db, async (transaction) => {
     const group = await transaction.getFirstAsync<{ id: string; started_at: string; ended_at: string | null }>(
       "SELECT id, started_at, ended_at FROM tracking_focus_groups WHERE id = ?", groupId,
     );
