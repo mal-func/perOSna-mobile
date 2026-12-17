@@ -44,3 +44,6 @@ jobs:
       - name: Run Expo Doctor
         working-directory: mobile
         run: npx expo-doctor
+      - name: Bundle Android application
+        working-directory: mobile
+        run: npx expo export --platform android
