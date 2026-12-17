@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
   input: { color: "#F4F1EA", minHeight: 70, textAlignVertical: "top", padding: 6 },
   button: { alignSelf: "flex-end", backgroundColor: "#D9B77E", borderRadius: 9, paddingVertical: 9, paddingHorizontal: 15 },
   buttonText: { color: "#17161A", fontSize: 11, fontWeight: "700" },
-  sectionTitle: { color: "#EAE5DC", fontSize: 16, fontWeight: "650", marginTop: 12 },
+  sectionTitle: { color: "#EAE5DC", fontSize: 16, fontWeight: "600", marginTop: 12 },
   empty: { color: "#77757D", fontSize: 13 },
   item: { backgroundColor: "#1C1B21", borderColor: "#34323A", borderWidth: 1, borderRadius: 13, padding: 14, gap: 7 },
   itemTitle: { color: "#EAE5DC", fontSize: 13 },

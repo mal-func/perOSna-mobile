@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TrackingFocusGroup, TrackingMetrics, TrackingSession } from "@perosna/domain";
-import { closeLocalFocusGroup, createLocalFocusGroup, getCurrentFocusGroup, listCurrentSessions, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
+import { closeLocalFocusGroup, createLocalFocusGroup, getCurrentFocusGroup, getTodayTrackingMetrics, listCurrentSessions, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
 
 function formatDuration(seconds: number): string {
   const hours = Math.floor(seconds / 3600);
