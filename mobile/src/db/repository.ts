@@ -323,6 +323,12 @@ export async function startLocalSession(
           VALUES (?, ?, ?, ?)`,
         uuid(), session.focusGroupId, session.id, timestamp,
       );
+      await appendChange(transaction, {
+        id: uuid(), entityType: "focus_group", eventEntityType: "focus_group",
+        entityId: session.focusGroupId, operation: "transition",
+        payload: { sessionIds: [session.id] }, eventType: "focus_group_members_added",
+        occurredAt: timestamp, sessionId: session.id, nodeId: session.nodeId,
+      });
     }
     if (!trackingState?.tracking_started_at) {
       await transaction.runAsync(
@@ -397,6 +403,12 @@ export async function transitionLocalSession(
         timestamp,
         sessionId,
       );
+      await appendChange(transaction, {
+        id: uuid(), entityType: "focus_group", eventEntityType: "focus_group",
+        entityId: current.focusGroupId, operation: "transition",
+        payload: { sessionIds: [sessionId] }, eventType: "focus_group_members_removed",
+        occurredAt: timestamp, sessionId, nodeId: current.nodeId,
+      });
     }
 
     await transaction.runAsync(

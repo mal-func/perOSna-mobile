@@ -118,6 +118,17 @@ describe("tracking state machine", () => {
     expect(() => applyHistoricalCorrection(makeSession(), [{ mode: "focus", startedAt: at(0), endedAt: at(40) }], "Future segment", at(30), "bad-2")).toThrow(/beyond/);
   });
 
+  it("allows focus-group membership only for Focus sessions", () => {
+    expect(() => startSession({
+      id: "bad-group",
+      title: "Background",
+      mode: "background",
+      at: start,
+      segmentId: "bad-segment",
+      focusGroupId: "group-1",
+    })).toThrow(/Only Focus sessions/);
+  });
+
   it("requires explicit timezone offsets", () => {
     expect(() =>
       startSession({
