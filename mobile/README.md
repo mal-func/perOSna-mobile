@@ -26,7 +26,7 @@ npm run mobile:android
 - **Search:** offline global search across node titles, descriptions, and properties, grouped by node type, with direct relationship inspection.
 - **Plan:** time-block schedules, recurrence rules, occurrence generation/completion, schedule editing/cancellation, seven-day planning, and Android local reminders.
 - **Calendar:** month grid and selected-day agenda for schedules and recurrence occurrences.
-- **Timeline:** horizontally scrollable day/week actual-activity lanes for concurrent sessions, range-specific Focus/Background/unclassified metrics, and append-only historical correction UI. A shared TypeScript engine reconstructs actual intervals, pauses, unassigned gaps, events, and contextual hierarchy scope.
+- **Timeline:** horizontally scrollable day/week Actual and Planned views, concurrent session lanes, schedule/occurrence lanes, range-specific Focus/Background/unclassified metrics, event history, and append-only historical correction UI. A shared TypeScript engine reconstructs actual intervals, pauses, unassigned gaps, events, and contextual hierarchy scope.
 - **Inbox:** offline title/body capture, transactional conversion into Notes, Ideas, or Tasks, and archive.
 - **Data:** passphrase-encrypted backup export and non-destructive merge restore.
 
@@ -50,7 +50,7 @@ GitHub Actions additionally generates an Android native project and builds an AR
 
 - Physical Android device/emulator interaction, notification delivery and persistence testing.
 - Backup/restore round-trip tests, wrong-passphrase tests, and large-backup performance tests.
-- Planned-vs-actual and contextual timeline projections, event markers, and full timeline interaction parity.
+- Contextual timeline UI scoped to a selected hierarchy node, richer event filters/markers, and full timeline interaction parity.
 - Full node detail/edit/archive workflows, arbitrary relationship properties, spatial graph layout, and dedicated People/Social/Milestones/Resources workspaces.
 - Complete recurrence-rule editing/lifecycle and calendar-to-plan editing flows.
 - Authenticated sync transport/server adapter, conflict persistence/resolution UI, and web-app integration. The current change log is a local foundation, not a working sync client.
