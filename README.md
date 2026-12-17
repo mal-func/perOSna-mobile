@@ -40,3 +40,21 @@ cd deployment && ./scripts/deploy.sh <frontend-image-tag> <backend-image-tag>
 ```
 
 Generated from cdis-engineering-template (schema 1.0).
+
+
+## PerOSna Mobile
+
+The offline-first Android application is under `mobile/`. Platform-independent
+business logic is under `packages/domain/`. The existing React web client and
+FastAPI backend remain in place as the future synchronization target and
+reference implementation.
+
+See [Mobile README](mobile/README.md) and
+[offline-first architecture](docs/architecture/mobile-offline-first.md).
+
+From the repository root:
+
+```bash
+npm install
+npm run mobile:start
+```

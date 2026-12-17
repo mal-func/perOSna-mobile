@@ -1,0 +1,395 @@
+import type { SQLiteDatabase } from "expo-sqlite";
+import {
+  startSession,
+  transitionSession,
+  type TrackingSession,
+  type TrackingTransition,
+  type TrackingSegment,
+} from "@perosna/domain";
+
+type NodeRow = {
+  id: string;
+  node_type: string;
+  title: string;
+  description: string | null;
+  status: string;
+};
+
+type SessionRow = {
+  id: string;
+  node_id: string | null;
+  title: string;
+  status: TrackingSession["status"];
+  started_at: string;
+  ended_at: string | null;
+  current_state_since: string | null;
+  focus_group_id: string | null;
+  persistent_background: number;
+};
+
+type SegmentRow = {
+  id: string;
+  session_id: string;
+  mode: "focus" | "background";
+  started_at: string;
+  ended_at: string | null;
+};
+
+export interface ExploreArea extends NodeRow {
+  activities: NodeRow[];
+}
+
+function uuid(): string {
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    return (character === "x" ? random : (random & 0x3) | 0x8).toString(16);
+  });
+}
+
+function now(): string {
+  return new Date().toISOString();
+}
+
+function mapSession(row: SessionRow, segments: SegmentRow[]): TrackingSession {
+  return {
+    id: row.id,
+    nodeId: row.node_id,
+    title: row.title,
+    status: row.status,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    currentStateSince: row.current_state_since,
+    focusGroupId: row.focus_group_id,
+    persistentBackground: row.persistent_background === 1,
+    segments: segments
+      .filter((segment) => segment.session_id === row.id)
+      .map((segment): TrackingSegment => ({
+        id: segment.id,
+        sessionId: segment.session_id,
+        mode: segment.mode,
+        startedAt: segment.started_at,
+        endedAt: segment.ended_at,
+      })),
+  };
+}
+
+async function appendChange(
+  transaction: SQLiteDatabase,
+  input: {
+    id: string;
+    entityType: string;
+    entityId: string;
+    operation: string;
+    payload: unknown;
+    eventType: string;
+    occurredAt: string;
+    nodeId?: string | null;
+    sessionId?: string | null;
+  },
+): Promise<void> {
+  const recordedAt = now();
+  const metadata = JSON.stringify(input.payload);
+  await transaction.runAsync(
+    `INSERT INTO domain_events
+      (id, event_type, entity_type, entity_id, node_id, session_id, occurred_at, recorded_at, metadata_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    uuid(),
+    input.eventType,
+    input.entityType,
+    input.entityId,
+    input.nodeId ?? null,
+    input.sessionId ?? null,
+    input.occurredAt,
+    recordedAt,
+    metadata,
+  );
+  await transaction.runAsync(
+    `INSERT INTO change_log
+      (id, entity_type, entity_id, operation, payload_json, created_at, sync_status)
+      VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
+    input.id,
+    input.entityType,
+    input.entityId,
+    input.operation,
+    metadata,
+    recordedAt,
+  );
+}
+
+export async function listCurrentSessions(db: SQLiteDatabase): Promise<TrackingSession[]> {
+  const rows = await db.getAllAsync<SessionRow>(
+    `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
+            focus_group_id, persistent_background
+       FROM tracking_sessions
+      WHERE status IN ('focus', 'background', 'paused')
+      ORDER BY started_at DESC`,
+  );
+  const segments = await db.getAllAsync<SegmentRow>(
+    `SELECT id, session_id, mode, started_at, ended_at
+       FROM tracking_session_segments
+      WHERE session_id IN (
+        SELECT id FROM tracking_sessions WHERE status IN ('focus', 'background', 'paused')
+      )
+      ORDER BY started_at ASC`,
+  );
+  return rows.map((row) => mapSession(row, segments));
+}
+
+export async function listRecentSessions(db: SQLiteDatabase): Promise<TrackingSession[]> {
+  const rows = await db.getAllAsync<SessionRow>(
+    `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
+            focus_group_id, persistent_background
+       FROM tracking_sessions
+      ORDER BY started_at DESC LIMIT 100`,
+  );
+  const segments = await db.getAllAsync<SegmentRow>(
+    `SELECT id, session_id, mode, started_at, ended_at
+       FROM tracking_session_segments ORDER BY started_at ASC`,
+  );
+  return rows.map((row) => mapSession(row, segments));
+}
+
+export async function listExploreAreas(db: SQLiteDatabase): Promise<ExploreArea[]> {
+  const areas = await db.getAllAsync<NodeRow>(
+    `SELECT id, node_type, title, description, status
+       FROM memory_nodes WHERE node_type = 'life_area' AND status = 'active'
+      ORDER BY title COLLATE NOCASE`,
+  );
+  const children = await db.getAllAsync<NodeRow & { parent_id: string }>(
+    `SELECT n.id, n.node_type, n.title, n.description, n.status, r.source_id AS parent_id
+       FROM memory_nodes n
+       JOIN memory_relationships r ON r.target_id = n.id
+      WHERE r.relationship_type = 'contains'
+        AND r.source_id IN (SELECT id FROM memory_nodes WHERE node_type = 'life_area')
+        AND n.status = 'active'
+      ORDER BY n.title COLLATE NOCASE`,
+  );
+  return areas.map((area) => ({
+    ...area,
+    activities: children.filter((child) => child.parent_id === area.id),
+  }));
+}
+
+export async function createNode(
+  db: SQLiteDatabase,
+  input: { title: string; nodeType: "life_area" | "activity"; parentId?: string },
+): Promise<string> {
+  const title = input.title.trim();
+  if (!title) throw new Error("Give this item a title.");
+  if (input.nodeType === "activity" && !input.parentId) {
+    throw new Error("An activity must belong to a life area.");
+  }
+
+  const id = uuid();
+  const timestamp = now();
+  await db.withExclusiveTransactionAsync(async (transaction) => {
+    await transaction.runAsync(
+      `INSERT INTO memory_nodes
+        (id, node_type, title, properties_json, status, created_at, updated_at)
+        VALUES (?, ?, ?, '{}', 'active', ?, ?)`,
+      id,
+      input.nodeType,
+      title,
+      timestamp,
+      timestamp,
+    );
+    if (input.parentId) {
+      await transaction.runAsync(
+        `INSERT INTO memory_relationships
+          (id, source_id, target_id, relationship_type, properties_json, created_at)
+          VALUES (?, ?, ?, 'contains', '{}', ?)`,
+        uuid(),
+        input.parentId,
+        id,
+        timestamp,
+      );
+    }
+    await appendChange(transaction, {
+      id: uuid(),
+      entityType: "node",
+      entityId: id,
+      operation: "create",
+      payload: { id, nodeType: input.nodeType, title, parentId: input.parentId ?? null },
+      eventType: "node_created",
+      occurredAt: timestamp,
+      nodeId: id,
+    });
+  });
+  return id;
+}
+
+export async function startLocalSession(
+  db: SQLiteDatabase,
+  input: { nodeId: string; title: string; mode: "focus" | "background" },
+): Promise<string> {
+  const id = uuid();
+  const segmentId = uuid();
+  const timestamp = now();
+  const session = startSession({
+    id,
+    nodeId: input.nodeId,
+    title: input.title,
+    mode: input.mode,
+    at: timestamp,
+    segmentId,
+  });
+
+  await db.withExclusiveTransactionAsync(async (transaction) => {
+    await transaction.runAsync(
+      `INSERT INTO tracking_sessions
+        (id, node_id, title, status, started_at, current_state_since, revision, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      session.id,
+      session.nodeId,
+      session.title,
+      session.status,
+      session.startedAt,
+      session.currentStateSince,
+      timestamp,
+      timestamp,
+    );
+    await transaction.runAsync(
+      `INSERT INTO tracking_session_segments
+        (id, session_id, mode, started_at, ended_at, created_at)
+        VALUES (?, ?, ?, ?, NULL, ?)`,
+      segmentId,
+      session.id,
+      input.mode,
+      timestamp,
+      timestamp,
+    );
+    const state = await transaction.getFirstAsync<{ tracking_started_at: string | null }>(
+      "SELECT tracking_started_at FROM user_tracking_state WHERE user_id = 'local-user'",
+    );
+    if (!state?.tracking_started_at) {
+      await transaction.runAsync(
+        `UPDATE user_tracking_state
+            SET tracking_started_at = ?, revision = revision + 1, updated_at = ?
+          WHERE user_id = 'local-user'`,
+        timestamp,
+        timestamp,
+      );
+    }
+    await appendChange(transaction, {
+      id: uuid(),
+      entityType: "tracking_session",
+      entityId: session.id,
+      operation: "transition",
+      payload: session,
+      eventType: "session_started",
+      occurredAt: timestamp,
+      nodeId: session.nodeId,
+      sessionId: session.id,
+    });
+  });
+  return id;
+}
+
+export async function transitionLocalSession(
+  db: SQLiteDatabase,
+  sessionId: string,
+  transition: TrackingTransition,
+): Promise<void> {
+  const timestamp = new Date(transition.at).toISOString();
+  await db.withExclusiveTransactionAsync(async (transaction) => {
+    const row = await transaction.getFirstAsync<SessionRow>(
+      `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
+              focus_group_id, persistent_background
+         FROM tracking_sessions WHERE id = ?`,
+      sessionId,
+    );
+    if (!row) throw new Error("Tracking session not found.");
+    const segmentRows = await transaction.getAllAsync<SegmentRow>(
+      `SELECT id, session_id, mode, started_at, ended_at
+         FROM tracking_session_segments WHERE session_id = ? ORDER BY started_at ASC`,
+      sessionId,
+    );
+    const current = mapSession(row, segmentRows);
+    const nextSegmentId = transition.action === "resume" || transition.action === "set-mode"
+      ? uuid()
+      : undefined;
+    const next = transitionSession(current, transition, nextSegmentId);
+
+    for (const segment of next.segments) {
+      await transaction.runAsync(
+        `INSERT INTO tracking_session_segments
+          (id, session_id, mode, started_at, ended_at, created_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET ended_at = excluded.ended_at`,
+        segment.id,
+        segment.sessionId,
+        segment.mode,
+        segment.startedAt,
+        segment.endedAt,
+        timestamp,
+      );
+    }
+
+    await transaction.runAsync(
+      `UPDATE tracking_sessions
+          SET status = ?, ended_at = ?, current_state_since = ?, focus_group_id = ?,
+              revision = revision + 1, updated_at = ?
+        WHERE id = ?`,
+      next.status,
+      next.endedAt,
+      next.currentStateSince,
+      next.focusGroupId,
+      timestamp,
+      sessionId,
+    );
+
+    const eventType = {
+      pause: "session_paused",
+      resume: "session_resumed",
+      "set-mode": "session_mode_changed",
+      complete: "session_completed",
+      stop: "session_stopped",
+    }[transition.action];
+    await appendChange(transaction, {
+      id: uuid(),
+      entityType: "tracking_session",
+      entityId: sessionId,
+      operation: "transition",
+      payload: { transition, session: next },
+      eventType,
+      occurredAt: timestamp,
+      nodeId: next.nodeId,
+      sessionId,
+    });
+  });
+}
+
+export async function createInboxItem(db: SQLiteDatabase, title: string): Promise<void> {
+  const clean = title.trim();
+  if (!clean) return;
+  const id = uuid();
+  const timestamp = now();
+  await db.withExclusiveTransactionAsync(async (transaction) => {
+    await transaction.runAsync(
+      `INSERT INTO inbox_items (id, title, status, created_at, updated_at)
+        VALUES (?, ?, 'open', ?, ?)`,
+      id,
+      clean,
+      timestamp,
+      timestamp,
+    );
+    await appendChange(transaction, {
+      id: uuid(),
+      entityType: "inbox_item",
+      entityId: id,
+      operation: "create",
+      payload: { id, title: clean },
+      eventType: "inbox_item_captured",
+      occurredAt: timestamp,
+    });
+  });
+}
+
+export async function listInboxItems(
+  db: SQLiteDatabase,
+): Promise<Array<{ id: string; title: string; created_at: string }>> {
+  return db.getAllAsync(
+    `SELECT id, title, created_at FROM inbox_items
+      WHERE status = 'open' ORDER BY created_at DESC LIMIT 100`,
+  );
+}

@@ -1,0 +1,43 @@
+name: Mobile checks
+
+on:
+  push:
+    branches:
+      - mobile/offline-first
+    paths:
+      - "mobile/**"
+      - "packages/domain/**"
+      - "package.json"
+      - ".github/workflows/mobile.yml"
+  pull_request:
+    branches:
+      - mobile/offline-first
+    paths:
+      - "mobile/**"
+      - "packages/domain/**"
+      - "package.json"
+      - ".github/workflows/mobile.yml"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+          cache: npm
+      - name: Install workspaces
+        run: npm install
+      - name: Typecheck shared domain
+        run: npm run domain:typecheck
+      - name: Test shared domain
+        run: npm run domain:test
+      - name: Typecheck mobile app
+        run: npm --workspace @perosna/mobile run typecheck
+      - name: Check Expo dependency compatibility
+        working-directory: mobile
+        run: npx expo install --check
+      - name: Run Expo Doctor
+        working-directory: mobile
+        run: npx expo-doctor

@@ -1,0 +1,14 @@
+{
+  "name": "perosna",
+  "private": true,
+  "workspaces": [
+    "mobile",
+    "packages/domain"
+  ],
+  "scripts": {
+    "mobile:start": "npm --workspace @perosna/mobile run start",
+    "mobile:android": "npm --workspace @perosna/mobile run android",
+    "domain:typecheck": "npm --workspace @perosna/domain run typecheck",
+    "domain:test": "npm --workspace @perosna/domain run test"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "PerOSna",
+    "slug": "perosna",
+    "scheme": "perosna",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "plugins": [
+      "expo-router",
+      "expo-sqlite"
+    ],
+    "android": {
+      "package": "com.malfun.perosna"
+    },
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

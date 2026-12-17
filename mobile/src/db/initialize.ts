@@ -1,0 +1,22 @@
+import type { SQLiteDatabase } from "expo-sqlite";
+import { DATABASE_VERSION, INITIAL_SCHEMA } from "./schema";
+
+export async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync("PRAGMA foreign_keys = ON;");
+  await db.execAsync("PRAGMA journal_mode = WAL;");
+
+  const result = await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version;");
+  const currentVersion = result?.user_version ?? 0;
+
+  if (currentVersion > DATABASE_VERSION) {
+    throw new Error(
+      `PerOSna database version ${currentVersion} is newer than this app supports (${DATABASE_VERSION}).`,
+    );
+  }
+
+  if (currentVersion < 1) {
+    await db.withExclusiveTransactionAsync(async (transaction) => {
+      await transaction.execAsync(INITIAL_SCHEMA);
+    });
+  }
+}
