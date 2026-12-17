@@ -30,6 +30,8 @@ jobs:
         run: npm install --global npm@11
       - name: Install workspaces
         run: npm install --no-audit --no-fund
+      - name: Verify SQLite schema and migrations
+        run: python mobile/scripts/verify_schema.py
       - name: Typecheck shared domain
         run: npm run domain:typecheck
       - name: Test shared domain
