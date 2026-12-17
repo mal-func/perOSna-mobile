@@ -4,6 +4,12 @@ export interface LocalBackup { format: "perosna-local-backup"; version: 1; expor
 export async function exportLocalBackup(db: SQLiteDatabase): Promise<string> {
   const tables: Record<string, Record<string, unknown>[]> = {};
   for (const table of TABLES) tables[table] = await db.getAllAsync<Record<string, unknown>>(`SELECT * FROM "${table}"`);
+  // Native notification identifiers are device-local and cannot be restored on another installation.
+  tables.reminders = (tables.reminders ?? []).map((row) => ({
+    ...row,
+    delivery_channel: "local_notification",
+    status: row.status === "scheduled" ? "cancelled" : row.status,
+  }));
   return JSON.stringify({ format: "perosna-local-backup", version: 1, exportedAt: new Date().toISOString(), tables } satisfies LocalBackup);
 }
 export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promise<{ inserted: number; skipped: number }> {

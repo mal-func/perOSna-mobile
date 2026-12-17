@@ -20,7 +20,7 @@ export default function TimelineScreen() {
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
   const beginCorrection = (session: TrackingSession) => {
     setSelectedId(session.id); setReason(""); setMessage(null); setError(null);
-    setSegmentsJson(JSON.stringify(session.segments.filter((segment) => segment.endedAt).map((segment) => ({ mode: segment.mode, startedAt: segment.startedAt, endedAt: segment.endedAt })), null, 2));
+    setSegmentsJson(JSON.stringify(session.segments.map((segment) => ({ mode: segment.mode, startedAt: segment.startedAt, endedAt: segment.endedAt ?? new Date().toISOString() })), null, 2));
   };
   const saveCorrection = async () => {
     try {
