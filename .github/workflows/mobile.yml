@@ -44,9 +44,6 @@ jobs:
       - name: Run Expo Doctor
         working-directory: mobile
         run: npx expo-doctor
-      - name: Bundle Android application
-        working-directory: mobile
-        run: npx expo export --platform android
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
