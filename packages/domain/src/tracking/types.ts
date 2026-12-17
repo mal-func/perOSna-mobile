@@ -60,3 +60,11 @@ export interface TrackingCorrection {
   segments: HistoricalSegmentInput[];
   correctedAt: string;
 }
+export interface TrackingFocusGroup {
+  id: string;
+  title: string | null;
+  status: 'open' | 'closed';
+  startedAt: string;
+  endedAt: string | null;
+  sessionIds: string[];
+}

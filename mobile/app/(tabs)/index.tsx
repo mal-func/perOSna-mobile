@@ -2,8 +2,8 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import type { TrackingSession } from "@perosna/domain";
-import { listCurrentSessions, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
+import type { TrackingFocusGroup, TrackingSession } from "@perosna/domain";
+import { closeLocalFocusGroup, createLocalFocusGroup, getCurrentFocusGroup, listCurrentSessions, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
 
 function formatTimestamp(value: string): string {
   return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -64,11 +64,14 @@ function ActionButton({
 export default function HomeScreen() {
   const db = useSQLiteContext();
   const [sessions, setSessions] = useState<TrackingSession[]>([]);
+  const [focusGroup, setFocusGroup] = useState<TrackingFocusGroup | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      setSessions(await listCurrentSessions(db));
+      const [nextSessions, nextGroup] = await Promise.all([listCurrentSessions(db), getCurrentFocusGroup(db)]);
+      setSessions(nextSessions);
+      setFocusGroup(nextGroup);
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load tracking sessions.");
@@ -125,6 +128,28 @@ export default function HomeScreen() {
         <Text style={styles.date}>{new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}</Text>
       </View>
 
+      <View style={styles.groupRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.groupLabel}>FOCUS GROUP</Text>
+          <Text style={styles.groupTitle}>{focusGroup?.title || (focusGroup ? "Concurrent work" : "No active group")}</Text>
+          <Text style={styles.groupMeta}>{focusGroup ? focusGroup.sessionIds.length + " sessions grouped" : "Group related focus sessions together."}</Text>
+        </View>
+        <Pressable
+          style={styles.groupButton}
+          onPress={() => void (async () => {
+            try {
+              if (focusGroup) await closeLocalFocusGroup(db, focusGroup.id);
+              else await createLocalFocusGroup(db, "Focus group");
+              await refresh();
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : "Could not update focus group.");
+            }
+          })()}
+        >
+          <Text style={styles.groupButtonText}>{focusGroup ? "End group" : "Create group"}</Text>
+        </Pressable>
+      </View>
+
       <View style={styles.summaryCard}>
         <Text style={styles.summaryLabel}>CURRENTLY IN FOCUS</Text>
         <Text style={styles.summaryValue}>{focused.length}</Text>
@@ -176,6 +201,12 @@ const styles = StyleSheet.create({
   eyebrow: { color: "#D9B77E", fontSize: 10, letterSpacing: 2.4, fontWeight: "700" },
   heading: { color: "#F4F1EA", fontSize: 32, fontWeight: "700", marginTop: 5 },
   date: { color: "#A5A2A0", fontSize: 12, paddingBottom: 5 },
+  groupRow: { flexDirection: "row", alignItems: "center", backgroundColor: "#1C1B21", borderRadius: 15, borderWidth: 1, borderColor: "#34323A", padding: 14, gap: 10 },
+  groupLabel: { color: "#B5A98F", fontSize: 9, letterSpacing: 1.4, fontWeight: "700" },
+  groupTitle: { color: "#F4F1EA", fontSize: 13, fontWeight: "600", marginTop: 4 },
+  groupMeta: { color: "#85828B", fontSize: 10, marginTop: 3 },
+  groupButton: { backgroundColor: "#302F36", paddingHorizontal: 11, paddingVertical: 9, borderRadius: 9 },
+  groupButtonText: { color: "#D9B77E", fontSize: 10, fontWeight: "700" },
   summaryCard: { backgroundColor: "#242329", borderRadius: 20, padding: 20, borderWidth: 1, borderColor: "#3B3940" },
   summaryLabel: { color: "#B5A98F", fontSize: 10, letterSpacing: 1.5, fontWeight: "700" },
   summaryValue: { color: "#F4F1EA", fontSize: 48, fontWeight: "700", marginTop: 8 },

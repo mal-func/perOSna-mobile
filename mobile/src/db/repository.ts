@@ -8,6 +8,7 @@ import {
   isInactivityReviewRecommended,
   type HistoricalSegmentInput,
   type TrackingCorrection,
+  type TrackingFocusGroup,
   type TrackingSession,
   type TrackingTransition,
   type TrackingSegment,
@@ -267,26 +268,41 @@ export async function startLocalSession(
   const id = uuid();
   const segmentId = uuid();
   const timestamp = now();
-  const session = startSession({
-    id,
-    nodeId: input.nodeId,
-    title: input.title,
-    mode: input.mode,
-    at: timestamp,
-    segmentId,
-  });
 
   await db.withExclusiveTransactionAsync(async (transaction) => {
+    const trackingState = await transaction.getFirstAsync<{ tracking_started_at: string | null; current_focus_group_id: string | null }>(
+      "SELECT tracking_started_at, current_focus_group_id FROM user_tracking_state WHERE user_id = 'local-user'",
+    );
+    let focusGroupId: string | null = null;
+    if (input.mode === "focus" && trackingState?.current_focus_group_id) {
+      const group = await transaction.getFirstAsync<{ id: string; started_at: string; ended_at: string | null }>(
+        "SELECT id, started_at, ended_at FROM tracking_focus_groups WHERE id = ?",
+        trackingState.current_focus_group_id,
+      );
+      if (group && group.ended_at === null) focusGroupId = group.id;
+    }
+
+    const session = startSession({
+      id,
+      nodeId: input.nodeId,
+      title: input.title,
+      mode: input.mode,
+      at: timestamp,
+      segmentId,
+      focusGroupId,
+    });
+
     await transaction.runAsync(
       `INSERT INTO tracking_sessions
-        (id, node_id, title, status, started_at, current_state_since, revision, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+        (id, node_id, title, status, started_at, current_state_since, focus_group_id, revision, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
       session.id,
       session.nodeId,
       session.title,
       session.status,
       session.startedAt,
       session.currentStateSince,
+      session.focusGroupId,
       timestamp,
       timestamp,
     );
@@ -300,10 +316,15 @@ export async function startLocalSession(
       timestamp,
       timestamp,
     );
-    const state = await transaction.getFirstAsync<{ tracking_started_at: string | null }>(
-      "SELECT tracking_started_at FROM user_tracking_state WHERE user_id = 'local-user'",
-    );
-    if (!state?.tracking_started_at) {
+    if (session.focusGroupId) {
+      await transaction.runAsync(
+        `INSERT INTO tracking_focus_group_memberships
+          (id, focus_group_id, session_id, joined_at)
+          VALUES (?, ?, ?, ?)`,
+        uuid(), session.focusGroupId, session.id, timestamp,
+      );
+    }
+    if (!trackingState?.tracking_started_at) {
       await transaction.runAsync(
         `UPDATE user_tracking_state
             SET tracking_started_at = ?, revision = revision + 1, updated_at = ?
@@ -365,6 +386,16 @@ export async function transitionLocalSession(
         segment.startedAt,
         segment.endedAt,
         timestamp,
+      );
+    }
+
+    if (current.focusGroupId && !next.focusGroupId) {
+      await transaction.runAsync(
+        `UPDATE tracking_focus_group_memberships
+            SET left_at = ?
+          WHERE session_id = ? AND left_at IS NULL`,
+        timestamp,
+        sessionId,
       );
     }
 
@@ -526,6 +557,79 @@ export async function correctLocalSession(
       id: uuid(), entityType: 'tracking_session', eventEntityType: 'session', entityId: sessionId, operation: 'correction',
       payload: result.correction, eventType: 'session_corrected',
       occurredAt: result.correction.correctedAt, nodeId: result.session.nodeId, sessionId,
+    });
+  });
+}
+
+export async function getCurrentFocusGroup(db: SQLiteDatabase): Promise<TrackingFocusGroup | null> {
+  const state = await db.getFirstAsync<{ current_focus_group_id: string | null }>(
+    "SELECT current_focus_group_id FROM user_tracking_state WHERE user_id = 'local-user'",
+  );
+  if (!state?.current_focus_group_id) return null;
+  const group = await db.getFirstAsync<{ id: string; title: string | null; started_at: string; ended_at: string | null }>(
+    "SELECT id, title, started_at, ended_at FROM tracking_focus_groups WHERE id = ?",
+    state.current_focus_group_id,
+  );
+  if (!group || group.ended_at !== null) return null;
+  const memberships = await db.getAllAsync<{ session_id: string }>(
+    "SELECT session_id FROM tracking_focus_group_memberships WHERE focus_group_id = ? AND left_at IS NULL ORDER BY joined_at ASC",
+    group.id,
+  );
+  return { id: group.id, title: group.title, status: 'open', startedAt: group.started_at, endedAt: null, sessionIds: memberships.map((item) => item.session_id) };
+}
+
+export async function createLocalFocusGroup(db: SQLiteDatabase, title?: string | null): Promise<string> {
+  const clean = title?.trim() || null;
+  if (clean && clean.length > 160) throw new Error('Focus group titles are limited to 160 characters.');
+  const id = uuid();
+  const timestamp = now();
+  await db.withExclusiveTransactionAsync(async (transaction) => {
+    await transaction.runAsync(
+      "INSERT INTO tracking_focus_groups (id, title, started_at, created_at) VALUES (?, ?, ?, ?)",
+      id, clean, timestamp, timestamp,
+    );
+    await transaction.runAsync(
+      "UPDATE user_tracking_state SET current_focus_group_id = ?, revision = revision + 1, updated_at = ? WHERE user_id = 'local-user'",
+      id, timestamp,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: 'focus_group', eventEntityType: 'focus_group', entityId: id,
+      operation: 'create', payload: { id, title: clean }, eventType: 'focus_group_created', occurredAt: timestamp,
+    });
+  });
+  return id;
+}
+
+export async function closeLocalFocusGroup(db: SQLiteDatabase, groupId: string): Promise<void> {
+  const timestamp = now();
+  await db.withExclusiveTransactionAsync(async (transaction) => {
+    const group = await transaction.getFirstAsync<{ id: string; started_at: string; ended_at: string | null }>(
+      "SELECT id, started_at, ended_at FROM tracking_focus_groups WHERE id = ?", groupId,
+    );
+    if (!group || group.ended_at !== null) throw new Error('Open focus group not found.');
+    const memberships = await transaction.getAllAsync<{ session_id: string; joined_at: string }>(
+      "SELECT session_id, joined_at FROM tracking_focus_group_memberships WHERE focus_group_id = ? AND left_at IS NULL",
+      groupId,
+    );
+    for (const membership of memberships) {
+      await transaction.runAsync(
+        "UPDATE tracking_focus_group_memberships SET left_at = ? WHERE focus_group_id = ? AND session_id = ? AND left_at IS NULL",
+        timestamp, groupId, membership.session_id,
+      );
+      await transaction.runAsync(
+        "UPDATE tracking_sessions SET focus_group_id = NULL, revision = revision + 1, updated_at = ? WHERE id = ? AND focus_group_id = ?",
+        timestamp, membership.session_id, groupId,
+      );
+    }
+    await transaction.runAsync("UPDATE tracking_focus_groups SET ended_at = ? WHERE id = ?", timestamp, groupId);
+    await transaction.runAsync(
+      "UPDATE user_tracking_state SET current_focus_group_id = NULL, revision = revision + 1, updated_at = ? WHERE user_id = 'local-user' AND current_focus_group_id = ?",
+      timestamp, groupId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: 'focus_group', eventEntityType: 'focus_group', entityId: groupId,
+      operation: 'transition', payload: { groupId, endedAt: timestamp, sessionIds: memberships.map((item) => item.session_id) },
+      eventType: 'focus_group_closed', occurredAt: timestamp,
     });
   });
 }
