@@ -267,11 +267,13 @@ export async function listExploreAreas(db: SQLiteDatabase): Promise<ExploreArea[
 
 export async function createNode(
   db: SQLiteDatabase,
-  input: { title: string; nodeType: "life_area" | "activity"; parentId?: string },
+  input: { title: string; nodeType: string; parentId?: string; description?: string | null },
 ): Promise<string> {
   const title = input.title.trim();
+  const nodeType = input.nodeType.trim().toLowerCase();
   if (!title) throw new Error("Give this item a title.");
-  if (input.nodeType === "activity" && !input.parentId) {
+  if (!nodeType) throw new Error("Choose an item type.");
+  if (nodeType === "activity" && !input.parentId) {
     throw new Error("An activity must belong to a life area.");
   }
 
@@ -280,11 +282,12 @@ export async function createNode(
   await withLocalTransaction(db, async (transaction) => {
     await transaction.runAsync(
       `INSERT INTO memory_nodes
-        (id, node_type, title, properties_json, status, created_at, updated_at)
-        VALUES (?, ?, ?, '{}', 'active', ?, ?)`,
+        (id, node_type, title, description, properties_json, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, '{}', 'active', ?, ?)`,
       id,
-      input.nodeType,
+      nodeType,
       title,
+      input.description?.trim() || null,
       timestamp,
       timestamp,
     );
@@ -304,7 +307,7 @@ export async function createNode(
       entityType: "node",
       entityId: id,
       operation: "create",
-      payload: { id, nodeType: input.nodeType, title, parentId: input.parentId ?? null },
+      payload: { id, nodeType, title, description: input.description?.trim() || null, parentId: input.parentId ?? null },
       eventType: "node_created",
       occurredAt: timestamp,
       nodeId: id,
