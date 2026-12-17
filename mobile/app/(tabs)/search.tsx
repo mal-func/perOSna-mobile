@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 
 type SearchResult = {
@@ -23,6 +23,7 @@ const TYPE_LABELS: Record<string, string> = {
 
 export default function SearchScreen() {
   const db = useSQLiteContext();
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [selected, setSelected] = useState<SearchResult | null>(null);
@@ -145,6 +146,7 @@ export default function SearchScreen() {
       {selected ? <View style={styles.detail}>
         <Text style={styles.detailEyebrow}>SELECTED ITEM · {TYPE_LABELS[selected.node_type] ?? selected.node_type}</Text>
         <Text style={styles.detailTitle}>{selected.title}</Text>
+        <Pressable onPress={() => router.push(`/node/${selected.id}`)} style={styles.openItemButton}><Text style={styles.openItemText}>Open full item</Text></Pressable>
         {selected.description ? <Text style={styles.detailDescription}>{selected.description}</Text> : null}
         <Text style={styles.detailMeta}>Created {new Date(selected.created_at).toLocaleString()}</Text>
         <Text style={styles.sectionTitle}>Connected items</Text>
@@ -202,6 +204,8 @@ const styles = StyleSheet.create({
   detail: { backgroundColor: "#242329", borderWidth: 1, borderColor: "#514B40", borderRadius: 15, padding: 15, gap: 9, marginTop: 5 },
   detailEyebrow: { color: "#D9B77E", fontSize: 8, letterSpacing: 1.1, fontWeight: "700" },
   detailTitle: { color: "#F4F1EA", fontSize: 18, fontWeight: "700" },
+  openItemButton: { alignSelf: "flex-start", backgroundColor: "#3A352D", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  openItemText: { color: "#E5C995", fontSize: 9, fontWeight: "700" },
   detailDescription: { color: "#C0BBC2", fontSize: 11, lineHeight: 17 },
   detailMeta: { color: "#77757D", fontSize: 9 },
   sectionTitle: { color: "#EAE5DC", fontSize: 12, fontWeight: "700", marginTop: 5 },

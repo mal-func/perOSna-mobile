@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { createNode, startLocalSession } from "../../src/db/repository";
 
@@ -10,6 +10,7 @@ const label = (value: string) => value.replace(/_/g, " ").replace(/\b\w/g, (lett
 
 export default function LibraryScreen() {
   const db = useSQLiteContext();
+  const router = useRouter();
   const [nodes, setNodes] = useState<NodeItem[]>([]);
   const [type, setType] = useState("life_area");
   const [title, setTitle] = useState("");

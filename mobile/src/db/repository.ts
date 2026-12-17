@@ -346,6 +346,53 @@ export async function createNode(
   return id;
 }
 
+export async function updateNode(
+  db: SQLiteDatabase,
+  nodeId: string,
+  changes: { title: string; description?: string | null },
+): Promise<void> {
+  const title = changes.title.trim();
+  if (!title) throw new Error("A node title cannot be blank.");
+  const description = changes.description?.trim() || null;
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const current = await transaction.getFirstAsync<{ id: string; node_type: string; title: string; description: string | null }>(
+      "SELECT id, node_type, title, description FROM memory_nodes WHERE id = ? AND status = 'active'",
+      nodeId,
+    );
+    if (!current) throw new Error("Active node not found.");
+    await transaction.runAsync(
+      "UPDATE memory_nodes SET title = ?, description = ?, updated_at = ? WHERE id = ? AND status = 'active'",
+      title, description, timestamp, nodeId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "node", entityId: nodeId, operation: "update",
+      payload: { id: nodeId, nodeType: current.node_type, title, description },
+      eventType: "node_updated", occurredAt: timestamp, nodeId,
+    });
+  });
+}
+
+export async function archiveNode(db: SQLiteDatabase, nodeId: string): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const current = await transaction.getFirstAsync<{ node_type: string; title: string }>(
+      "SELECT node_type, title FROM memory_nodes WHERE id = ? AND status = 'active'",
+      nodeId,
+    );
+    if (!current) throw new Error("Active node not found.");
+    await transaction.runAsync(
+      "UPDATE memory_nodes SET status = 'archived', updated_at = ? WHERE id = ? AND status = 'active'",
+      timestamp, nodeId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "node", entityId: nodeId, operation: "transition",
+      payload: { id: nodeId, status: "archived", nodeType: current.node_type, title: current.title },
+      eventType: "node_archived", occurredAt: timestamp, nodeId,
+    });
+  });
+}
+
 export interface LocalRelationship {
   id: string;
   sourceId: string;
