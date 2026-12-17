@@ -86,6 +86,7 @@ async function appendChange(
   input: {
     id: string;
     entityType: string;
+    eventEntityType?: string;
     entityId: string;
     operation: string;
     payload: unknown;
@@ -103,7 +104,7 @@ async function appendChange(
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     uuid(),
     input.eventType,
-    input.entityType,
+    input.eventEntityType ?? input.entityType,
     input.entityId,
     input.nodeId ?? null,
     input.sessionId ?? null,
@@ -314,6 +315,7 @@ export async function startLocalSession(
     await appendChange(transaction, {
       id: uuid(),
       entityType: "tracking_session",
+      eventEntityType: "session",
       entityId: session.id,
       operation: "transition",
       payload: session,
@@ -389,6 +391,7 @@ export async function transitionLocalSession(
     await appendChange(transaction, {
       id: uuid(),
       entityType: "tracking_session",
+      eventEntityType: "session",
       entityId: sessionId,
       operation: "transition",
       payload: { transition, session: next },
@@ -463,7 +466,7 @@ export async function reviewLocalSession(
       reviewed.inactivityReviewedAt ?? null, at, sessionId,
     );
     await appendChange(transaction, {
-      id: uuid(), entityType: 'tracking_session', entityId: sessionId, operation: 'transition',
+      id: uuid(), entityType: 'tracking_session', eventEntityType: 'session', entityId: sessionId, operation: 'transition',
       payload: { sessionId, inactivityReviewedAt: reviewed.inactivityReviewedAt },
       eventType: 'session_inactivity_reviewed', occurredAt: at, nodeId: reviewed.nodeId, sessionId,
     });
@@ -520,7 +523,7 @@ export async function correctLocalSession(
       JSON.stringify(result.correction.segments), result.correction.correctedAt,
     );
     await appendChange(transaction, {
-      id: uuid(), entityType: 'tracking_session', entityId: sessionId, operation: 'correction',
+      id: uuid(), entityType: 'tracking_session', eventEntityType: 'session', entityId: sessionId, operation: 'correction',
       payload: result.correction, eventType: 'session_corrected',
       occurredAt: result.correction.correctedAt, nodeId: result.session.nodeId, sessionId,
     });
