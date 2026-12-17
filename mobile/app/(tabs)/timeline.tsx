@@ -205,7 +205,7 @@ export default function TimelineScreen() {
             <Text style={styles.eventName}>{event.event_type.replace(/_/g, " ")}</Text>
             <Text style={styles.eventMeta}>{event.entity_type} · {timeLabel(event.occurred_at)}</Text>
           </View>
-        </View>) : <Text style={styles.emptyText}>No domain events recorded in this period.</Text>}
+        </View>) : <Text style={styles.eventEmptyText}>No domain events recorded in this period.</Text>}
       </View>
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   eventDot: { width: 6, height: 6, borderRadius: 6, backgroundColor: "#D9B77E" },
   eventName: { color: "#D6D0C8", fontSize: 10, textTransform: "capitalize" },
   eventMeta: { color: "#77757D", fontSize: 8, marginTop: 3 },
-  emptyText: { color: "#85828B", fontSize: 10 },
+  eventEmptyText: { color: "#85828B", fontSize: 10 },
   success: { color: "#9EC6A7", fontSize: 11 },
   error: { color: "#E7A19A", fontSize: 11 },
   editor: { backgroundColor: "#242329", borderRadius: 16, padding: 15, gap: 10, borderWidth: 1, borderColor: "#514B40" },
