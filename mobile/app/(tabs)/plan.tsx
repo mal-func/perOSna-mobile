@@ -1,0 +1,261 @@
+import { useCallback, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { useSQLiteContext } from "expo-sqlite";
+import type { RecurrenceFrequency, TaskOccurrence } from "@perosna/domain";
+import {
+  createLocalRecurrenceRule,
+  createLocalSchedule,
+  listLocalOccurrences,
+  listLocalSchedules,
+  listSchedulableNodes,
+  materializeLocalOccurrences,
+  updateLocalOccurrence,
+  type LocalSchedule,
+} from "../../src/db/repository";
+
+type NodeOption = { id: string; nodeType: string; title: string };
+const today = () => new Date().toISOString().slice(0, 10);
+const inThirtyDays = () => new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+const localIso = (value: string) => {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) throw new Error("Enter a valid local date and time.");
+  return date.toISOString();
+};
+
+function Action({ label, onPress, quiet = false }: { label: string; onPress: () => void; quiet?: boolean }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.action, quiet && styles.quietAction]}>
+      <Text style={[styles.actionText, quiet && styles.quietActionText]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Field({ label, value, onChangeText, placeholder }: {
+  label: string; value: string; onChangeText: (value: string) => void; placeholder: string;
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor="#6F6D76"
+        style={styles.input}
+        autoCapitalize="none"
+      />
+    </View>
+  );
+}
+
+export default function PlanScreen() {
+  const db = useSQLiteContext();
+  const [nodes, setNodes] = useState<NodeOption[]>([]);
+  const [selectedNode, setSelectedNode] = useState<string | null>(null);
+  const [schedules, setSchedules] = useState<LocalSchedule[]>([]);
+  const [occurrences, setOccurrences] = useState<TaskOccurrence[]>([]);
+  const [frequency, setFrequency] = useState<RecurrenceFrequency>("weekly");
+  const [startAt, setStartAt] = useState("2026-12-18T09:00");
+  const [endAt, setEndAt] = useState("2026-12-18T10:00");
+  const [startDate, setStartDate] = useState(today());
+  const [weekdays, setWeekdays] = useState<number[]>([0, 2, 4]);
+  const [localTime, setLocalTime] = useState("09:00");
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    const [nextNodes, nextSchedules, nextOccurrences] = await Promise.all([
+      listSchedulableNodes(db),
+      listLocalSchedules(db),
+      listLocalOccurrences(db, today(), inThirtyDays()),
+    ]);
+    setNodes(nextNodes);
+    setSchedules(nextSchedules);
+    setOccurrences(nextOccurrences);
+    setSelectedNode((current) => current ?? nextNodes[0]?.id ?? null);
+  }, [db]);
+
+  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+
+  const saveSchedule = async () => {
+    try {
+      if (!selectedNode) throw new Error("Create a schedulable activity or task in Explore first.");
+      await createLocalSchedule(db, {
+        nodeId: selectedNode,
+        scheduleKind: "time_block",
+        plannedStartAt: localIso(startAt),
+        plannedEndAt: localIso(endAt),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata",
+      });
+      setMessage("Schedule saved locally.");
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save schedule.");
+    }
+  };
+
+  const saveRecurrence = async () => {
+    try {
+      if (!selectedNode) throw new Error("Create a schedulable activity or task in Explore first.");
+      const ruleId = await createLocalRecurrenceRule(db, {
+        nodeId: selectedNode,
+        frequency,
+        interval: 1,
+        byWeekday: frequency === "weekly" || frequency === "custom" ? weekdays : null,
+        localTime,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata",
+        startDate,
+        endDate: null,
+        maxOccurrences: null,
+        durationSeconds: 3600,
+        reminderOffsetSeconds: null,
+      });
+      const count = await materializeLocalOccurrences(db, ruleId, startDate, inThirtyDays());
+      setMessage(count + " upcoming occurrence(s) generated.");
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create recurrence.");
+    }
+  };
+
+  const toggleWeekday = (day: number) => {
+    setWeekdays((current) => current.includes(day) ? current.filter((value) => value !== day) : [...current, day].sort());
+  };
+
+  const completeOccurrence = async (item: TaskOccurrence) => {
+    try {
+      await updateLocalOccurrence(db, item.id, "completed");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update occurrence.");
+    }
+  };
+
+  const selectedTitle = nodes.find((node) => node.id === selectedNode)?.title ?? "Choose a target";
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <Text style={styles.eyebrow}>PLAN & REPEAT</Text>
+      <Text style={styles.heading}>Planning</Text>
+      <Text style={styles.description}>Schedules and recurring work are separate from actual tracking.</Text>
+
+      <View style={styles.panel}>
+        <Text style={styles.sectionTitle}>Target</Text>
+        <Text style={styles.muted}>Choose a schedulable node from your hierarchy.</Text>
+        <View style={styles.chips}>
+          {nodes.map((node) => (
+            <Pressable key={node.id} onPress={() => setSelectedNode(node.id)} style={[styles.chip, selectedNode === node.id && styles.selectedChip]}>
+              <Text style={[styles.chipText, selectedNode === node.id && styles.selectedChipText]}>{node.title}</Text>
+            </Pressable>
+          ))}
+          {!nodes.length ? <Text style={styles.muted}>Add an activity or task in Explore to begin.</Text> : null}
+        </View>
+        <Text style={styles.selectedTarget}>Selected: {selectedTitle}</Text>
+      </View>
+
+      <View style={styles.panel}>
+        <Text style={styles.sectionTitle}>One-time schedule</Text>
+        <Field label="START (LOCAL TIME)" value={startAt} onChangeText={setStartAt} placeholder="2026-12-18T09:00" />
+        <Field label="END (LOCAL TIME)" value={endAt} onChangeText={setEndAt} placeholder="2026-12-18T10:00" />
+        <Action label="Save time block" onPress={() => void saveSchedule()} />
+      </View>
+
+      <View style={styles.panel}>
+        <Text style={styles.sectionTitle}>Recurring schedule</Text>
+        <View style={styles.chips}>
+          {(["daily", "weekly", "monthly", "custom"] as RecurrenceFrequency[]).map((value) => (
+            <Pressable key={value} onPress={() => setFrequency(value)} style={[styles.chip, frequency === value && styles.selectedChip]}>
+              <Text style={[styles.chipText, frequency === value && styles.selectedChipText]}>{value}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Field label="START DATE" value={startDate} onChangeText={setStartDate} placeholder="YYYY-MM-DD" />
+        <Field label="LOCAL TIME" value={localTime} onChangeText={setLocalTime} placeholder="09:00" />
+        {frequency === "weekly" || frequency === "custom" ? (
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>WEEKDAYS (MONDAY FIRST)</Text>
+            <View style={styles.chips}>
+              {["M", "T", "W", "T", "F", "S", "S"].map((day, index) => (
+                <Pressable key={index} onPress={() => toggleWeekday(index)} style={[styles.dayChip, weekdays.includes(index) && styles.selectedChip]}>
+                  <Text style={[styles.chipText, weekdays.includes(index) && styles.selectedChipText]}>{day}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
+        <Action label="Create recurrence and generate next 30 days" onPress={() => void saveRecurrence()} />
+      </View>
+
+      {message ? <Text style={styles.success}>{message}</Text> : null}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Upcoming schedules</Text>
+        <Text style={styles.count}>{schedules.length}</Text>
+      </View>
+      {schedules.map((item) => (
+        <View key={item.id} style={styles.listCard}>
+          <Text style={styles.cardTitle}>{nodes.find((node) => node.id === item.nodeId)?.title ?? "Availability"}</Text>
+          <Text style={styles.cardMeta}>{item.scheduleKind.replace("_", " ")} · {item.plannedStartAt ? new Date(item.plannedStartAt).toLocaleString() : item.plannedStartDate}</Text>
+          {item.plannedEndAt ? <Text style={styles.cardMeta}>Until {new Date(item.plannedEndAt).toLocaleString()}</Text> : null}
+        </View>
+      ))}
+
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Upcoming occurrences</Text>
+        <Text style={styles.count}>{occurrences.filter((item) => item.status !== "completed").length}</Text>
+      </View>
+      {occurrences.map((item) => (
+        <View key={item.id} style={styles.listCard}>
+          <View style={styles.occurrenceRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>{nodes.find((node) => node.id === item.nodeId)?.title ?? "Task"}</Text>
+              <Text style={styles.cardMeta}>{item.scheduledStartAt ? new Date(item.scheduledStartAt).toLocaleString() : item.scheduledDate}</Text>
+              <Text style={styles.cardMeta}>{item.status.replace("_", " ")}</Text>
+            </View>
+            {item.status !== "completed" && item.status !== "skipped" && item.status !== "dismissed" && item.status !== "rescheduled" ? (
+              <Action label="Complete" quiet onPress={() => void completeOccurrence(item)} />
+            ) : null}
+          </View>
+        </View>
+      ))}
+      {!occurrences.length ? <Text style={styles.muted}>Create a recurrence to materialize upcoming occurrences.</Text> : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#17171B" },
+  content: { padding: 20, paddingTop: 28, paddingBottom: 44, gap: 14 },
+  eyebrow: { color: "#D9B77E", fontSize: 10, fontWeight: "700", letterSpacing: 2 },
+  heading: { color: "#F4F1EA", fontSize: 30, fontWeight: "700", marginTop: -8 },
+  description: { color: "#A09DA6", fontSize: 13, lineHeight: 19, marginTop: -8 },
+  panel: { backgroundColor: "#222127", borderColor: "#37353D", borderWidth: 1, borderRadius: 16, padding: 15, gap: 12 },
+  sectionTitle: { color: "#F0ECE4", fontSize: 15, fontWeight: "600" },
+  muted: { color: "#85828B", fontSize: 11, lineHeight: 16 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  chip: { paddingHorizontal: 11, paddingVertical: 8, borderRadius: 9, backgroundColor: "#302F36", borderWidth: 1, borderColor: "#3A3841" },
+  selectedChip: { backgroundColor: "#4A3E2D", borderColor: "#B99661" },
+  chipText: { color: "#B7B3BD", fontSize: 11, textTransform: "capitalize" },
+  selectedChipText: { color: "#F0D4A5", fontWeight: "700" },
+  selectedTarget: { color: "#D9B77E", fontSize: 11 },
+  field: { gap: 6 },
+  fieldLabel: { color: "#8F8C95", fontSize: 9, letterSpacing: 1.1, fontWeight: "700" },
+  input: { backgroundColor: "#19181E", borderColor: "#3A3841", borderWidth: 1, borderRadius: 10, color: "#F4F1EA", paddingHorizontal: 12, paddingVertical: 10, fontSize: 13 },
+  action: { backgroundColor: "#D9B77E", paddingHorizontal: 12, paddingVertical: 10, borderRadius: 9, alignItems: "center" },
+  actionText: { color: "#221D16", fontSize: 11, fontWeight: "700" },
+  quietAction: { backgroundColor: "#302F36", borderWidth: 1, borderColor: "#514B40" },
+  quietActionText: { color: "#D9B77E" },
+  dayChip: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "#302F36" },
+  success: { color: "#9EC6A7", fontSize: 11 },
+  error: { color: "#E7A19A", fontSize: 11 },
+  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 5 },
+  count: { color: "#D9B77E", fontSize: 11 },
+  listCard: { backgroundColor: "#222127", borderColor: "#37353D", borderWidth: 1, borderRadius: 13, padding: 13, gap: 5 },
+  cardTitle: { color: "#F0ECE4", fontSize: 12, fontWeight: "600" },
+  cardMeta: { color: "#8D8992", fontSize: 10 },
+  occurrenceRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+});
