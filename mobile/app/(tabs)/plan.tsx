@@ -150,7 +150,7 @@ export default function PlanScreen() {
         nodeId: selectedNode,
         frequency,
         interval: Number(interval),
-        byWeekday: frequency === "weekly" || frequency === "custom" ? weekdays : null,
+        byWeekday: frequency === "weekly" || frequency === "custom" ? (weekdays.length ? weekdays : null) : null,
         localTime,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata",
         startDate,
