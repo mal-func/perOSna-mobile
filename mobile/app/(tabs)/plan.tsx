@@ -135,7 +135,7 @@ export default function PlanScreen() {
       if (editingRuleId) {
         await updateLocalRecurrenceRule(db, editingRuleId, {
           frequency, interval: Number(interval),
-          byWeekday: frequency === "weekly" || frequency === "custom" ? weekdays : null,
+          byWeekday: frequency === "weekly" || frequency === "custom" ? (weekdays.length ? weekdays : null) : null,
           localTime: localTime.trim() || null,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata",
           startDate, endDate: endDate.trim() || null,
