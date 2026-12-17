@@ -14,6 +14,18 @@ import {
   type TrackingSession,
   type TrackingTransition,
   type TrackingSegment,
+  validateSchedule,
+  assertSchedulableNode,
+  materializeOccurrences,
+  occurrenceDates,
+  markOverdue,
+  transitionOccurrenceStatus,
+  makeRescheduledOccurrence,
+  type ScheduleInput,
+  type NormalizedSchedule,
+  type RecurrenceRule,
+  type TaskOccurrence,
+  type OccurrenceStatus,
 } from "@perosna/domain";
 
 type NodeRow = {
@@ -715,4 +727,399 @@ export async function getTodayTrackingMetrics(db: SQLiteDatabase): Promise<Track
       from, to, trackingStartedAt: state?.tracking_started_at ?? null,
     });
   });
+}
+
+
+export interface LocalSchedule extends NormalizedSchedule {
+  id: string;
+  status: "active" | "cancelled" | "superseded";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LocalRecurrenceRule extends RecurrenceRule {}
+
+export async function listSchedulableNodes(
+  db: SQLiteDatabase,
+): Promise<Array<{ id: string; nodeType: string; title: string }>> {
+  return withLocalDatabaseLock(async () => db.getAllAsync(
+    `SELECT id, node_type AS nodeType, title
+       FROM memory_nodes
+      WHERE status = 'active'
+        AND node_type IN ('life_area', 'activity', 'subject', 'pursuit', 'action', 'task')
+      ORDER BY title COLLATE NOCASE`,
+  ));
+}
+
+export async function createLocalSchedule(
+  db: SQLiteDatabase,
+  input: ScheduleInput,
+): Promise<string> {
+  const schedule = validateSchedule(input);
+  if (schedule.nodeId) {
+    const node = await db.getFirstAsync<{ node_type: string }>(
+      "SELECT node_type FROM memory_nodes WHERE id = ? AND status = 'active'",
+      schedule.nodeId,
+    );
+    if (!node) throw new Error("Schedulable node not found.");
+    assertSchedulableNode(node.node_type);
+  }
+  const id = uuid();
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    await transaction.runAsync(
+      `INSERT INTO planning_schedules
+        (id, node_id, schedule_kind, planned_start_at, planned_end_at,
+         planned_start_date, planned_end_date, deadline_at, target_duration_seconds,
+         timezone, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+      id, schedule.nodeId, schedule.scheduleKind, schedule.plannedStartAt,
+      schedule.plannedEndAt, schedule.plannedStartDate, schedule.plannedEndDate,
+      schedule.deadlineAt, schedule.targetDurationSeconds, schedule.timezone,
+      timestamp, timestamp,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "planning_schedule", entityId: id, operation: "create",
+      payload: { id, ...schedule }, eventType: "schedule_created", occurredAt: timestamp,
+      nodeId: schedule.nodeId,
+    });
+  });
+  return id;
+}
+
+export async function listLocalSchedules(
+  db: SQLiteDatabase,
+  from?: string,
+  to?: string,
+  nodeId?: string,
+): Promise<LocalSchedule[]> {
+  return withLocalDatabaseLock(async () => {
+    const rows = await db.getAllAsync<{
+      id: string; node_id: string | null; schedule_kind: LocalSchedule["scheduleKind"];
+      planned_start_at: string | null; planned_end_at: string | null;
+      planned_start_date: string | null; planned_end_date: string | null;
+      deadline_at: string | null; target_duration_seconds: number | null;
+      timezone: string; status: LocalSchedule["status"]; created_at: string; updated_at: string;
+    }>(
+      `SELECT id, node_id, schedule_kind, planned_start_at, planned_end_at,
+              planned_start_date, planned_end_date, deadline_at, target_duration_seconds,
+              timezone, status, created_at, updated_at
+         FROM planning_schedules
+        WHERE status = 'active'
+          AND (? IS NULL OR node_id = ? OR node_id IS NULL)
+          AND (? IS NULL OR planned_end_at IS NULL OR planned_end_at >= ?)
+          AND (? IS NULL OR planned_start_at IS NULL OR planned_start_at <= ?)
+        ORDER BY COALESCE(planned_start_at, planned_start_date, deadline_at) ASC`,
+      nodeId ?? null, nodeId ?? null, from ?? null, from ?? null, to ?? null, to ?? null,
+    );
+    return rows.map((row) => ({
+      id: row.id, nodeId: row.node_id, scheduleKind: row.schedule_kind,
+      plannedStartAt: row.planned_start_at, plannedEndAt: row.planned_end_at,
+      plannedStartDate: row.planned_start_date, plannedEndDate: row.planned_end_date,
+      deadlineAt: row.deadline_at, targetDurationSeconds: row.target_duration_seconds,
+      timezone: row.timezone, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at,
+    }));
+  });
+}
+
+export async function updateLocalSchedule(
+  db: SQLiteDatabase,
+  scheduleId: string,
+  changes: Partial<ScheduleInput>,
+): Promise<void> {
+  await withLocalTransaction(db, async (transaction) => {
+    const row = await transaction.getFirstAsync<{
+      node_id: string | null; schedule_kind: LocalSchedule["scheduleKind"];
+      planned_start_at: string | null; planned_end_at: string | null;
+      planned_start_date: string | null; planned_end_date: string | null;
+      deadline_at: string | null; target_duration_seconds: number | null; timezone: string;
+    }>(
+      `SELECT node_id, schedule_kind, planned_start_at, planned_end_at,
+              planned_start_date, planned_end_date, deadline_at, target_duration_seconds, timezone
+         FROM planning_schedules WHERE id = ? AND status = 'active'`,
+      scheduleId,
+    );
+    if (!row) throw new Error("Active schedule not found.");
+    const current: NormalizedSchedule = {
+      nodeId: row.node_id, scheduleKind: row.schedule_kind,
+      plannedStartAt: row.planned_start_at, plannedEndAt: row.planned_end_at,
+      plannedStartDate: row.planned_start_date, plannedEndDate: row.planned_end_date,
+      deadlineAt: row.deadline_at, targetDurationSeconds: row.target_duration_seconds,
+      timezone: row.timezone,
+    };
+    const next = validateSchedule({ ...current, ...changes, nodeId: current.nodeId });
+    const timestamp = now();
+    await transaction.runAsync(
+      `UPDATE planning_schedules
+          SET schedule_kind = ?, planned_start_at = ?, planned_end_at = ?,
+              planned_start_date = ?, planned_end_date = ?, deadline_at = ?,
+              target_duration_seconds = ?, timezone = ?, updated_at = ?
+        WHERE id = ?`,
+      next.scheduleKind, next.plannedStartAt, next.plannedEndAt, next.plannedStartDate,
+      next.plannedEndDate, next.deadlineAt, next.targetDurationSeconds, next.timezone,
+      timestamp, scheduleId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "planning_schedule", entityId: scheduleId, operation: "update",
+      payload: { id: scheduleId, ...next }, eventType: "schedule_updated", occurredAt: timestamp,
+      nodeId: next.nodeId,
+    });
+  });
+}
+
+export async function createLocalRecurrenceRule(
+  db: SQLiteDatabase,
+  input: Omit<RecurrenceRule, "id" | "ownerId" | "status">,
+): Promise<string> {
+  const rule: RecurrenceRule = { ...input, id: uuid(), ownerId: "local-user", status: "active" };
+  // Calling the date generator validates the rule using the same recurrence engine as the web domain.
+  occurrenceDates(rule, rule.startDate, rule.startDate);
+  const node = await db.getFirstAsync<{ node_type: string }>(
+    "SELECT node_type FROM memory_nodes WHERE id = ? AND status = 'active'",
+    rule.nodeId,
+  );
+  if (!node) throw new Error("Recurrence target node not found.");
+  assertSchedulableNode(node.node_type);
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    await transaction.runAsync(
+      `INSERT INTO recurrence_rules
+        (id, node_id, frequency, interval, by_weekday_json, local_time, timezone,
+         start_date, end_date, max_occurrences, duration_seconds, reminder_offset_seconds,
+         status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+      rule.id, rule.nodeId, rule.frequency, rule.interval,
+      rule.byWeekday ? JSON.stringify(rule.byWeekday) : null, rule.localTime,
+      rule.timezone, rule.startDate, rule.endDate, rule.maxOccurrences,
+      rule.durationSeconds, rule.reminderOffsetSeconds, timestamp, timestamp,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "recurrence_rule", entityId: rule.id, operation: "create",
+      payload: rule, eventType: "recurrence_rule_created", occurredAt: timestamp, nodeId: rule.nodeId,
+    });
+  });
+  return rule.id;
+}
+
+export async function listLocalRecurrenceRules(
+  db: SQLiteDatabase,
+  nodeId?: string,
+): Promise<RecurrenceRule[]> {
+  return withLocalDatabaseLock(async () => {
+    const rows = await db.getAllAsync<{
+      id: string; node_id: string; frequency: RecurrenceRule["frequency"]; interval: number;
+      by_weekday_json: string | null; local_time: string | null; timezone: string;
+      start_date: string; end_date: string | null; max_occurrences: number | null;
+      duration_seconds: number | null; reminder_offset_seconds: number | null;
+      status: RecurrenceRule["status"];
+    }>(
+      `SELECT id, node_id, frequency, interval, by_weekday_json, local_time, timezone,
+              start_date, end_date, max_occurrences, duration_seconds, reminder_offset_seconds, status
+         FROM recurrence_rules
+        WHERE (? IS NULL OR node_id = ?)
+        ORDER BY created_at DESC`,
+      nodeId ?? null, nodeId ?? null,
+    );
+    return rows.map((row) => ({
+      id: row.id, ownerId: "local-user", nodeId: row.node_id, frequency: row.frequency,
+      interval: row.interval, byWeekday: row.by_weekday_json ? JSON.parse(row.by_weekday_json) as number[] : null,
+      localTime: row.local_time, timezone: row.timezone, startDate: row.start_date,
+      endDate: row.end_date, maxOccurrences: row.max_occurrences, durationSeconds: row.duration_seconds,
+      reminderOffsetSeconds: row.reminder_offset_seconds, status: row.status,
+    }));
+  });
+}
+
+export async function materializeLocalOccurrences(
+  db: SQLiteDatabase,
+  ruleId: string,
+  from: string,
+  to: string,
+): Promise<number> {
+  const timestamp = now();
+  return withLocalTransaction(db, async (transaction) => {
+    const row = await transaction.getFirstAsync<{
+      id: string; node_id: string; frequency: RecurrenceRule["frequency"]; interval: number;
+      by_weekday_json: string | null; local_time: string | null; timezone: string;
+      start_date: string; end_date: string | null; max_occurrences: number | null;
+      duration_seconds: number | null; reminder_offset_seconds: number | null;
+      status: RecurrenceRule["status"];
+    }>(
+      `SELECT id, node_id, frequency, interval, by_weekday_json, local_time, timezone,
+              start_date, end_date, max_occurrences, duration_seconds, reminder_offset_seconds, status
+         FROM recurrence_rules WHERE id = ? AND status = 'active'`,
+      ruleId,
+    );
+    if (!row) throw new Error("Active recurrence rule not found.");
+    const rule: RecurrenceRule = {
+      id: row.id, ownerId: "local-user", nodeId: row.node_id, frequency: row.frequency,
+      interval: row.interval, byWeekday: row.by_weekday_json ? JSON.parse(row.by_weekday_json) as number[] : null,
+      localTime: row.local_time, timezone: row.timezone, startDate: row.start_date,
+      endDate: row.end_date, maxOccurrences: row.max_occurrences, durationSeconds: row.duration_seconds,
+      reminderOffsetSeconds: row.reminder_offset_seconds, status: row.status,
+    };
+    const existing = await transaction.getAllAsync<{ occurrence_key: string }>(
+      "SELECT occurrence_key FROM task_occurrences WHERE recurrence_rule_id = ?",
+      ruleId,
+    );
+    const created = materializeOccurrences(
+      rule, from, to, new Set(existing.map((item) => item.occurrence_key)), () => uuid(),
+    );
+    for (const occurrence of created) {
+      await transaction.runAsync(
+        `INSERT INTO task_occurrences
+          (id, recurrence_rule_id, node_id, occurrence_key, scheduled_date,
+           scheduled_start_at, scheduled_end_at, deadline_at, status, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'pending', ?, ?)`,
+        occurrence.id, occurrence.recurrenceRuleId, occurrence.nodeId, occurrence.occurrenceKey,
+        occurrence.scheduledDate, occurrence.scheduledStartAt, occurrence.scheduledEndAt,
+        timestamp, timestamp,
+      );
+      await appendChange(transaction, {
+        id: uuid(), entityType: "task_occurrence", entityId: occurrence.id, operation: "create",
+        payload: occurrence, eventType: "recurrence_occurrence_materialized", occurredAt: timestamp,
+        nodeId: occurrence.nodeId,
+      });
+      if (rule.reminderOffsetSeconds !== null && occurrence.scheduledStartAt) {
+        const fireAt = new Date(Date.parse(occurrence.scheduledStartAt) - rule.reminderOffsetSeconds * 1000).toISOString();
+        const reminderId = uuid();
+        await transaction.runAsync(
+          `INSERT INTO reminders (id, occurrence_id, fire_at, status, created_at, updated_at)
+            VALUES (?, ?, ?, 'scheduled', ?, ?)`,
+          reminderId, occurrence.id, fireAt, timestamp, timestamp,
+        );
+        await appendChange(transaction, {
+          id: uuid(), entityType: "reminder", entityId: reminderId, operation: "create",
+          payload: { id: reminderId, occurrenceId: occurrence.id, fireAt },
+          eventType: "reminder_scheduled", occurredAt: timestamp, nodeId: occurrence.nodeId,
+        });
+      }
+    }
+    return created.length;
+  });
+}
+
+export async function listLocalOccurrences(
+  db: SQLiteDatabase,
+  from?: string,
+  to?: string,
+  nodeId?: string,
+): Promise<TaskOccurrence[]> {
+  return withLocalDatabaseLock(async () => {
+    const rows = await db.getAllAsync<{
+      id: string; recurrence_rule_id: string; node_id: string; schedule_id: string | null;
+      occurrence_key: string; scheduled_date: string | null; scheduled_start_at: string | null;
+      scheduled_end_at: string | null; deadline_at: string | null; status: OccurrenceStatus;
+      completed_at: string | null;
+    }>(
+      `SELECT id, recurrence_rule_id, node_id, schedule_id, occurrence_key, scheduled_date,
+              scheduled_start_at, scheduled_end_at, deadline_at, status, completed_at
+         FROM task_occurrences
+        WHERE (? IS NULL OR node_id = ?)
+          AND (? IS NULL OR scheduled_start_at IS NULL OR scheduled_start_at >= ?)
+          AND (? IS NULL OR scheduled_start_at IS NULL OR scheduled_start_at <= ?)
+        ORDER BY COALESCE(scheduled_start_at, scheduled_date) ASC`,
+      nodeId ?? null, nodeId ?? null, from ?? null, from ?? null, to ?? null, to ?? null,
+    );
+    return rows.map((row) => ({
+      id: row.id, ownerId: "local-user", recurrenceRuleId: row.recurrence_rule_id,
+      nodeId: row.node_id, scheduleId: row.schedule_id, occurrenceKey: row.occurrence_key,
+      scheduledDate: row.scheduled_date, scheduledStartAt: row.scheduled_start_at,
+      scheduledEndAt: row.scheduled_end_at, deadlineAt: row.deadline_at, status: row.status,
+      completedAt: row.completed_at, rescheduledFromOccurrenceId: null,
+    }));
+  });
+}
+
+export async function updateLocalOccurrence(
+  db: SQLiteDatabase,
+  occurrenceId: string,
+  status: "in_progress" | "completed" | "skipped" | "dismissed",
+): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const row = await transaction.getFirstAsync<{
+      id: string; recurrence_rule_id: string; node_id: string; schedule_id: string | null;
+      occurrence_key: string; scheduled_date: string | null; scheduled_start_at: string | null;
+      scheduled_end_at: string | null; deadline_at: string | null; status: OccurrenceStatus;
+      completed_at: string | null; rescheduled_from_occurrence_id: string | null;
+    }>(
+      `SELECT id, recurrence_rule_id, node_id, schedule_id, occurrence_key, scheduled_date,
+              scheduled_start_at, scheduled_end_at, deadline_at, status, completed_at,
+              rescheduled_from_occurrence_id
+         FROM task_occurrences WHERE id = ?`,
+      occurrenceId,
+    );
+    if (!row) throw new Error("Occurrence not found.");
+    const current: TaskOccurrence = {
+      id: row.id, ownerId: "local-user", recurrenceRuleId: row.recurrence_rule_id,
+      nodeId: row.node_id, scheduleId: row.schedule_id, occurrenceKey: row.occurrence_key,
+      scheduledDate: row.scheduled_date, scheduledStartAt: row.scheduled_start_at,
+      scheduledEndAt: row.scheduled_end_at, deadlineAt: row.deadline_at, status: row.status,
+      completedAt: row.completed_at, rescheduledFromOccurrenceId: row.rescheduled_from_occurrence_id,
+    };
+    const next = transitionOccurrenceStatus(current, status, timestamp);
+    await transaction.runAsync(
+      "UPDATE task_occurrences SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?",
+      next.status, next.completedAt, timestamp, occurrenceId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "task_occurrence", entityId: occurrenceId, operation: "transition",
+      payload: { occurrenceId, status: next.status, completedAt: next.completedAt },
+      eventType: "recurrence_occurrence_transitioned", occurredAt: timestamp, nodeId: current.nodeId,
+    });
+  });
+}
+
+export async function rescheduleLocalOccurrence(
+  db: SQLiteDatabase,
+  occurrenceId: string,
+  changes: { scheduledDate?: string | null; scheduledStartAt?: string | null; scheduledEndAt?: string | null; deadlineAt?: string | null },
+): Promise<string> {
+  const newId = uuid();
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const row = await transaction.getFirstAsync<{
+      id: string; recurrence_rule_id: string; node_id: string; schedule_id: string | null;
+      occurrence_key: string; scheduled_date: string | null; scheduled_start_at: string | null;
+      scheduled_end_at: string | null; deadline_at: string | null; status: OccurrenceStatus;
+      completed_at: string | null; rescheduled_from_occurrence_id: string | null;
+    }>(
+      `SELECT id, recurrence_rule_id, node_id, schedule_id, occurrence_key, scheduled_date,
+              scheduled_start_at, scheduled_end_at, deadline_at, status, completed_at,
+              rescheduled_from_occurrence_id
+         FROM task_occurrences WHERE id = ?`,
+      occurrenceId,
+    );
+    if (!row) throw new Error("Occurrence not found.");
+    const current: TaskOccurrence = {
+      id: row.id, ownerId: "local-user", recurrenceRuleId: row.recurrence_rule_id,
+      nodeId: row.node_id, scheduleId: row.schedule_id, occurrenceKey: row.occurrence_key,
+      scheduledDate: row.scheduled_date, scheduledStartAt: row.scheduled_start_at,
+      scheduledEndAt: row.scheduled_end_at, deadlineAt: row.deadline_at, status: row.status,
+      completedAt: row.completed_at, rescheduledFromOccurrenceId: row.rescheduled_from_occurrence_id,
+    };
+    const result = makeRescheduledOccurrence(current, changes, newId);
+    await transaction.runAsync(
+      "UPDATE task_occurrences SET status = 'rescheduled', updated_at = ? WHERE id = ?",
+      timestamp, occurrenceId,
+    );
+    await transaction.runAsync(
+      `INSERT INTO task_occurrences
+        (id, recurrence_rule_id, node_id, schedule_id, occurrence_key, scheduled_date,
+         scheduled_start_at, scheduled_end_at, deadline_at, status, completed_at,
+         rescheduled_from_occurrence_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?, ?)`,
+      result.replacement.id, result.replacement.recurrenceRuleId, result.replacement.nodeId,
+      result.replacement.scheduleId, result.replacement.occurrenceKey, result.replacement.scheduledDate,
+      result.replacement.scheduledStartAt, result.replacement.scheduledEndAt, result.replacement.deadlineAt,
+      result.replacement.rescheduledFromOccurrenceId, timestamp, timestamp,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "task_occurrence", entityId: occurrenceId, operation: "correction",
+      payload: { original: result.original, replacement: result.replacement },
+      eventType: "recurrence_occurrence_rescheduled", occurredAt: timestamp, nodeId: current.nodeId,
+    });
+  });
+  return newId;
 }
