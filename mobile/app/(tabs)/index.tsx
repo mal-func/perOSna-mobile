@@ -83,7 +83,9 @@ export default function HomeScreen() {
   const db = useSQLiteContext();
   const [sessions, setSessions] = useState<TrackingSession[]>([]);
   const [focusGroup, setFocusGroup] = useState<TrackingFocusGroup | null>(null);
-  const [metrics, setMetrics] = useState<TrackingMetrics | null>(null);\n  const [todayPlan, setTodayPlan] = useState<Array<{ id: string; title: string; time: string; status: string }>>([]);\n  const [activeAreas, setActiveAreas] = useState<Array<{ id: string; title: string; activityCount: number }>>([]);
+  const [metrics, setMetrics] = useState<TrackingMetrics | null>(null);
+  const [todayPlan, setTodayPlan] = useState<Array<{ id: string; title: string; time: string; status: string }>>([]);
+  const [activeAreas, setActiveAreas] = useState<Array<{ id: string; title: string; activityCount: number }>>([]);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
