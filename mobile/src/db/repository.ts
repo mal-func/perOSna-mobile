@@ -60,27 +60,33 @@ function now(): string {
   return new Date().toISOString();
 }
 
-let localWriteQueue: Promise<void> = Promise.resolve();
+let localDatabaseQueue: Promise<void> = Promise.resolve();
+
+async function withLocalDatabaseLock<T>(work: () => Promise<T>): Promise<T> {
+  let release: () => void = () => undefined;
+  const previous = localDatabaseQueue;
+  localDatabaseQueue = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    return await work();
+  } finally {
+    release();
+  }
+}
 
 async function withLocalTransaction<T>(
   db: SQLiteDatabase,
   work: (transaction: SQLiteDatabase) => Promise<T>,
 ): Promise<T> {
-  let release: () => void = () => undefined;
-  const previous = localWriteQueue;
-  localWriteQueue = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await previous;
-  try {
+  return withLocalDatabaseLock(async () => {
     let result!: T;
     await db.withTransactionAsync(async () => {
       result = await work(db);
     });
     return result;
-  } finally {
-    release();
-  }
+  });
 }
 
 function mapSession(row: SessionRow, segments: SegmentRow[]): TrackingSession {
@@ -152,6 +158,7 @@ async function appendChange(
 }
 
 export async function listCurrentSessions(db: SQLiteDatabase): Promise<TrackingSession[]> {
+  return withLocalDatabaseLock(async () => {
   const rows = await db.getAllAsync<SessionRow>(
     `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
             focus_group_id, persistent_background, inactivity_reviewed_at
@@ -168,9 +175,12 @@ export async function listCurrentSessions(db: SQLiteDatabase): Promise<TrackingS
       ORDER BY started_at ASC`,
   );
   return attachCorrections(db, rows.map((row) => mapSession(row, segments)));
+  });
+
 }
 
 export async function listRecentSessions(db: SQLiteDatabase): Promise<TrackingSession[]> {
+  return withLocalDatabaseLock(async () => {
   const rows = await db.getAllAsync<SessionRow>(
     `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
             focus_group_id, persistent_background, inactivity_reviewed_at
@@ -182,6 +192,8 @@ export async function listRecentSessions(db: SQLiteDatabase): Promise<TrackingSe
        FROM tracking_session_segments ORDER BY started_at ASC`,
   );
   return attachCorrections(db, rows.map((row) => mapSession(row, segments)));
+  });
+
 }
 
 type CorrectionRow = {
@@ -218,6 +230,7 @@ async function attachCorrections(
 }
 
 export async function listExploreAreas(db: SQLiteDatabase): Promise<ExploreArea[]> {
+  return withLocalDatabaseLock(async () => {
   const areas = await db.getAllAsync<NodeRow>(
     `SELECT id, node_type, title, description, status
        FROM memory_nodes WHERE node_type = 'life_area' AND status = 'active'
@@ -236,6 +249,8 @@ export async function listExploreAreas(db: SQLiteDatabase): Promise<ExploreArea[
     ...area,
     activities: children.filter((child) => child.parent_id === area.id),
   }));
+  });
+
 }
 
 export async function createNode(
@@ -500,12 +515,13 @@ export async function createInboxItem(db: SQLiteDatabase, title: string): Promis
 export async function listInboxItems(
   db: SQLiteDatabase,
 ): Promise<Array<{ id: string; title: string; created_at: string }>> {
-  return db.getAllAsync(
-    `SELECT id, title, created_at FROM inbox_items
-      WHERE status = 'open' ORDER BY created_at DESC LIMIT 100`,
-  );
+  return withLocalDatabaseLock(async () => {
+    return db.getAllAsync<{ id: string; title: string; created_at: string }>(
+      `SELECT id, title, created_at FROM inbox_items
+        WHERE status = 'open' ORDER BY created_at DESC LIMIT 100`,
+    );
+  });
 }
-
 
 export async function reviewLocalSession(
   db: SQLiteDatabase,
@@ -599,6 +615,7 @@ export async function correctLocalSession(
 }
 
 export async function getCurrentFocusGroup(db: SQLiteDatabase): Promise<TrackingFocusGroup | null> {
+  return withLocalDatabaseLock(async () => {
   const state = await db.getFirstAsync<{ current_focus_group_id: string | null }>(
     "SELECT current_focus_group_id FROM user_tracking_state WHERE user_id = 'local-user'",
   );
@@ -613,6 +630,8 @@ export async function getCurrentFocusGroup(db: SQLiteDatabase): Promise<Tracking
     group.id,
   );
   return { id: group.id, title: group.title, status: 'open', startedAt: group.started_at, endedAt: null, sessionIds: memberships.map((item) => item.session_id) };
+  });
+
 }
 
 export async function createLocalFocusGroup(db: SQLiteDatabase, title?: string | null): Promise<string> {
@@ -672,6 +691,7 @@ export async function closeLocalFocusGroup(db: SQLiteDatabase, groupId: string):
 }
 
 export async function getTodayTrackingMetrics(db: SQLiteDatabase): Promise<TrackingMetrics> {
+  return withLocalDatabaseLock(async () => {
   const current = new Date();
   const from = new Date(current.getFullYear(), current.getMonth(), current.getDate()).toISOString();
   const to = current.toISOString();
@@ -688,4 +708,6 @@ export async function getTodayTrackingMetrics(db: SQLiteDatabase): Promise<Track
   return calculateTrackingMetrics(segments, {
     from, to, trackingStartedAt: state?.tracking_started_at ?? null,
   });
+  });
+
 }
