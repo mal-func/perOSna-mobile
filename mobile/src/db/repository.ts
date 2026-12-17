@@ -593,20 +593,29 @@ export async function correctLocalSession(
     const result = applyHistoricalCorrection(
       mapSession(row, segmentRows), correctedSegments, reason, correctedAt, correctionId,
     );
-    for (const segment of result.session.segments) {
+    if (row.status === "focus" || row.status === "background") {
+      const openSegment = segmentRows.find((segment) => segment.ended_at === null);
+      if (!openSegment) throw new Error("Active session has no open segment to close.");
       await transaction.runAsync(
-        `INSERT INTO tracking_session_segments
-          (id, session_id, mode, started_at, ended_at, created_at)
-          VALUES (?, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET ended_at = excluded.ended_at`,
-        segment.id, segment.sessionId, segment.mode, segment.startedAt, segment.endedAt, correctedAt,
+        "UPDATE tracking_session_segments SET ended_at = ? WHERE id = ? AND ended_at IS NULL",
+        correctedAt,
+        openSegment.id,
       );
     }
-    await transaction.runAsync(
-      "UPDATE tracking_focus_group_memberships SET left_at = ? WHERE session_id = ? AND left_at IS NULL",
-      correctedAt,
+    const memberships = await transaction.getAllAsync<{ id: string; joined_at: string }>(
+      "SELECT id, joined_at FROM tracking_focus_group_memberships WHERE session_id = ? AND left_at IS NULL",
       sessionId,
     );
+    for (const membership of memberships) {
+      if (Date.parse(correctedAt) < Date.parse(membership.joined_at)) {
+        throw new Error("Correction cannot end focus-group membership before it starts.");
+      }
+      await transaction.runAsync(
+        "UPDATE tracking_focus_group_memberships SET left_at = ? WHERE id = ? AND left_at IS NULL",
+        correctedAt,
+        membership.id,
+      );
+    }
     await transaction.runAsync(
       `UPDATE tracking_sessions
           SET started_at = ?, status = ?, ended_at = ?, current_state_since = ?,
