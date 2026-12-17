@@ -16,7 +16,7 @@ describe("planning engine (ported from FastAPI domain service and schemas)", () 
     expect(schedule.plannedEndAt).toBeNull();
   });
   it("requires both instant boundaries for a time block", () => {
-    expect(() => validateSchedule({ nodeId: node, scheduleKind: "time_block", plannedStartAt: "2026-04-01T09:00:00Z" })).toThrow(/both/);
+    expect(() => validateSchedule({ nodeId: node, scheduleKind: "time_block", plannedStartAt: "2026-04-01T09:00:00Z" })).toThrow(/plannedStartAt and plannedEndAt/);
   });
   it("rejects invalid zones and naive datetimes", () => {
     expect(() => validateSchedule({ nodeId: node, scheduleKind: "deadline", deadlineAt: "2026-04-01T09:00:00", timezone: "Not/AZone" })).toThrow();
