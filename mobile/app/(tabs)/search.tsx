@@ -42,17 +42,18 @@ export default function SearchScreen() {
     }
     setLoading(true);
     try {
-      const pattern = `%${normalized.replace(/[\\%_]/g, "\\$&")}%`;
+      const needle = normalized.toLocaleLowerCase();
       const rows = await db.getAllAsync<SearchResult>(
         `SELECT id, node_type, title, description, status, created_at, updated_at
            FROM memory_nodes
-          WHERE (title LIKE ? ESCAPE '\\' OR COALESCE(description, '') LIKE ? ESCAPE '\\'
-                 OR properties_json LIKE ? ESCAPE '\\')
+          WHERE (instr(lower(title), ?) > 0
+                 OR instr(lower(COALESCE(description, '')), ?) > 0
+                 OR instr(lower(properties_json), ?) > 0)
             AND (? = 1 OR status = 'active')
-          ORDER BY CASE WHEN title LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END,
+          ORDER BY CASE WHEN instr(lower(title), ?) > 0 THEN 0 ELSE 1 END,
                    updated_at DESC, title COLLATE NOCASE
           LIMIT 100`,
-        pattern, pattern, pattern, archived ? 1 : 0, pattern,
+        needle, needle, needle, archived ? 1 : 0, needle,
       );
       setResults(rows);
       setError(null);
