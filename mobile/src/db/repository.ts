@@ -1194,6 +1194,25 @@ export async function listLocalRecurrenceRules(
   });
 }
 
+export async function updateLocalRecurrenceRuleStatus(db: SQLiteDatabase, ruleId: string, status: RecurrenceRule["status"]): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const current = await transaction.getFirstAsync<{ status: RecurrenceRule["status"]; node_id: string }>(
+      "SELECT status, node_id FROM recurrence_rules WHERE id = ?", ruleId,
+    );
+    if (!current) throw new Error("Recurrence rule not found.");
+    if (current.status === "ended") throw new Error("An ended recurrence rule cannot be reactivated or changed.");
+    if (status === current.status) return;
+    await transaction.runAsync("UPDATE recurrence_rules SET status = ?, updated_at = ? WHERE id = ?", status, timestamp, ruleId);
+    await appendChange(transaction, {
+      id: uuid(), entityType: "recurrence_rule", entityId: ruleId, operation: "update",
+      payload: { status, previousStatus: current.status },
+      eventType: status === "paused" ? "recurrence_paused" : status === "ended" ? "recurrence_ended" : "recurrence_resumed",
+      occurredAt: timestamp, nodeId: current.node_id,
+    });
+  });
+}
+
 export async function materializeLocalOccurrences(
   db: SQLiteDatabase,
   ruleId: string,

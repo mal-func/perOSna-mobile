@@ -13,6 +13,7 @@ import {
   listSchedulableNodes,
   materializeLocalOccurrences,
   updateLocalOccurrence,
+  updateLocalRecurrenceRuleStatus,
   updateLocalSchedule,
   cancelLocalSchedule,
   type LocalSchedule,
@@ -73,6 +74,7 @@ export default function PlanScreen() {
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [schedules, setSchedules] = useState<LocalSchedule[]>([]);
   const [occurrences, setOccurrences] = useState<TaskOccurrence[]>([]);
+  const [rules, setRules] = useState<import("@perosna/domain").RecurrenceRule[]>([]);
   const [frequency, setFrequency] = useState<RecurrenceFrequency>("weekly");
   const [startAt, setStartAt] = useState(tomorrowAtNine());
   const [endAt, setEndAt] = useState("2026-12-18T10:00");
@@ -96,6 +98,7 @@ export default function PlanScreen() {
       listLocalSchedules(db),
       listLocalOccurrences(db, today(), inThirtyDays()),
     ]);
+    setRules(nextRules);
     setNodes(nextNodes);
     setSchedules(nextSchedules);
     setOccurrences(nextOccurrences);
@@ -144,6 +147,17 @@ export default function PlanScreen() {
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not create recurrence.");
+    }
+  };
+
+  const changeRuleStatus = async (rule: import("@perosna/domain").RecurrenceRule, status: "active" | "paused" | "ended") => {
+    try {
+      await updateLocalRecurrenceRuleStatus(db, rule.id, status);
+      setMessage(status === "paused" ? "Recurrence paused. Existing occurrences are preserved." : status === "ended" ? "Recurrence ended. Existing history is preserved." : "Recurrence resumed.");
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update recurrence.");
     }
   };
 
@@ -288,6 +302,25 @@ export default function PlanScreen() {
 
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Recurrence rules</Text>
+        <Text style={styles.count}>{rules.length}</Text>
+      </View>
+      {rules.map((rule) => (
+        <View key={rule.id} style={styles.listCard}>
+          <Text style={styles.cardTitle}>{nodes.find((node) => node.id === rule.nodeId)?.title ?? "Recurring item"}</Text>
+          <Text style={styles.cardMeta}>{rule.frequency} · every {rule.interval} · {rule.localTime ?? "all day"} · {rule.timezone}</Text>
+          <Text style={styles.cardMeta}>Starts {rule.startDate} · {rule.status.toUpperCase()}</Text>
+          {rule.status !== "ended" ? <View style={styles.occurrenceRow}>
+            {rule.status === "active"
+              ? <Action label="Pause" quiet onPress={() => void changeRuleStatus(rule, "paused")} />
+              : <Action label="Resume" quiet onPress={() => void changeRuleStatus(rule, "active")} />}
+            <Action label="End permanently" quiet onPress={() => void changeRuleStatus(rule, "ended")} />
+          </View> : <Text style={styles.cardMeta}>Ended rules are read-only. Generated history remains available.</Text>}
+        </View>
+      ))}
+      {!rules.length ? <Text style={styles.muted}>No recurrence rules created yet.</Text> : null}
 
       <View style={styles.panel}>
         <Text style={styles.sectionTitle}>Next seven days</Text>
