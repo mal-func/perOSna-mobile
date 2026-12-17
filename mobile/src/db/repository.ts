@@ -9,6 +9,8 @@ import {
   type HistoricalSegmentInput,
   type TrackingCorrection,
   type TrackingFocusGroup,
+  calculateTrackingMetrics,
+  type TrackingMetrics,
   type TrackingSession,
   type TrackingTransition,
   type TrackingSegment,
@@ -666,5 +668,24 @@ export async function closeLocalFocusGroup(db: SQLiteDatabase, groupId: string):
       operation: 'transition', payload: { groupId, endedAt: timestamp, sessionIds: memberships.map((item) => item.session_id) },
       eventType: 'focus_group_closed', occurredAt: timestamp,
     });
+  });
+}
+
+export async function getTodayTrackingMetrics(db: SQLiteDatabase): Promise<TrackingMetrics> {
+  const current = new Date();
+  const from = new Date(current.getFullYear(), current.getMonth(), current.getDate()).toISOString();
+  const to = current.toISOString();
+  const state = await db.getFirstAsync<{ tracking_started_at: string | null }>(
+    "SELECT tracking_started_at FROM user_tracking_state WHERE user_id = 'local-user'",
+  );
+  const rows = await db.getAllAsync<SegmentRow>(
+    "SELECT id, session_id, mode, started_at, ended_at FROM tracking_session_segments ORDER BY started_at ASC",
+  );
+  const segments: TrackingSegment[] = rows.map((row) => ({
+    id: row.id, sessionId: row.session_id, mode: row.mode,
+    startedAt: row.started_at, endedAt: row.ended_at,
+  }));
+  return calculateTrackingMetrics(segments, {
+    from, to, trackingStartedAt: state?.tracking_started_at ?? null,
   });
 }

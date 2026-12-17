@@ -2,8 +2,14 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import type { TrackingFocusGroup, TrackingSession } from "@perosna/domain";
+import type { TrackingFocusGroup, TrackingMetrics, TrackingSession } from "@perosna/domain";
 import { closeLocalFocusGroup, createLocalFocusGroup, getCurrentFocusGroup, listCurrentSessions, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
+
+function formatDuration(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
 
 function formatTimestamp(value: string): string {
   return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -65,13 +71,17 @@ export default function HomeScreen() {
   const db = useSQLiteContext();
   const [sessions, setSessions] = useState<TrackingSession[]>([]);
   const [focusGroup, setFocusGroup] = useState<TrackingFocusGroup | null>(null);
+  const [metrics, setMetrics] = useState<TrackingMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [nextSessions, nextGroup] = await Promise.all([listCurrentSessions(db), getCurrentFocusGroup(db)]);
+      const [nextSessions, nextGroup, todayMetrics] = await Promise.all([
+        listCurrentSessions(db), getCurrentFocusGroup(db), getTodayTrackingMetrics(db),
+      ]);
       setSessions(nextSessions);
       setFocusGroup(nextGroup);
+      setMetrics(todayMetrics);
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load tracking sessions.");
@@ -159,6 +169,16 @@ export default function HomeScreen() {
         </Text>
       </View>
 
+      {metrics ? (
+        <View style={styles.metricsGrid}>
+          <Metric label="FOCUS" value={formatDuration(metrics.focusSeconds)} />
+          <Metric label="BACKGROUND" value={formatDuration(metrics.backgroundSeconds)} />
+          <Metric label="GROSS" value={formatDuration(metrics.grossTrackedSeconds)} />
+          <Metric label="UNIQUE" value={formatDuration(metrics.uniqueElapsedSeconds)} />
+          <Metric label="UNASSIGNED" value={formatDuration(metrics.unassignedSeconds)} />
+        </View>
+      ) : null}
+
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       <SectionTitle title="Focus" count={focused.length} />
@@ -178,6 +198,15 @@ export default function HomeScreen() {
 
       <Text style={styles.hint}>Start tracking from an activity in Explore. Sessions are stored on this device.</Text>
     </ScrollView>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.metricCard}>
+      <Text style={styles.metricLabel}>{label}</Text>
+      <Text style={styles.metricValue}>{value}</Text>
+    </View>
   );
 }
 
@@ -211,6 +240,10 @@ const styles = StyleSheet.create({
   summaryLabel: { color: "#B5A98F", fontSize: 10, letterSpacing: 1.5, fontWeight: "700" },
   summaryValue: { color: "#F4F1EA", fontSize: 48, fontWeight: "700", marginTop: 8 },
   summaryFoot: { color: "#A5A2A0", fontSize: 12, marginTop: 2 },
+  metricsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  metricCard: { flexGrow: 1, minWidth: "30%", backgroundColor: "#1C1B21", borderColor: "#34323A", borderWidth: 1, borderRadius: 12, padding: 11, gap: 6 },
+  metricLabel: { color: "#85828B", fontSize: 8, letterSpacing: 1, fontWeight: "700" },
+  metricValue: { color: "#EAE5DC", fontSize: 15, fontWeight: "600" },
   sectionTitle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12 },
   sectionText: { color: "#EAE5DC", fontSize: 17, fontWeight: "600" },
   count: { color: "#A5A2A0", fontSize: 12, backgroundColor: "#25242A", paddingHorizontal: 9, paddingVertical: 4, borderRadius: 20 },
