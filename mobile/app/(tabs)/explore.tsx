@@ -1,11 +1,12 @@
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { createNode, listExploreAreas, startLocalSession, type ExploreArea } from "../../src/db/repository";
 
 export default function ExploreScreen() {
   const db = useSQLiteContext();
+  const router = useRouter();
   const [areas, setAreas] = useState<ExploreArea[]>([]);
   const [newArea, setNewArea] = useState("");
   const [activityDrafts, setActivityDrafts] = useState<Record<string, string>>({});
@@ -81,11 +82,11 @@ export default function ExploreScreen() {
         </View>
       ) : areas.map((area) => (
         <View key={area.id} style={styles.areaCard}>
-          <Text style={styles.areaTitle}>{area.title}</Text>
+          <Pressable onPress={() => router.push(`/node/${area.id}`)}><Text style={styles.areaTitle}>{area.title}</Text></Pressable>
           {area.activities.map((activity) => (
             <View key={activity.id} style={styles.activityRow}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.activityTitle}>{activity.title}</Text>
+                <Pressable onPress={() => router.push(`/node/${activity.id}`)}><Text style={styles.activityTitle}>{activity.title}</Text></Pressable>
                 <Text style={styles.activityType}>ACTIVITY</Text>
               </View>
               <Pressable style={styles.smallButton} onPress={() => void start(activity, "focus")}>
