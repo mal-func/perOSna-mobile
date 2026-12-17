@@ -792,6 +792,28 @@ export async function getTodayTrackingMetrics(db: SQLiteDatabase): Promise<Track
 }
 
 
+export async function getTrackingMetricsForRange(
+  db: SQLiteDatabase,
+  from: string,
+  to: string,
+): Promise<TrackingMetrics> {
+  return withLocalDatabaseLock(async () => {
+    const state = await db.getFirstAsync<{ tracking_started_at: string | null }>(
+      "SELECT tracking_started_at FROM user_tracking_state WHERE user_id = 'local-user'",
+    );
+    const sessionRows = await db.getAllAsync<SessionRow>(
+      "SELECT id, node_id, title, status, started_at, ended_at, current_state_since, focus_group_id, persistent_background, inactivity_reviewed_at FROM tracking_sessions",
+    );
+    const segmentRows = await db.getAllAsync<SegmentRow>(
+      "SELECT id, session_id, mode, started_at, ended_at FROM tracking_session_segments ORDER BY started_at ASC",
+    );
+    const sessions = await attachCorrections(db, sessionRows.map((row) => mapSession(row, segmentRows)));
+    return calculateTrackingMetrics(sessions.flatMap((session) => session.segments), {
+      from, to, trackingStartedAt: state?.tracking_started_at ?? null,
+    });
+  });
+}
+
 export interface LocalSchedule extends NormalizedSchedule {
   id: string;
   status: "active" | "cancelled" | "superseded";

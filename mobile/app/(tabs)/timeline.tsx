@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { HistoricalSegmentInput, TrackingSession } from "@perosna/domain";
-import { correctLocalSession, listRecentSessions } from "../../src/db/repository";
+import { correctLocalSession, getTrackingMetricsForRange, listRecentSessions } from "../../src/db/repository";
 
 type Scale = "day" | "week";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -39,6 +39,7 @@ function Button({ title, onPress, quiet = false }: { title: string; onPress: () 
 export default function TimelineScreen() {
   const db = useSQLiteContext();
   const [sessions, setSessions] = useState<TrackingSession[]>([]);
+  const [metrics, setMetrics] = useState<import("@perosna/domain").TrackingMetrics | null>(null);
   const [scale, setScale] = useState<Scale>("week");
   const [anchor, setAnchor] = useState(() => startOfLocalWeek(new Date()));
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -47,7 +48,16 @@ export default function TimelineScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const selected = useMemo(() => sessions.find((item) => item.id === selectedId) ?? null, [sessions, selectedId]);
-  const refresh = useCallback(async () => setSessions(await listRecentSessions(db)), [db]);
+  const refresh = useCallback(async () => {
+    const start = startOfLocalDay(anchor).getTime();
+    const end = Math.max(start, Math.min(start + (scale === "week" ? 7 : 1) * DAY_MS, Date.now()));
+    const [nextSessions, nextMetrics] = await Promise.all([
+      listRecentSessions(db),
+      getTrackingMetricsForRange(db, new Date(start).toISOString(), new Date(end).toISOString()),
+    ]);
+    setSessions(nextSessions);
+    setMetrics(nextMetrics);
+  }, [db, anchor, scale]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
   const days = scale === "week" ? 7 : 1;
@@ -118,6 +128,12 @@ export default function TimelineScreen() {
         <Text style={styles.legendMeta}>{visible.length} session{visible.length === 1 ? "" : "s"}</Text>
       </View>
 
+      {metrics ? <View style={styles.metricsSummary}>
+        <Text style={styles.metricsText}>Focus {Math.floor(metrics.focusSeconds / 3600)}h {Math.floor((metrics.focusSeconds % 3600) / 60)}m</Text>
+        <Text style={styles.metricsText}>Background {Math.floor(metrics.backgroundSeconds / 3600)}h {Math.floor((metrics.backgroundSeconds % 3600) / 60)}m</Text>
+        <Text style={styles.unassignedText}>Unclassified {Math.floor(metrics.unassignedSeconds / 3600)}h {Math.floor((metrics.unassignedSeconds % 3600) / 60)}m</Text>
+      </View> : null}
+
       <ScrollView horizontal showsHorizontalScrollIndicator persistentScrollbar style={styles.horizontalViewport}>
         <View style={{ width: LABEL_WIDTH + timelineWidth }}>
           <View style={styles.axisRow}>
@@ -158,6 +174,20 @@ export default function TimelineScreen() {
               </View>
             </View>
           )) : <View style={styles.emptyState}><Text style={styles.emptyTitle}>No recorded activity in this range</Text><Text style={styles.emptyText}>Sessions will appear here as horizontal intervals when you track work.</Text></View>}
+          {metrics?.unassignedIntervals.length ? <View style={styles.laneRow}>
+            <View style={styles.laneName}><Text style={styles.laneTitle}>Unclassified time</Text><Text style={styles.laneMeta}>No session assigned</Text></View>
+            <View style={[styles.track, { width: timelineWidth }]}>
+              {Array.from({ length: days }, (_, index) => <View key={index} style={[styles.dayGridLine, { left: index * DAY_WIDTH }]} />)}
+              {metrics.unassignedIntervals.map((interval, index) => {
+                const start = Math.max(rangeStart, Date.parse(interval.start));
+                const end = Math.min(rangeEnd, Date.parse(interval.end));
+                if (end <= start) return null;
+                const left = ((start - rangeStart) / (days * DAY_MS)) * timelineWidth;
+                const width = Math.max(3, ((end - start) / (days * DAY_MS)) * timelineWidth);
+                return <View key={index} style={[styles.segment, styles.unassignedSegment, { left, width }]} />;
+              })}
+            </View>
+          </View> : null}
         </View>
       </ScrollView>
 
@@ -201,6 +231,10 @@ const styles = StyleSheet.create({
   legendDot: { width: 7, height: 7, borderRadius: 7 },
   legendText: { color: "#A7A3AB", fontSize: 10 },
   legendMeta: { color: "#77757D", fontSize: 10, marginLeft: "auto" },
+  metricsSummary: { flexDirection: "row", flexWrap: "wrap", gap: 12, paddingVertical: 3 },
+  metricsText: { color: "#A7A3AB", fontSize: 9 },
+  unassignedText: { color: "#D6A59B", fontSize: 9 },
+  unassignedSegment: { backgroundColor: "#77616B", height: 17 },
   horizontalViewport: { borderRadius: 12, borderWidth: 1, borderColor: "#34323A", backgroundColor: "#17161B", maxHeight: 540 },
   axisRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: "#34323A", backgroundColor: "#1D1C22" },
   axisName: { width: LABEL_WIDTH, justifyContent: "center", paddingHorizontal: 10 },
