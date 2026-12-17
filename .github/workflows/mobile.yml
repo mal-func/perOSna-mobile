@@ -8,6 +8,10 @@ on:
     branches: [main]
     paths: ["mobile/**", "packages/domain/**", "package.json", ".github/workflows/mobile.yml"]
 
+concurrency:
+  group: mobile-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
