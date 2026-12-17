@@ -7,7 +7,24 @@ import { correctLocalSession, getTrackingMetricsForRange, listDomainEvents, list
 
 type Scale = "day" | "week";
 type TimelineView = "actual" | "planned";
-type PlannedLane = { id: string; title: string; kind: string; status: string; startMs: number; endMs: number; deadline: boolean };
+type PlannedLane = { id: string; nodeId: string | null; title: string; kind: string; status: string; startMs: number; endMs: number; deadline: boolean };
+type ScopeNode = { id: string; title: string; node_type: string };
+type ScopeRelationship = { source_id: string; target_id: string; relationship_type: string };
+function descendants(rootId: string | null, nodes: ScopeNode[], relationships: ScopeRelationship[]): Set<string> | null {
+  if (!rootId) return null;
+  const valid = new Set(nodes.map((node) => node.id));
+  const children = new Map<string, Set<string>>();
+  for (const edge of relationships) {
+    if (edge.relationship_type !== "contains" && edge.relationship_type !== "part of") continue;
+    const child = edge.relationship_type === "contains" ? edge.target_id : edge.source_id;
+    const parent = edge.relationship_type === "contains" ? edge.source_id : edge.target_id;
+    if (!valid.has(child) || !valid.has(parent)) continue;
+    const values = children.get(parent) ?? new Set<string>(); values.add(child); children.set(parent, values);
+  }
+  const found = new Set([rootId]); const queue = [rootId];
+  while (queue.length) for (const child of children.get(queue.pop()!) ?? []) if (!found.has(child)) { found.add(child); queue.push(child); }
+  return found;
+}
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LABEL_WIDTH = 132;
 const DAY_WIDTH = 132;
@@ -51,6 +68,10 @@ export default function TimelineScreen() {
   const [metrics, setMetrics] = useState<import("@perosna/domain").TrackingMetrics | null>(null);
   const [events, setEvents] = useState<LocalDomainEvent[]>([]);
   const [plannedLanes, setPlannedLanes] = useState<PlannedLane[]>([]);
+  const [scopeNodes, setScopeNodes] = useState<ScopeNode[]>([]);
+  const [scopeRelationships, setScopeRelationships] = useState<ScopeRelationship[]>([]);
+  const [scopeNodeId, setScopeNodeId] = useState<string | null>(null);
+  const scopedNodeIds = useMemo(() => descendants(scopeNodeId, scopeNodes, scopeRelationships), [scopeNodeId, scopeNodes, scopeRelationships]);
   const [view, setView] = useState<TimelineView>("actual");
   const [scale, setScale] = useState<Scale>("week");
   const [anchor, setAnchor] = useState(() => startOfLocalWeek(new Date()));
@@ -71,9 +92,12 @@ export default function TimelineScreen() {
       listDomainEvents(db, from, to),
       listLocalSchedules(db),
       listLocalOccurrences(db),
-      db.getAllAsync<{ id: string; title: string }>("SELECT id, title FROM memory_nodes WHERE status = 'active'"),
+      db.getAllAsync<ScopeNode>("SELECT id, title, node_type FROM memory_nodes WHERE status = 'active'"),
     ]);
     const nodeTitles = new Map(nodes.map((node) => [node.id, node.title]));
+    const relationshipRows = await db.getAllAsync<ScopeRelationship>("SELECT source_id, target_id, relationship_type FROM memory_relationships");
+    setScopeNodes(nodes);
+    setScopeRelationships(relationshipRows);
     const scheduleLanes: PlannedLane[] = schedules.map((item: LocalSchedule) => {
       const startValue = item.plannedStartAt ?? item.plannedStartDate ?? item.deadlineAt;
       const startMs = startValue ? localDateStart(startValue) : 0;
@@ -82,7 +106,7 @@ export default function TimelineScreen() {
       const endMs = endValue ? localDateStart(endValue) + (!item.plannedEndAt ? DAY_MS : 0)
         : dateOnly ? startMs + DAY_MS : startMs + 1;
       return {
-        id: item.id, title: item.nodeId ? nodeTitles.get(item.nodeId) ?? "Planned item" : "Availability",
+        id: item.id, nodeId: item.nodeId, title: item.nodeId ? nodeTitles.get(item.nodeId) ?? "Planned item" : "Availability",
         kind: item.scheduleKind.replace(/_/g, " "), status: item.status,
         startMs, endMs, deadline: !item.plannedStartAt && !item.plannedStartDate && Boolean(item.deadlineAt),
       };
@@ -94,7 +118,7 @@ export default function TimelineScreen() {
       const endMs = item.scheduledEndAt ? Date.parse(item.scheduledEndAt)
         : dateOnly ? startMs + DAY_MS : startMs + 1;
       return {
-        id: item.id, title: nodeTitles.get(item.nodeId) ?? "Recurring item",
+        id: item.id, nodeId: item.nodeId, title: nodeTitles.get(item.nodeId) ?? "Recurring item",
         kind: "recurrence", status: item.status, startMs, endMs,
         deadline: !item.scheduledStartAt && !item.scheduledDate && Boolean(item.deadlineAt),
       };
@@ -112,12 +136,15 @@ export default function TimelineScreen() {
   const timelineWidth = days * DAY_WIDTH;
   const now = Date.now();
   const visible = sessions.filter((session) => {
+    if (scopedNodeIds && (!session.nodeId || !scopedNodeIds.has(session.nodeId))) return false;
     const start = Date.parse(session.startedAt);
     const end = session.endedAt ? Date.parse(session.endedAt) : now;
     return start < rangeEnd && end > rangeStart;
   });
 
-  const visiblePlanned = plannedLanes.filter((item) => item.startMs < rangeEnd && item.endMs > rangeStart);
+  const visiblePlanned = plannedLanes.filter((item) => item.startMs < rangeEnd && item.endMs > rangeStart
+    && (!scopedNodeIds || item.nodeId === null || scopedNodeIds.has(item.nodeId)));
+  const visibleEvents = events.filter((event) => !scopedNodeIds || (event.node_id !== null && scopedNodeIds.has(event.node_id)));
 
   const navigate = (direction: number) => setAnchor((current) => new Date(current.getTime() + direction * days * DAY_MS));
   const today = () => setAnchor(scale === "week" ? startOfLocalWeek(new Date()) : startOfLocalDay(new Date()));
@@ -174,6 +201,14 @@ export default function TimelineScreen() {
         <Pressable onPress={() => setView("planned")} style={[styles.viewButton, view === "planned" && styles.viewButtonActive]}><Text style={[styles.viewText, view === "planned" && styles.viewTextActive]}>Planned</Text></Pressable>
       </View>
       <Text style={styles.rangeLabel}>{formatRange(new Date(rangeStart), days)}</Text>
+      <View style={styles.scopePanel}>
+        <Text style={styles.scopeLabel}>CONTEXT</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scopeChoices}>
+          <Pressable onPress={() => setScopeNodeId(null)} style={[styles.scopeChip, scopeNodeId === null && styles.scopeChipActive]}><Text style={[styles.scopeChipText, scopeNodeId === null && styles.scopeChipTextActive]}>All activity</Text></Pressable>
+          {scopeNodes.map((node) => <Pressable key={node.id} onPress={() => setScopeNodeId(node.id)} style={[styles.scopeChip, scopeNodeId === node.id && styles.scopeChipActive]}><Text style={[styles.scopeChipText, scopeNodeId === node.id && styles.scopeChipTextActive]}>{node.title}</Text></Pressable>)}
+        </ScrollView>
+        {scopeNodeId ? <Text style={styles.scopeHint}>Includes this item and all primary descendants. Availability remains visible in Planned.</Text> : null}
+      </View>
       {view === "actual" ? <>
       <View style={styles.legend}>
         <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: COLORS.focus }]} /><Text style={styles.legendText}>Focus</Text></View>
@@ -261,8 +296,8 @@ export default function TimelineScreen() {
 
       <Text style={styles.scrollHint}>Swipe horizontally to move across the time axis. Scroll vertically to move between sessions.</Text>
       {view === "actual" ? <View style={styles.eventSection}>
-        <View style={styles.eventHeader}><Text style={styles.eventTitle}>Event history</Text><Text style={styles.eventCount}>{events.length}</Text></View>
-        {events.length ? events.slice().reverse().slice(0, 30).map((event) => <View key={event.id} style={styles.eventRow}>
+        <View style={styles.eventHeader}><Text style={styles.eventTitle}>Event history</Text><Text style={styles.eventCount}>{visibleEvents.length}</Text></View>
+        {visibleEvents.length ? visibleEvents.slice().reverse().slice(0, 30).map((event) => <View key={event.id} style={styles.eventRow}>
           <View style={styles.eventDot} />
           <View style={{ flex: 1 }}>
             <Text style={styles.eventName}>{event.event_type.replace(/_/g, " ")}</Text>
@@ -310,6 +345,14 @@ const styles = StyleSheet.create({
   quietButton: { backgroundColor: "#302F36", borderWidth: 1, borderColor: "#514B40" },
   quietText: { color: "#D9B77E" },
   rangeLabel: { color: "#EAE5DC", fontSize: 14, fontWeight: "600" },
+  scopePanel: { backgroundColor: "#1C1B21", borderWidth: 1, borderColor: "#34323A", borderRadius: 12, padding: 10, gap: 8 },
+  scopeLabel: { color: "#77757D", fontSize: 8, letterSpacing: 1.2, fontWeight: "800" },
+  scopeChoices: { gap: 7 },
+  scopeChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 18, backgroundColor: "#302F36" },
+  scopeChipActive: { backgroundColor: "#D9B77E" },
+  scopeChipText: { color: "#B7B3BC", fontSize: 10, fontWeight: "600" },
+  scopeChipTextActive: { color: "#201B14" },
+  scopeHint: { color: "#85828B", fontSize: 9 },
   legend: { flexDirection: "row", alignItems: "center", gap: 14 },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 5 },
   legendDot: { width: 7, height: 7, borderRadius: 7 },
