@@ -393,6 +393,26 @@ export async function archiveNode(db: SQLiteDatabase, nodeId: string): Promise<v
   });
 }
 
+export async function restoreNode(db: SQLiteDatabase, nodeId: string): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const current = await transaction.getFirstAsync<{ node_type: string; title: string; status: string }>(
+      "SELECT node_type, title, status FROM memory_nodes WHERE id = ?", nodeId,
+    );
+    if (!current) throw new Error("Node not found.");
+    if (current.status === "active") return;
+    await transaction.runAsync(
+      "UPDATE memory_nodes SET status = 'active', updated_at = ? WHERE id = ?",
+      timestamp, nodeId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "node", entityId: nodeId, operation: "transition",
+      payload: { id: nodeId, status: "active", nodeType: current.node_type, title: current.title },
+      eventType: "node_restored", occurredAt: timestamp, nodeId,
+    });
+  });
+}
+
 export interface LocalRelationship {
   id: string;
   sourceId: string;

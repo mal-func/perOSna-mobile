@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { archiveNode, listNodeRelationships, updateNode, type LocalRelationship } from "../../src/db/repository";
+import { archiveNode, restoreNode, listNodeRelationships, updateNode, type LocalRelationship } from "../../src/db/repository";
 
 type NodeRecord = { id: string; node_type: string; title: string; description: string | null; status: string; created_at: string; updated_at: string };
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -44,6 +44,17 @@ export default function NodeDetailScreen() {
       setError(cause instanceof Error ? cause.message : "Could not save item.");
     }
   };
+  const restore = async () => {
+    try {
+      await restoreNode(db, id);
+      setMessage("Item restored to active views.");
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not restore item.");
+    }
+  };
+
   const archive = () => Alert.alert(
     "Archive this item?",
     "It will be hidden from active views. Its relationships and history will remain stored.",
@@ -78,8 +89,10 @@ export default function NodeDetailScreen() {
         <Text style={styles.heading}>{node.title}</Text>
         {node.description ? <Text style={styles.body}>{node.description}</Text> : <Text style={styles.muted}>No description yet.</Text>}
         <View style={styles.actions}>
-          <Pressable onPress={() => setEditing(true)} style={styles.primary}><Text style={styles.primaryText}>Edit item</Text></Pressable>
-          <Pressable onPress={archive} style={styles.secondary}><Text style={styles.archiveText}>Archive</Text></Pressable>
+          {node.status === "active" ? <>
+            <Pressable onPress={() => setEditing(true)} style={styles.primary}><Text style={styles.primaryText}>Edit item</Text></Pressable>
+            <Pressable onPress={archive} style={styles.secondary}><Text style={styles.archiveText}>Archive</Text></Pressable>
+          </> : <Pressable onPress={() => void restore()} style={styles.primary}><Text style={styles.primaryText}>Restore item</Text></Pressable>}
         </View>
       </>}
       {message ? <Text style={styles.success}>{message}</Text> : null}
