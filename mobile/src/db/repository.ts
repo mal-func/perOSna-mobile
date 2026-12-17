@@ -876,6 +876,26 @@ export async function updateLocalSchedule(
   });
 }
 
+export async function cancelLocalSchedule(db: SQLiteDatabase, scheduleId: string): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const row = await transaction.getFirstAsync<{ node_id: string | null }>(
+      "SELECT node_id FROM planning_schedules WHERE id = ? AND status = 'active'",
+      scheduleId,
+    );
+    if (!row) throw new Error("Active schedule not found.");
+    await transaction.runAsync(
+      "UPDATE planning_schedules SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = 'active'",
+      timestamp, scheduleId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "planning_schedule", entityId: scheduleId, operation: "transition",
+      payload: { id: scheduleId, status: "cancelled" }, eventType: "schedule_cancelled",
+      occurredAt: timestamp, nodeId: row.node_id,
+    });
+  });
+}
+
 export async function createLocalRecurrenceRule(
   db: SQLiteDatabase,
   input: Omit<RecurrenceRule, "id" | "ownerId" | "status">,

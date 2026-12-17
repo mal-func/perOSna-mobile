@@ -22,6 +22,7 @@ export default function TabLayout() {
       <Tabs.Screen name="plan" options={{ title: "Plan" }} />
       <Tabs.Screen name="timeline" options={{ title: "Timeline" }} />
       <Tabs.Screen name="inbox" options={{ title: "Inbox" }} />
+      <Tabs.Screen name="data" options={{ title: "Data" }} />
     </Tabs>
   );
 }

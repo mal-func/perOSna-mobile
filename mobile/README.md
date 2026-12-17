@@ -24,6 +24,9 @@ npm run mobile:android
 - **Plan:** local time-block schedules, recurring rules, occurrence generation, and completion.
 - **Timeline:** recent actual tracking sessions.
 - **Inbox:** offline quick capture.
+- **Data:** JSON backup export and non-destructive backup merge/restore.
+- **Timeline:** append-only historical correction UI.
+- **Plan:** schedule editing and cancellation.
 
 All records are stored locally in SQLite. The shared TypeScript domain package is the platform-independent business-logic layer. Its tracking, planning, and recurrence rules are ports of the existing FastAPI domain implementation and contracts in `mal-func/task-manager`; Python unit tests are used as the behavioural reference. SQLite repositories and React Native screens are mobile-specific adapters.
 
@@ -44,9 +47,9 @@ GitHub Actions runs the same checks on `mobile/offline-first`.
 - Android device/emulator build and interaction testing.
 - Local notification permission, scheduling, delivery and rescheduling.
 - Schedule editing/cancellation UI and full calendar views.
-- Full timeline correction UI and hierarchy drill-down.
-- Encrypted export/restore and backup verification.
-- Sync protocol/server adapter; local change-log records are only the foundation.
+- Encrypted backup files and automated backup/restore verification.
+- Full calendar views and richer schedule editing controls.
+- Sync protocol/server adapter and conflict resolution; local change-log records remain a foundation.
 - Cross-platform parity tests against the complete backend integration suite.
 
 The mobile app does not require a hosted backend for its local workflows. Do not configure production sync until export/restore and conflict handling have been tested.

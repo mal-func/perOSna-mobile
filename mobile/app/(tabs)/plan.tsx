@@ -12,6 +12,8 @@ import {
   listSchedulableNodes,
   materializeLocalOccurrences,
   updateLocalOccurrence,
+  updateLocalSchedule,
+  cancelLocalSchedule,
   type LocalSchedule,
 } from "../../src/db/repository";
 
@@ -27,6 +29,10 @@ const tomorrowAtNine = () => {
   const date = new Date();
   const tomorrow = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
   return localDate(tomorrow) + "T09:00";
+};
+const toLocalInput = (value: string) => {
+  const date = new Date(value);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 const localIso = (value: string) => {
   const date = new Date(value);
@@ -74,6 +80,7 @@ export default function PlanScreen() {
   const [localTime, setLocalTime] = useState("09:00");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const nextRules = await listLocalRecurrenceRules(db);
@@ -140,6 +147,41 @@ export default function PlanScreen() {
 
   const toggleWeekday = (day: number) => {
     setWeekdays((current) => current.includes(day) ? current.filter((value) => value !== day) : [...current, day].sort());
+  };
+
+  const beginScheduleEdit = (item: LocalSchedule) => {
+    setEditingScheduleId(item.id);
+    setStartAt(item.plannedStartAt ? toLocalInput(item.plannedStartAt) : "");
+    setEndAt(item.plannedEndAt ? toLocalInput(item.plannedEndAt) : "");
+    setError(null);
+    setMessage(null);
+  };
+
+  const saveScheduleEdit = async () => {
+    try {
+      if (!editingScheduleId) return;
+      await updateLocalSchedule(db, editingScheduleId, {
+        plannedStartAt: startAt ? localIso(startAt) : null,
+        plannedEndAt: endAt ? localIso(endAt) : null,
+      });
+      setEditingScheduleId(null);
+      setMessage("Schedule updated.");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update schedule.");
+    }
+  };
+
+  const cancelSchedule = async (item: LocalSchedule) => {
+    try {
+      await cancelLocalSchedule(db, item.id);
+      if (editingScheduleId === item.id) setEditingScheduleId(null);
+      setMessage("Schedule cancelled.");
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not cancel schedule.");
+    }
   };
 
   const completeOccurrence = async (item: TaskOccurrence) => {
@@ -218,6 +260,21 @@ export default function PlanScreen() {
           <Text style={styles.cardTitle}>{nodes.find((node) => node.id === item.nodeId)?.title ?? "Availability"}</Text>
           <Text style={styles.cardMeta}>{item.scheduleKind.replace("_", " ")} · {item.plannedStartAt ? new Date(item.plannedStartAt).toLocaleString() : item.plannedStartDate}</Text>
           {item.plannedEndAt ? <Text style={styles.cardMeta}>Until {new Date(item.plannedEndAt).toLocaleString()}</Text> : null}
+          {editingScheduleId === item.id ? (
+            <>
+              <Field label="START (LOCAL TIME)" value={startAt} onChangeText={setStartAt} placeholder="YYYY-MM-DDTHH:mm" />
+              <Field label="END (LOCAL TIME)" value={endAt} onChangeText={setEndAt} placeholder="YYYY-MM-DDTHH:mm" />
+              <View style={styles.occurrenceRow}>
+                <Action label="Save changes" onPress={() => void saveScheduleEdit()} />
+                <Action label="Discard" quiet onPress={() => setEditingScheduleId(null)} />
+              </View>
+            </>
+          ) : (
+            <View style={styles.occurrenceRow}>
+              <Action label="Edit" quiet onPress={() => beginScheduleEdit(item)} />
+              <Action label="Cancel schedule" quiet onPress={() => void cancelSchedule(item)} />
+            </View>
+          )}
         </View>
       ))}
 
