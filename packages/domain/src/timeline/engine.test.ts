@@ -59,3 +59,37 @@ describe("contextual timeline hierarchy scope", () => {
     expect([...result].sort()).toEqual(["child", "leaf", "root"]);
   });
 });
+
+describe("planned timeline projection", () => {
+  const range = { from: "2026-01-01T00:00:00Z", to: "2026-01-08T00:00:00Z", asOf: "2026-01-08T00:00:00Z", timezone: "Asia/Kolkata" };
+  const nodes = [
+    { id: "root", nodeType: "project", title: "Project" },
+    { id: "child", nodeType: "task", title: "Task" },
+    { id: "other", nodeType: "task", title: "Other" },
+  ];
+  it("includes date-only and instant records and returns unscheduled nodes", async () => {
+    const { buildPlanningTimeline } = await import("./engine");
+    const result = buildPlanningTimeline({
+      range, nodes, includeUnscheduled: true,
+      items: [
+        { id: "date", nodeId: "child", itemType: "schedule", title: "Date block", status: "active", startAt: null, endAt: null, startDate: "2026-01-02", endDate: "2026-01-03", deadlineAt: null, timezone: "Asia/Kolkata" },
+        { id: "instant", nodeId: "other", itemType: "occurrence", title: "Timed task", status: "pending", startAt: "2026-01-04T10:00:00Z", endAt: "2026-01-04T11:00:00Z", startDate: null, endDate: null, deadlineAt: null, timezone: "UTC" },
+      ],
+    });
+    expect(result.items.map((item) => item.id)).toEqual(["date", "instant"]);
+    expect(result.unscheduled.map((item) => item.id)).toEqual(["root"]);
+  });
+  it("applies hierarchy scope and retains unscoped availability", async () => {
+    const { buildPlanningTimeline } = await import("./engine");
+    const result = buildPlanningTimeline({
+      range, nodes, scopeNodeId: "root",
+      relationships: [{ sourceId: "root", targetId: "child", type: "contains" }],
+      items: [
+        { id: "child", nodeId: "child", itemType: "schedule", title: "Child", status: "active", startAt: "2026-01-02T10:00:00Z", endAt: "2026-01-02T11:00:00Z", startDate: null, endDate: null, deadlineAt: null, timezone: "UTC" },
+        { id: "availability", nodeId: null, itemType: "schedule", title: "Availability", status: "active", startAt: "2026-01-02T10:00:00Z", endAt: "2026-01-02T11:00:00Z", startDate: null, endDate: null, deadlineAt: null, timezone: "UTC" },
+        { id: "other", nodeId: "other", itemType: "schedule", title: "Other", status: "active", startAt: "2026-01-02T10:00:00Z", endAt: "2026-01-02T11:00:00Z", startDate: null, endDate: null, deadlineAt: null, timezone: "UTC" },
+      ],
+    });
+    expect(result.items.map((item) => item.id)).toEqual(["availability", "child"]);
+  });
+});

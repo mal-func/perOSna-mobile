@@ -89,3 +89,31 @@ export interface ActualTimelineInput {
   trackingStartedAt: string | null;
   events?: readonly TimelineEvent[];
 }
+
+export interface PlanningTimelineRecord {
+  id: string;
+  nodeId: string | null;
+  itemType: "schedule" | "occurrence";
+  title: string;
+  status: string;
+  startAt: string | null;
+  endAt: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  deadlineAt: string | null;
+  timezone: string;
+}
+export interface PlanningTimelineInput {
+  range: TimelineRange;
+  items: readonly PlanningTimelineRecord[];
+  nodes: readonly TimelineNode[];
+  scopeNodeId?: string | null;
+  relationships?: readonly TimelineRelationship[];
+  includeUnscheduled?: boolean;
+}
+export interface PlanningTimeline {
+  from: string;
+  to: string;
+  items: PlanningTimelineRecord[];
+  unscheduled: TimelineNode[];
+}

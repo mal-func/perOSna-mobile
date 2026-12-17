@@ -138,3 +138,53 @@ export function collectTimelineDescendants(
   }
   return found;
 }
+
+function dateKeyInZone(timestamp: number, timezone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date(timestamp));
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
+  return part("year") + "-" + part("month") + "-" + part("day");
+}
+
+export function buildPlanningTimeline(input: import("./types").PlanningTimelineInput): import("./types").PlanningTimeline {
+  const left = instant(input.range.from);
+  const right = instant(input.range.to);
+  if (right <= left) throw new Error("Timeline range end must be later than its start.");
+  const nodes = new Map(input.nodes.map((node) => [node.id, node]));
+  const scope = input.scopeNodeId
+    ? collectTimelineDescendants(input.scopeNodeId, new Set(nodes.keys()), input.relationships ?? [])
+    : null;
+  const items = input.items.filter((item) => {
+    if (scope && item.nodeId !== null && !scope.has(item.nodeId)) return false;
+    if (item.nodeId && !nodes.has(item.nodeId)) return false;
+    const timezone = item.timezone || input.range.timezone;
+    let dateMatch = false;
+    if (item.startDate || item.endDate) {
+      const fromDate = dateKeyInZone(left, timezone);
+      const toDate = dateKeyInZone(right - 1, timezone);
+      dateMatch = (!item.startDate || item.startDate <= toDate)
+        && (!item.endDate || item.endDate >= fromDate);
+    }
+    const start = item.startAt ? instant(item.startAt) : null;
+    const end = item.endAt ? instant(item.endAt) : null;
+    const deadline = item.deadlineAt ? instant(item.deadlineAt) : null;
+    const intervalMatch = (start !== null || end !== null)
+      && (start === null || start < right)
+      && (end === null || end > left);
+    const deadlineMatch = deadline !== null && deadline >= left && deadline < right;
+    return dateMatch || intervalMatch || deadlineMatch;
+  }).slice().sort((a, b) => {
+    const key = (item: typeof a) => item.startAt ? instant(item.startAt)
+      : item.deadlineAt ? instant(item.deadlineAt)
+      : item.startDate ? Date.parse(item.startDate + "T00:00:00Z")
+      : Number.MAX_SAFE_INTEGER;
+    return key(a) - key(b) || a.id.localeCompare(b.id);
+  });
+  const scheduledIds = new Set(input.items.map((item) => item.nodeId).filter((id): id is string => id !== null));
+  const unscheduled = input.includeUnscheduled
+    ? input.nodes.filter((node) => (!scope || scope.has(node.id)) && !scheduledIds.has(node.id))
+      .slice().sort((a, b) => a.title.localeCompare(b.title))
+    : [];
+  return { from: iso(left), to: iso(right), items, unscheduled };
+}
