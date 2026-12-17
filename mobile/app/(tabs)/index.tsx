@@ -2,8 +2,8 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import type { TrackingFocusGroup, TrackingMetrics, TrackingSession } from "@perosna/domain";
-import { closeLocalFocusGroup, createLocalFocusGroup, getCurrentFocusGroup, getTodayTrackingMetrics, listCurrentSessions, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
+import type { TrackingFocusGroup, TrackingMetrics, TrackingSession, TaskOccurrence } from "@perosna/domain";
+import { closeLocalFocusGroup, createLocalFocusGroup, getCurrentFocusGroup, getTodayTrackingMetrics, listCurrentSessions, listExploreAreas, listLocalOccurrences, listLocalSchedules, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
 
 function formatDuration(seconds: number): string {
   const hours = Math.floor(seconds / 3600);
@@ -11,6 +11,11 @@ function formatDuration(seconds: number): string {
   return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
 }
 
+function localDateKey(value: string): string {
+  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
 function formatTimestamp(value: string): string {
   return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
@@ -78,14 +83,38 @@ export default function HomeScreen() {
   const db = useSQLiteContext();
   const [sessions, setSessions] = useState<TrackingSession[]>([]);
   const [focusGroup, setFocusGroup] = useState<TrackingFocusGroup | null>(null);
-  const [metrics, setMetrics] = useState<TrackingMetrics | null>(null);
+  const [metrics, setMetrics] = useState<TrackingMetrics | null>(null);\n  const [todayPlan, setTodayPlan] = useState<Array<{ id: string; title: string; time: string; status: string }>>([]);\n  const [activeAreas, setActiveAreas] = useState<Array<{ id: string; title: string; activityCount: number }>>([]);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [nextSessions, nextGroup, todayMetrics] = await Promise.all([
+      const [nextSessions, nextGroup, todayMetrics, schedules, occurrences, areas, allNodes] = await Promise.all([
         listCurrentSessions(db), getCurrentFocusGroup(db), getTodayTrackingMetrics(db),
+        listLocalSchedules(db), listLocalOccurrences(db), listExploreAreas(db),
+        db.getAllAsync<{ id: string; title: string }>("SELECT id, title FROM memory_nodes WHERE status = 'active'"),
       ]);
+      const todayKey = localDateKey(new Date().toISOString());
+      const scheduleItems = schedules.filter((item) => {
+        const value = item.plannedStartAt ?? item.plannedStartDate ?? item.deadlineAt;
+        return value ? localDateKey(value) === todayKey : false;
+      }).map((item) => ({
+        id: item.id,
+        title: allNodes.find((node) => node.id === item.nodeId)?.title ?? "Scheduled time",
+        time: item.plannedStartAt ? formatTimestamp(item.plannedStartAt) : item.deadlineAt ? "Deadline" : "All day",
+        status: item.scheduleKind.replace(/_/g, " "),
+      }));
+      const occurrenceItems = occurrences.filter((item: TaskOccurrence) => {
+        const value = item.scheduledStartAt ?? item.scheduledDate ?? item.deadlineAt;
+        return value ? localDateKey(value) === todayKey : false;
+      }).map((item) => ({
+        id: item.id,
+        title: areas.flatMap((area) => [{ id: area.id, title: area.title }, ...area.activities]).find((node) => node.id === item.nodeId)?.title ?? "Recurring item",
+        time: item.scheduledStartAt ? formatTimestamp(item.scheduledStartAt) : item.deadlineAt ? "Deadline" : "All day",
+        status: item.status.replace(/_/g, " "),
+      }));
+      const combined = [...scheduleItems, ...occurrenceItems].sort((a, b) => a.time.localeCompare(b.time));
+      setTodayPlan(combined.slice(0, 6));
+      setActiveAreas(areas.slice(0, 4).map((area) => ({ id: area.id, title: area.title, activityCount: area.activities.length })));
       setSessions(nextSessions);
       setFocusGroup(nextGroup);
       setMetrics(todayMetrics);
@@ -186,7 +215,28 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <View style={styles.dashboardSection}>
+        <SectionTitle title="Today's schedule" count={todayPlan.length} />
+        {todayPlan.length ? todayPlan.map((item) => <View key={item.id} style={styles.planRow}>
+          <Text style={styles.planTime}>{item.time}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.planTitle}>{item.title}</Text>
+            <Text style={styles.planMeta}>{item.status}</Text>
+          </View>
+        </View>) : <EmptyText text="Nothing scheduled for today." />}
+      </View>
+
+      <View style={styles.dashboardSection}>
+        <SectionTitle title="Active life areas" count={activeAreas.length} />
+        {activeAreas.length ? <View style={styles.areaChips}>
+          {activeAreas.map((area) => <View key={area.id} style={styles.areaChip}>
+            <Text style={styles.areaTitle}>{area.title}</Text>
+            <Text style={styles.areaMeta}>{area.activityCount} activities</Text>
+          </View>)}
+        </View> : <EmptyText text="Create life areas in Library to organize your activities." />}
+      </View>
+
+            {error ? <Text style={styles.error}>{error}</Text> : null}
 
       <SectionTitle title="Focus" count={focused.length} />
       {focused.length ? focused.map((session) => (
@@ -268,5 +318,14 @@ const styles = StyleSheet.create({
   subtleButton: { backgroundColor: "#302F36" },
   subtleText: { color: "#D5D0C8" },
   error: { color: "#F29C9C", fontSize: 12 },
+  dashboardSection: { gap: 9, marginTop: 6 },
+  planRow: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#1C1B21", borderWidth: 1, borderColor: "#34323A", borderRadius: 11, padding: 11 },
+  planTime: { color: "#D9B77E", fontSize: 10, fontWeight: "700", width: 62 },
+  planTitle: { color: "#EAE5DC", fontSize: 11, fontWeight: "600" },
+  planMeta: { color: "#77757D", fontSize: 8, marginTop: 3, textTransform: "capitalize" },
+  areaChips: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  areaChip: { minWidth: "46%", flexGrow: 1, backgroundColor: "#1C1B21", borderWidth: 1, borderColor: "#34323A", borderRadius: 11, padding: 11, gap: 4 },
+  areaTitle: { color: "#EAE5DC", fontSize: 11, fontWeight: "600" },
+  areaMeta: { color: "#85828B", fontSize: 8 },
   hint: { color: "#77757D", fontSize: 11, lineHeight: 17, marginTop: 14 },
 });
