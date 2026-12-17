@@ -501,27 +501,21 @@ export async function transitionLocalSession(
   });
 }
 
-export async function createInboxItem(db: SQLiteDatabase, title: string): Promise<void> {
+export async function createInboxItem(db: SQLiteDatabase, title: string, body?: string): Promise<void> {
   const clean = title.trim();
-  if (!clean) return;
+  if (!clean) throw new Error("Give the capture a title.");
+  const cleanBody = body?.trim() || null;
   const id = uuid();
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
     await transaction.runAsync(
-      `INSERT INTO inbox_items (id, title, status, created_at, updated_at)
-        VALUES (?, ?, 'open', ?, ?)`,
-      id,
-      clean,
-      timestamp,
-      timestamp,
+      `INSERT INTO inbox_items (id, title, body, status, created_at, updated_at)
+        VALUES (?, ?, ?, 'open', ?, ?)`,
+      id, clean, cleanBody, timestamp, timestamp,
     );
     await appendChange(transaction, {
-      id: uuid(),
-      entityType: "inbox_item",
-      entityId: id,
-      operation: "create",
-      payload: { id, title: clean },
-      eventType: "inbox_item_captured",
+      id: uuid(), entityType: "inbox_item", entityId: id, operation: "create",
+      payload: { id, title: clean, body: cleanBody }, eventType: "inbox_item_captured",
       occurredAt: timestamp,
     });
   });
@@ -529,12 +523,68 @@ export async function createInboxItem(db: SQLiteDatabase, title: string): Promis
 
 export async function listInboxItems(
   db: SQLiteDatabase,
-): Promise<Array<{ id: string; title: string; created_at: string }>> {
-  return withLocalDatabaseLock(async () => {
-    return db.getAllAsync<{ id: string; title: string; created_at: string }>(
-      `SELECT id, title, created_at FROM inbox_items
-        WHERE status = 'open' ORDER BY created_at DESC LIMIT 100`,
+): Promise<Array<{ id: string; title: string; body: string | null; created_at: string }>> {
+  return withLocalDatabaseLock(async () => db.getAllAsync(
+    `SELECT id, title, body, created_at FROM inbox_items
+      WHERE status = 'open' ORDER BY created_at DESC LIMIT 100`,
+  ));
+}
+
+export async function processInboxItem(
+  db: SQLiteDatabase,
+  inboxId: string,
+  nodeType: string,
+  parentId?: string,
+): Promise<string> {
+  const id = uuid();
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const item = await transaction.getFirstAsync<{ id: string; title: string; body: string | null; status: string }>(
+      "SELECT id, title, body, status FROM inbox_items WHERE id = ?",
+      inboxId,
     );
+    if (!item || item.status !== "open") throw new Error("Open inbox item not found.");
+    if (nodeType === "activity" && !parentId) throw new Error("An activity must belong to a life area.");
+    await transaction.runAsync(
+      `INSERT INTO memory_nodes
+        (id, node_type, title, description, properties_json, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, '{}', 'active', ?, ?)`,
+      id, nodeType, item.title, item.body, timestamp, timestamp,
+    );
+    if (parentId) {
+      await transaction.runAsync(
+        `INSERT INTO memory_relationships
+          (id, source_id, target_id, relationship_type, properties_json, created_at)
+          VALUES (?, ?, ?, 'contains', '{}', ?)`,
+        uuid(), parentId, id, timestamp,
+      );
+    }
+    await transaction.runAsync(
+      "UPDATE inbox_items SET status = 'processed', updated_at = ? WHERE id = ? AND status = 'open'",
+      timestamp, inboxId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "node", entityId: id, operation: "create",
+      payload: { id, nodeType, title: item.title, description: item.body, parentId: parentId ?? null, sourceInboxId: inboxId },
+      eventType: "inbox_item_processed", occurredAt: timestamp, nodeId: id,
+    });
+  });
+  return id;
+}
+
+export async function archiveInboxItem(db: SQLiteDatabase, inboxId: string): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const result = await transaction.runAsync(
+      "UPDATE inbox_items SET status = 'archived', updated_at = ? WHERE id = ? AND status = 'open'",
+      timestamp, inboxId,
+    );
+    if (!result.changes) throw new Error("Open inbox item not found.");
+    await appendChange(transaction, {
+      id: uuid(), entityType: "inbox_item", entityId: inboxId, operation: "transition",
+      payload: { id: inboxId, status: "archived" }, eventType: "inbox_item_archived",
+      occurredAt: timestamp,
+    });
   });
 }
 
