@@ -26,7 +26,7 @@ npm run mobile:android
 - **Search:** offline global search across node titles, descriptions, and properties, grouped by node type, with direct relationship inspection.
 - **Plan:** time-block schedules, recurrence rules, occurrence generation/completion, schedule editing/cancellation, seven-day planning, and Android local reminders.
 - **Calendar:** month grid and selected-day agenda for schedules and recurrence occurrences.
-- **Timeline:** horizontally scrollable day/week Actual and Planned views, concurrent session lanes, schedule/occurrence lanes, range-specific Focus/Background/unclassified metrics, event history, and append-only historical correction UI. A shared TypeScript engine reconstructs actual intervals, pauses, unassigned gaps, events, and contextual hierarchy scope.
+- **Timeline:** horizontally scrollable day/week Actual and Planned views, concurrent session lanes, schedule/occurrence lanes, range-specific Focus/Background/unclassified metrics, event history, and append-only historical correction UI. Shared TypeScript engines reconstruct actual intervals, pauses, unassigned gaps, event history, planned schedule/occurrence projections, and contextual hierarchy scope.
 - **Inbox:** offline title/body capture, transactional conversion into Notes, Ideas, or Tasks, and archive.
 - **Data:** passphrase-encrypted backup export and non-destructive merge restore.
 
