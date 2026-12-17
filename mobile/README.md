@@ -20,14 +20,14 @@ npm run mobile:android
 ## Implemented native workflows
 
 - **Home:** concurrent Focus and Background sessions, focus groups, inactivity review, duration metrics, today's schedule, and active life areas.
-- **Explore:** life-area and activity hierarchy with tracking entry points.
+- **Explore:** life-area and activity hierarchy with tracking entry points and drill-down to full node details.
 - **Library:** create and browse the full node vocabulary, with optional parent containment and direct item details.
 - **People:** dedicated person workspace for social context.
 - **Milestones:** dedicated events and moments workspace.
 - **Resources:** dedicated resources, artifacts, topics and chapters workspace.
-- **Graph:** inspect incoming/outgoing relationships, create links, and remove links with append-only event/change-log records.
+- **Graph:** spatial overview of direct relationships, inspect incoming/outgoing links, create links, and remove links with append-only event/change-log records.
 - **Search:** offline global search across node titles, descriptions, and properties, grouped by node type, with relationship inspection.
-- **Plan:** time-block schedules, recurrence creation/materialization, occurrence completion, schedule editing/cancellation, recurrence pause/resume/end lifecycle, seven-day planning, and Android local reminders.
+- **Plan:** time-block schedules, recurrence creation/materialization and definition editing, occurrence completion, schedule editing/cancellation, recurrence pause/resume/end lifecycle, seven-day planning, and Android local reminders.
 - **Calendar:** month grid and selected-day agenda for schedules and recurrence occurrences.
 - **Timeline:** horizontally scrollable day/week Actual and Planned views, concurrent session lanes, hierarchy-scoped filtering over primary descendants, event history, and append-only historical corrections. Metrics are explicitly account-wide while a context filter is selected.
 - **Inbox:** offline capture and transactional conversion into Notes, Ideas, or Tasks.
