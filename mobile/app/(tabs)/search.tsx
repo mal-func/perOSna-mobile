@@ -1,0 +1,210 @@
+import { useCallback, useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { useSQLiteContext } from "expo-sqlite";
+
+type SearchResult = {
+  id: string;
+  node_type: string;
+  title: string;
+  description: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+type RelatedNode = { id: string; title: string; node_type: string; relationship_type: string; direction: "outgoing" | "incoming" };
+
+const TYPE_LABELS: Record<string, string> = {
+  life_area: "Life area", activity: "Activity", subject: "Subject", pursuit: "Pursuit",
+  action: "Action", task: "Task", resource: "Resource", note: "Note", idea: "Idea",
+  person: "Person", place: "Place", event: "Event", artifact: "Artifact", moment: "Moment",
+  topic: "Topic", chapter: "Chapter", project: "Project", thing: "Thing",
+};
+
+export default function SearchScreen() {
+  const db = useSQLiteContext();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [selected, setSelected] = useState<SearchResult | null>(null);
+  const [related, setRelated] = useState<RelatedNode[]>([]);
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const runSearch = useCallback(async (term: string, archived: boolean) => {
+    const normalized = term.trim();
+    if (!normalized) {
+      setResults([]);
+      setSelected(null);
+      setRelated([]);
+      setError(null);
+      return;
+    }
+    setLoading(true);
+    try {
+      const pattern = `%${normalized.replace(/[\\%_]/g, "\\$&")}%`;
+      const rows = await db.getAllAsync<SearchResult>(
+        `SELECT id, node_type, title, description, status, created_at, updated_at
+           FROM memory_nodes
+          WHERE (title LIKE ? ESCAPE '\\' OR COALESCE(description, '') LIKE ? ESCAPE '\\'
+                 OR properties_json LIKE ? ESCAPE '\\')
+            AND (? = 1 OR status = 'active')
+          ORDER BY CASE WHEN title LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END,
+                   updated_at DESC, title COLLATE NOCASE
+          LIMIT 100`,
+        pattern, pattern, pattern, archived ? 1 : 0, pattern,
+      );
+      setResults(rows);
+      setError(null);
+      if (selected && !rows.some((item) => item.id === selected.id)) {
+        setSelected(null);
+        setRelated([]);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Search failed.");
+    } finally {
+      setLoading(false);
+    }
+  }, [db, selected]);
+
+  useFocusEffect(useCallback(() => {
+    void runSearch(query, includeArchived);
+  }, [runSearch, query, includeArchived]));
+
+  const openResult = async (item: SearchResult) => {
+    setSelected(item);
+    try {
+      const rows = await db.getAllAsync<{
+        id: string; title: string; node_type: string; relationship_type: string; direction: "outgoing" | "incoming";
+      }>(
+        `SELECT n.id, n.title, n.node_type, r.relationship_type, 'outgoing' AS direction
+           FROM memory_relationships r JOIN memory_nodes n ON n.id = r.target_id
+          WHERE r.source_id = ?
+          UNION ALL
+         SELECT n.id, n.title, n.node_type, r.relationship_type, 'incoming' AS direction
+           FROM memory_relationships r JOIN memory_nodes n ON n.id = r.source_id
+          WHERE r.target_id = ?
+          ORDER BY direction, relationship_type, title COLLATE NOCASE`,
+        item.id, item.id,
+      );
+      setRelated(rows);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load relationships.");
+      setRelated([]);
+    }
+  };
+
+  const grouped = useMemo(() => {
+    const groups = new Map<string, SearchResult[]>();
+    for (const item of results) {
+      const list = groups.get(item.node_type) ?? [];
+      list.push(item);
+      groups.set(item.node_type, list);
+    }
+    return [...groups.entries()].sort(([a], [b]) => (TYPE_LABELS[a] ?? a).localeCompare(TYPE_LABELS[b] ?? b));
+  }, [results]);
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <Text style={styles.eyebrow}>GLOBAL + CONTEXTUAL DISCOVERY</Text>
+      <Text style={styles.heading}>Search</Text>
+      <Text style={styles.description}>Search across every stored node type, description and property. Open a result to inspect its connected relationships.</Text>
+      <View style={styles.searchBox}>
+        <Text style={styles.searchGlyph}>⌕</Text>
+        <TextInput value={query} onChangeText={(value) => { setQuery(value); void runSearch(value, includeArchived); }}
+          placeholder="Search your memory…" placeholderTextColor="#77757D" style={styles.searchInput}
+          autoCapitalize="none" returnKeyType="search" />
+        {query.length > 0 ? <Pressable onPress={() => { setQuery(""); setResults([]); setSelected(null); setRelated([]); }}><Text style={styles.clear}>Clear</Text></Pressable> : null}
+      </View>
+      <Pressable onPress={() => { const next = !includeArchived; setIncludeArchived(next); void runSearch(query, next); }} style={styles.filterRow}>
+        <View style={[styles.checkbox, includeArchived && styles.checkboxOn]} />
+        <Text style={styles.filterText}>Include archived and inactive items</Text>
+      </Pressable>
+      {loading ? <Text style={styles.meta}>Searching…</Text> : null}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {query.trim() ? <Text style={styles.resultCount}>{results.length} result{results.length === 1 ? "" : "s"}{results.length === 100 ? " · limit reached" : ""}</Text> : null}
+      {grouped.map(([type, items]) => (
+        <View key={type} style={styles.group}>
+          <Text style={styles.groupTitle}>{TYPE_LABELS[type] ?? type.replace(/_/g, " ")} <Text style={styles.groupCount}>{items.length}</Text></Text>
+          {items.map((item) => (
+            <Pressable key={item.id} onPress={() => void openResult(item)} style={[styles.result, selected?.id === item.id && styles.resultSelected]}>
+              <View style={styles.resultMain}>
+                <Text style={styles.resultTitle}>{item.title}</Text>
+                {item.description ? <Text numberOfLines={2} style={styles.resultDescription}>{item.description}</Text> : null}
+                <Text style={styles.resultMeta}>{item.status.toUpperCase()} · Updated {new Date(item.updated_at).toLocaleDateString()}</Text>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+          ))}
+        </View>
+      ))}
+      {query.trim() && !loading && results.length === 0 && !error ? <View style={styles.empty}><Text style={styles.emptyTitle}>No matching items</Text><Text style={styles.meta}>Try a broader term or include archived items.</Text></View> : null}
+      {!query.trim() ? <View style={styles.empty}><Text style={styles.emptyTitle}>Search your whole memory</Text><Text style={styles.meta}>Life areas, activities, tasks, notes, ideas, resources, people, places, events, projects and their descriptions.</Text></View> : null}
+
+      {selected ? <View style={styles.detail}>
+        <Text style={styles.detailEyebrow}>SELECTED ITEM · {TYPE_LABELS[selected.node_type] ?? selected.node_type}</Text>
+        <Text style={styles.detailTitle}>{selected.title}</Text>
+        {selected.description ? <Text style={styles.detailDescription}>{selected.description}</Text> : null}
+        <Text style={styles.detailMeta}>Created {new Date(selected.created_at).toLocaleString()}</Text>
+        <Text style={styles.sectionTitle}>Connected items</Text>
+        {related.length ? related.map((item) => (
+          <Pressable key={item.id + item.direction} style={styles.relatedRow} onPress={() => {
+            const next = results.find((result) => result.id === item.id);
+            if (next) void openResult(next);
+            else {
+              setQuery(item.title);
+              void runSearch(item.title, includeArchived);
+            }
+          }}>
+            <Text style={styles.relatedDirection}>{item.direction === "outgoing" ? "TO" : "FROM"}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.relatedTitle}>{item.title}</Text>
+              <Text style={styles.resultMeta}>{item.relationship_type.replace(/_/g, " ")} · {TYPE_LABELS[item.node_type] ?? item.node_type}</Text>
+            </View>
+            <Text style={styles.chevron}>›</Text>
+          </Pressable>
+        )) : <Text style={styles.meta}>No relationships recorded for this item.</Text>}
+      </View> : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#101014" },
+  content: { padding: 22, paddingTop: 64, paddingBottom: 44, gap: 13 },
+  eyebrow: { color: "#D9B77E", fontSize: 9, letterSpacing: 1.8, fontWeight: "700" },
+  heading: { color: "#F4F1EA", fontSize: 32, fontWeight: "700" },
+  description: { color: "#96939B", fontSize: 12, lineHeight: 18 },
+  searchBox: { flexDirection: "row", alignItems: "center", gap: 9, backgroundColor: "#1C1B21", borderColor: "#46414A", borderWidth: 1, borderRadius: 13, paddingHorizontal: 12, minHeight: 50 },
+  searchGlyph: { color: "#D9B77E", fontSize: 23 },
+  searchInput: { flex: 1, color: "#F4F1EA", fontSize: 13, paddingVertical: 10 },
+  clear: { color: "#D9B77E", fontSize: 10, fontWeight: "600" },
+  filterRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 3 },
+  checkbox: { width: 15, height: 15, borderRadius: 4, borderWidth: 1, borderColor: "#625B51" },
+  checkboxOn: { backgroundColor: "#D9B77E", borderColor: "#D9B77E" },
+  filterText: { color: "#96939B", fontSize: 10 },
+  resultCount: { color: "#A7A3AB", fontSize: 10 },
+  group: { gap: 7, marginTop: 5 },
+  groupTitle: { color: "#D9B77E", fontSize: 10, letterSpacing: 1.2, fontWeight: "700", textTransform: "uppercase" },
+  groupCount: { color: "#77757D", fontWeight: "500" },
+  result: { flexDirection: "row", alignItems: "center", backgroundColor: "#1C1B21", borderWidth: 1, borderColor: "#302E36", borderRadius: 11, padding: 12, gap: 10 },
+  resultSelected: { borderColor: "#A78B5C", backgroundColor: "#242329" },
+  resultMain: { flex: 1, gap: 4 },
+  resultTitle: { color: "#F4F1EA", fontSize: 13, fontWeight: "600" },
+  resultDescription: { color: "#96939B", fontSize: 10, lineHeight: 14 },
+  resultMeta: { color: "#77757D", fontSize: 8, letterSpacing: 0.3 },
+  chevron: { color: "#A69B89", fontSize: 20 },
+  empty: { padding: 18, borderWidth: 1, borderColor: "#34323A", borderStyle: "dashed", borderRadius: 14, gap: 6 },
+  emptyTitle: { color: "#EAE5DC", fontSize: 13, fontWeight: "600" },
+  meta: { color: "#85828B", fontSize: 10, lineHeight: 15 },
+  error: { color: "#E7A19A", fontSize: 11 },
+  detail: { backgroundColor: "#242329", borderWidth: 1, borderColor: "#514B40", borderRadius: 15, padding: 15, gap: 9, marginTop: 5 },
+  detailEyebrow: { color: "#D9B77E", fontSize: 8, letterSpacing: 1.1, fontWeight: "700" },
+  detailTitle: { color: "#F4F1EA", fontSize: 18, fontWeight: "700" },
+  detailDescription: { color: "#C0BBC2", fontSize: 11, lineHeight: 17 },
+  detailMeta: { color: "#77757D", fontSize: 9 },
+  sectionTitle: { color: "#EAE5DC", fontSize: 12, fontWeight: "700", marginTop: 5 },
+  relatedRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: "#39363F" },
+  relatedDirection: { color: "#D9B77E", fontSize: 7, letterSpacing: 1, fontWeight: "700", width: 35 },
+  relatedTitle: { color: "#EAE5DC", fontSize: 11, fontWeight: "600" },
+});
