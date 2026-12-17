@@ -21,12 +21,12 @@ npm run mobile:android
 
 - **Home:** concurrent Focus and Background sessions, focus groups, inactivity review, duration metrics, today’s schedule, and active life areas.
 - **Explore:** life-area and activity hierarchy with tracking entry points.
-- **Library:** create and browse the full existing node vocabulary (life areas, activities, subjects, pursuits, actions, tasks, resources, notes, ideas, people, places, events, artifacts, moments, topics, chapters, projects, and things), including optional parent containment.
+- **People:** dedicated person workspace for social context and linked relationships.\n- **Milestones:** dedicated events and moments workspace for life milestones.\n- **Resources:** dedicated resources, artifacts, topics and chapters workspace.\n- **Library:** create and browse the full existing node vocabulary (life areas, activities, subjects, pursuits, actions, tasks, resources, notes, ideas, people, places, events, artifacts, moments, topics, chapters, projects, and things), including optional parent containment.
 - **Graph:** inspect incoming/outgoing relationships, create links, and remove links with an append-only event/change-log record.
 - **Search:** offline global search across node titles, descriptions, and properties, grouped by node type, with direct relationship inspection.
 - **Plan:** time-block schedules, recurrence rules, occurrence generation/completion, schedule editing/cancellation, seven-day planning, and Android local reminders.
 - **Calendar:** month grid and selected-day agenda for schedules and recurrence occurrences.
-- **Timeline:** horizontally scrollable day/week Actual and Planned views, concurrent session lanes, schedule/occurrence lanes, range-specific Focus/Background/unclassified metrics, event history, and append-only historical correction UI. Shared TypeScript engines reconstruct actual intervals, pauses, unassigned gaps, event history, planned schedule/occurrence projections, and contextual hierarchy scope.
+- **Timeline:** horizontally scrollable day/week Actual and Planned views, concurrent session lanes, schedule/occurrence lanes, hierarchy-scoped context filtering over primary descendants, event history, and append-only historical correction UI. Metrics remain account-wide when a context filter is selected. Shared TypeScript engines reconstruct actual intervals, pauses, unassigned gaps, event history, planned schedule/occurrence projections, and contextual hierarchy scope.
 - **Inbox:** offline title/body capture, transactional conversion into Notes, Ideas, or Tasks, and archive.
 - **Data:** passphrase-encrypted backup export and non-destructive merge restore.
 
@@ -52,7 +52,7 @@ GitHub Actions additionally generates an Android native project and builds an AR
 - Backup/restore round-trip tests, wrong-passphrase tests, and large-backup performance tests.
 - Contextual timeline UI scoped to a selected hierarchy node, richer event filters/markers, and full timeline interaction parity.
 - Full node detail/edit/archive workflows, arbitrary relationship properties, spatial graph layout, and dedicated People/Social/Milestones/Resources workspaces.
-- Complete recurrence-rule editing/lifecycle and calendar-to-plan editing flows.
+- Full recurrence definition editing (frequency, interval, weekdays, time, and date bounds), plus calendar-to-plan editing flows. Pause/resume/end lifecycle controls are implemented.
 - Authenticated sync transport/server adapter, conflict persistence/resolution UI, and web-app integration. The current change log is a local foundation, not a working sync client.
 - Backup/restore round-trip, wrong-passphrase, and large-backup performance tests.
 - Cross-platform parity tests against the complete backend integration suite and physical Android device/emulator testing.
