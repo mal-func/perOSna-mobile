@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { scheduleOccurrenceReminder } from "../../src/notifications";
+import { cancelOccurrenceReminder, scheduleOccurrenceReminder } from "../../src/notifications";
 import type { RecurrenceFrequency, TaskOccurrence } from "@perosna/domain";
 import {
   createLocalRecurrenceRule,
@@ -82,6 +82,7 @@ export default function PlanScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState(today());
 
   const refresh = useCallback(async () => {
     const nextRules = await listLocalRecurrenceRules(db);
@@ -199,6 +200,7 @@ export default function PlanScreen() {
 
   const completeOccurrence = async (item: TaskOccurrence) => {
     try {
+      await cancelOccurrenceReminder(db, item.id);
       await updateLocalOccurrence(db, item.id, "completed");
       await refresh();
     } catch (cause) {
@@ -206,7 +208,30 @@ export default function PlanScreen() {
     }
   };
 
+  const cancelReminder = async (item: TaskOccurrence) => {
+    try {
+      await cancelOccurrenceReminder(db, item.id);
+      setMessage("Reminder cancelled.");
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not cancel reminder.");
+    }
+  };
+
   const selectedTitle = nodes.find((node) => node.id === selectedNode)?.title ?? "Choose a target";
+  const weekDays = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date();
+    date.setDate(date.getDate() + index);
+    return { date: localDate(date), label: date.toLocaleDateString([], { weekday: "short" }), day: date.getDate() };
+  });
+  const daySchedules = schedules.filter((item) => {
+    const key = item.plannedStartAt ? localDate(new Date(item.plannedStartAt)) : item.plannedStartDate;
+    return key === selectedDate;
+  });
+  const dayOccurrences = occurrences.filter((item) => {
+    const key = item.scheduledStartAt ? localDate(new Date(item.scheduledStartAt)) : item.scheduledDate;
+    return key === selectedDate;
+  });
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -264,11 +289,22 @@ export default function PlanScreen() {
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Upcoming schedules</Text>
-        <Text style={styles.count}>{schedules.length}</Text>
+      <View style={styles.panel}>
+        <Text style={styles.sectionTitle}>Next seven days</Text>
+        <View style={styles.chips}>
+          {weekDays.map((day) => (
+            <Pressable key={day.date} onPress={() => setSelectedDate(day.date)} style={[styles.dayChip, selectedDate === day.date && styles.selectedChip]}>
+              <Text style={[styles.chipText, selectedDate === day.date && styles.selectedChipText]}>{day.label} {day.day}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={styles.selectedTarget}>{selectedDate}</Text>
       </View>
-      {schedules.map((item) => (
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Schedules on this day</Text>
+        <Text style={styles.count}>{daySchedules.length}</Text>
+      </View>
+      {daySchedules.map((item) => (
         <View key={item.id} style={styles.listCard}>
           <Text style={styles.cardTitle}>{nodes.find((node) => node.id === item.nodeId)?.title ?? "Availability"}</Text>
           <Text style={styles.cardMeta}>{item.scheduleKind.replace("_", " ")} · {item.plannedStartAt ? new Date(item.plannedStartAt).toLocaleString() : item.plannedStartDate}</Text>
@@ -292,10 +328,10 @@ export default function PlanScreen() {
       ))}
 
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Upcoming occurrences</Text>
-        <Text style={styles.count}>{occurrences.filter((item) => item.status !== "completed").length}</Text>
+        <Text style={styles.sectionTitle}>Occurrences on this day</Text>
+        <Text style={styles.count}>{dayOccurrences.filter((item) => item.status !== "completed").length}</Text>
       </View>
-      {occurrences.map((item) => (
+      {dayOccurrences.map((item) => (
         <View key={item.id} style={styles.listCard}>
           <View style={styles.occurrenceRow}>
             <View style={{ flex: 1 }}>
@@ -307,12 +343,13 @@ export default function PlanScreen() {
               <>
                 <Action label="Complete" quiet onPress={() => void completeOccurrence(item)} />
                 {item.scheduledStartAt ? <Action label="Remind me" quiet onPress={() => void remindOccurrence(item)} /> : null}
+                <Action label="Cancel reminder" quiet onPress={() => void cancelReminder(item)} />
               </>
             ) : null}
           </View>
         </View>
       ))}
-      {!occurrences.length ? <Text style={styles.muted}>Create a recurrence to materialize upcoming occurrences.</Text> : null}
+      {!daySchedules.length && !dayOccurrences.length ? <Text style={styles.muted}>Nothing planned for this day.</Text> : null}
     </ScrollView>
   );
 }
