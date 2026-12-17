@@ -1008,12 +1008,54 @@ export async function materializeLocalOccurrences(
   });
 }
 
+export async function refreshLocalOverdueOccurrences(db: SQLiteDatabase, at = now()): Promise<number> {
+  return withLocalTransaction(db, async (transaction) => {
+    const rows = await transaction.getAllAsync<{
+      id: string; recurrence_rule_id: string; node_id: string; schedule_id: string | null;
+      occurrence_key: string; scheduled_date: string | null; scheduled_start_at: string | null;
+      scheduled_end_at: string | null; deadline_at: string | null; status: OccurrenceStatus;
+      completed_at: string | null; rescheduled_from_occurrence_id: string | null; timezone: string;
+    }>(
+      `SELECT o.id, o.recurrence_rule_id, o.node_id, o.schedule_id, o.occurrence_key,
+              o.scheduled_date, o.scheduled_start_at, o.scheduled_end_at, o.deadline_at,
+              o.status, o.completed_at, o.rescheduled_from_occurrence_id, r.timezone
+         FROM task_occurrences o
+         JOIN recurrence_rules r ON r.id = o.recurrence_rule_id
+        WHERE o.status = 'pending'`,
+    );
+    let changed = 0;
+    for (const row of rows) {
+      const current: TaskOccurrence = {
+        id: row.id, ownerId: "local-user", recurrenceRuleId: row.recurrence_rule_id,
+        nodeId: row.node_id, scheduleId: row.schedule_id, occurrenceKey: row.occurrence_key,
+        scheduledDate: row.scheduled_date, scheduledStartAt: row.scheduled_start_at,
+        scheduledEndAt: row.scheduled_end_at, deadlineAt: row.deadline_at, status: row.status,
+        completedAt: row.completed_at, rescheduledFromOccurrenceId: row.rescheduled_from_occurrence_id,
+      };
+      const next = markOverdue(current, at, row.timezone);
+      if (next.status === current.status) continue;
+      await transaction.runAsync(
+        "UPDATE task_occurrences SET status = 'overdue', updated_at = ? WHERE id = ? AND status = 'pending'",
+        at, row.id,
+      );
+      await appendChange(transaction, {
+        id: uuid(), entityType: "task_occurrence", entityId: row.id, operation: "transition",
+        payload: { occurrenceId: row.id, from: "pending", to: "overdue" },
+        eventType: "recurrence_occurrence_overdue", occurredAt: at, nodeId: row.node_id,
+      });
+      changed += 1;
+    }
+    return changed;
+  });
+}
+
 export async function listLocalOccurrences(
   db: SQLiteDatabase,
   from?: string,
   to?: string,
   nodeId?: string,
 ): Promise<TaskOccurrence[]> {
+  await refreshLocalOverdueOccurrences(db);
   return withLocalDatabaseLock(async () => {
     const rows = await db.getAllAsync<{
       id: string; recurrence_rule_id: string; node_id: string; schedule_id: string | null;
@@ -1068,6 +1110,7 @@ export async function updateLocalOccurrence(
       completedAt: row.completed_at, rescheduledFromOccurrenceId: row.rescheduled_from_occurrence_id,
     };
     const next = transitionOccurrenceStatus(current, status, timestamp);
+    if (next === current) return;
     await transaction.runAsync(
       "UPDATE task_occurrences SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?",
       next.status, next.completedAt, timestamp, occurrenceId,
