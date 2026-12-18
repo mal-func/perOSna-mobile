@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TaskOccurrence } from "@perosna/domain";
 import { listLocalOccurrences, listLocalSchedules, type LocalSchedule } from "../../src/db/repository";
@@ -49,6 +49,7 @@ function occurrenceMatchesDay(item: TaskOccurrence, day: Date): boolean {
 
 export default function CalendarScreen() {
   const db = useSQLiteContext();
+  const router = useRouter();
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [selectedDate, setSelectedDate] = useState(() => keyOf(new Date()));
   const [schedules, setSchedules] = useState<LocalSchedule[]>([]);
@@ -124,13 +125,17 @@ export default function CalendarScreen() {
         <View><Text style={styles.agendaEyebrow}>DAY AGENDA</Text><Text style={styles.agendaTitle}>{selected.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</Text></View>
         <Text style={styles.agendaCount}>{selectedItems.length} items</Text>
       </View>
-      {selectedItems.length ? selectedItems.map((item) => <View key={item.id} style={styles.itemCard}>
+      {selectedItems.length ? selectedItems.map((item) => <Pressable key={item.id} onPress={() => router.push({
+        pathname: "/(tabs)/plan",
+        params: { scheduleId: item.kind === "recurrence" ? undefined : item.id, date: selectedDate },
+      } as never)} style={styles.itemCard}>
         <Text style={styles.itemTime}>{item.time}</Text>
         <View style={{ flex: 1 }}>
           <Text style={styles.itemTitle}>{item.title}</Text>
           <Text style={styles.itemMeta}>{item.kind} · {item.status.replace(/_/g, " ")}</Text>
+          <Text style={styles.itemAction}>Open in Plan</Text>
         </View>
-      </View>) : <View style={styles.empty}><Text style={styles.emptyTitle}>No plans for this day</Text><Text style={styles.emptyText}>Create a schedule or recurrence in Plan.</Text></View>}
+      </Pressable>) : <View style={styles.empty}><Text style={styles.emptyTitle}>No plans for this day</Text><Text style={styles.emptyText}>Create a schedule or recurrence in Plan.</Text></View>}
     </ScrollView>
   );
 }
@@ -170,6 +175,7 @@ const styles = StyleSheet.create({
   itemTime: { color: "#D9B77E", fontSize: 10, fontWeight: "700", width: 65 },
   itemTitle: { color: "#EAE5DC", fontSize: 11, fontWeight: "600" },
   itemMeta: { color: "#85828B", fontSize: 8, marginTop: 3, textTransform: "capitalize" },
+  itemAction: { color: "#D9B77E", fontSize: 8, marginTop: 5, fontWeight: "700" },
   empty: { backgroundColor: "#1C1B21", borderWidth: 1, borderColor: "#34323A", borderRadius: 12, padding: 15, gap: 6 },
   emptyTitle: { color: "#EAE5DC", fontSize: 12, fontWeight: "600" },
   emptyText: { color: "#85828B", fontSize: 10, lineHeight: 15 },
