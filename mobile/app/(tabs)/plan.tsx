@@ -207,7 +207,7 @@ export default function PlanScreen() {
   };
 
   useEffect(() => {
-    if (routeDate && /^\\d{4}-\\d{2}-\\d{2}$/.test(routeDate)) setSelectedDate(routeDate);
+    if (routeDate && /^\d{4}-\d{2}-\d{2}$/.test(routeDate)) setSelectedDate(routeDate);
     if (!routeScheduleId || !schedules.length || openedRouteSchedule.current === routeScheduleId) return;
     const item = schedules.find((schedule) => schedule.id === routeScheduleId);
     if (!item) return;
