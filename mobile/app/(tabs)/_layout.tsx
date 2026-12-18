@@ -19,17 +19,17 @@ export default function TabLayout() {
     >
       <Tabs.Screen name="index" options={{ title: "Home" }} />
       <Tabs.Screen name="explore" options={{ title: "Explore" }} />
-      <Tabs.Screen name="library" options={{ title: "Library" }} />
-      <Tabs.Screen name="people" options={{ title: "People" }} />
-      <Tabs.Screen name="milestones" options={{ title: "Milestones" }} />
-      <Tabs.Screen name="resources" options={{ title: "Resources" }} />
-      <Tabs.Screen name="graph" options={{ title: "Graph" }} />
-      <Tabs.Screen name="search" options={{ title: "Search" }} />
-      <Tabs.Screen name="plan" options={{ title: "Plan" }} />
-      <Tabs.Screen name="calendar" options={{ title: "Calendar" }} />
       <Tabs.Screen name="timeline" options={{ title: "Timeline" }} />
       <Tabs.Screen name="inbox" options={{ title: "Inbox" }} />
-      <Tabs.Screen name="data" options={{ title: "Data" }} />
+      <Tabs.Screen name="library" options={{ href: null }} />
+      <Tabs.Screen name="people" options={{ href: null }} />
+      <Tabs.Screen name="milestones" options={{ href: null }} />
+      <Tabs.Screen name="resources" options={{ href: null }} />
+      <Tabs.Screen name="graph" options={{ href: null }} />
+      <Tabs.Screen name="search" options={{ href: null }} />
+      <Tabs.Screen name="plan" options={{ href: null }} />
+      <Tabs.Screen name="calendar" options={{ href: null }} />
+      <Tabs.Screen name="data" options={{ href: null }} />
     </Tabs>
   );
 }
