@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { cancelOccurrenceReminder, scheduleOccurrenceReminder } from "../../src/notifications";
 import type { RecurrenceFrequency, TaskOccurrence } from "@perosna/domain";
@@ -71,6 +71,7 @@ function Field({ label, value, onChangeText, placeholder }: {
 
 export default function PlanScreen() {
   const db = useSQLiteContext();
+  const router = useRouter();
   const { scheduleId: routeScheduleId, date: routeDate } = useLocalSearchParams<{ scheduleId?: string; date?: string }>();
   const openedRouteSchedule = useRef<string | null>(null);
   const [nodes, setNodes] = useState<NodeOption[]>([]);
@@ -213,7 +214,8 @@ export default function PlanScreen() {
     if (!item) return;
     openedRouteSchedule.current = routeScheduleId;
     beginScheduleEdit(item);
-  }, [routeScheduleId, routeDate, schedules]);
+    router.setParams({ scheduleId: undefined });
+  }, [routeScheduleId, routeDate, schedules, router]);
 
   const saveScheduleEdit = async () => {
     try {
