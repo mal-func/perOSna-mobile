@@ -1,6 +1,6 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TrackingFocusGroup, TrackingMetrics, TrackingSession, TaskOccurrence } from "@perosna/domain";
 import { closeLocalFocusGroup, createLocalFocusGroup, getCurrentFocusGroup, getTodayTrackingMetrics, listCurrentSessions, listExploreAreas, listLocalOccurrences, listLocalSchedules, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
@@ -16,6 +16,14 @@ function localDateKey(value: string): string {
   const date = new Date(value);
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
 }
+function formatElapsed(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const remainder = safe % 60;
+  return [hours, minutes, remainder].map((part) => String(part).padStart(2, "0")).join(":");
+}
+
 function formatTimestamp(value: string): string {
   return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
@@ -24,11 +32,18 @@ function SessionCard({
   session,
   onTransition,
   onReview,
+  nowMs,
 }: {
   session: TrackingSession;
   onTransition: (session: TrackingSession, action: "pause" | "resume" | "complete" | "set-focus" | "set-background") => void;
   onReview: (session: TrackingSession) => void;
+  nowMs: number;
 }) {
+  const elapsedSeconds = session.segments.reduce((total, segment) => {
+    const start = Date.parse(segment.startedAt);
+    const end = segment.endedAt ? Date.parse(segment.endedAt) : nowMs;
+    return total + (Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, (end - start) / 1000) : 0);
+  }, 0);
   const active = session.status === "focus" || session.status === "background";
   return (
     <View style={styles.sessionCard}>
@@ -38,6 +53,7 @@ function SessionCard({
           <Text style={styles.muted}>
             {session.status.toUpperCase()} · Started {formatTimestamp(session.startedAt)}
           </Text>
+          <Text style={styles.sessionElapsed}>{formatElapsed(elapsedSeconds)} elapsed</Text>
         </View>
         <View style={[styles.statusDot, session.status === "focus" ? styles.focusDot : styles.otherDot]} />
       </View>
@@ -81,6 +97,13 @@ function ActionButton({
 
 export default function HomeScreen() {
   const db = useSQLiteContext();
+  const router = useRouter();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   const [sessions, setSessions] = useState<TrackingSession[]>([]);
   const [focusGroup, setFocusGroup] = useState<TrackingFocusGroup | null>(null);
   const [metrics, setMetrics] = useState<TrackingMetrics | null>(null);
@@ -240,19 +263,34 @@ export default function HomeScreen() {
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
+      <View style={styles.dashboardSection}>
+        <SectionTitle title="Workspaces" count={9} />
+        <View style={styles.workspaceGrid}>
+          {[
+            ["Library", "/(tabs)/library"], ["Search", "/(tabs)/search"], ["Connections", "/(tabs)/graph"],
+            ["People", "/(tabs)/people"], ["Milestones", "/(tabs)/milestones"], ["Resources", "/(tabs)/resources"],
+            ["Plan", "/(tabs)/plan"], ["Calendar", "/(tabs)/calendar"], ["Backup", "/(tabs)/data"],
+          ].map(([label, route]) => (
+            <Pressable key={route} onPress={() => router.push(route as never)} style={styles.workspaceButton}>
+              <Text style={styles.workspaceText}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
       <SectionTitle title="Focus" count={focused.length} />
       {focused.length ? focused.map((session) => (
-        <SessionCard key={session.id} session={session} onTransition={transition} onReview={review} />
+        <SessionCard key={session.id} session={session} nowMs={nowMs} onTransition={transition} onReview={review} />
       )) : <EmptyText text="No active focus sessions." />}
 
       <SectionTitle title="Background" count={background.length} />
       {background.length ? background.map((session) => (
-        <SessionCard key={session.id} session={session} onTransition={transition} onReview={review} />
+        <SessionCard key={session.id} session={session} nowMs={nowMs} onTransition={transition} onReview={review} />
       )) : <EmptyText text="No background sessions." />}
 
       <SectionTitle title="Paused" count={paused.length} />
       {paused.length ? paused.map((session) => (
-        <SessionCard key={session.id} session={session} onTransition={transition} onReview={review} />
+        <SessionCard key={session.id} session={session} nowMs={nowMs} onTransition={transition} onReview={review} />
       )) : <EmptyText text="No paused sessions." />}
 
       <Text style={styles.hint}>Start tracking from an activity in Explore. Sessions are stored on this device.</Text>
@@ -311,6 +349,10 @@ const styles = StyleSheet.create({
   sessionTop: { flexDirection: "row", alignItems: "center" },
   sessionTitle: { color: "#F4F1EA", fontSize: 15, fontWeight: "600" },
   muted: { color: "#918F97", fontSize: 11, marginTop: 5 },
+  sessionElapsed: { color: "#D9B77E", fontSize: 12, fontWeight: "700", marginTop: 7, fontVariant: ["tabular-nums"] },
+  workspaceGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  workspaceButton: { width: "31%", minHeight: 42, backgroundColor: "#1C1B21", borderColor: "#34323A", borderWidth: 1, borderRadius: 10, justifyContent: "center", alignItems: "center", paddingHorizontal: 5 },
+  workspaceText: { color: "#D6D0C8", fontSize: 10, fontWeight: "600" },
   statusDot: { width: 8, height: 8, borderRadius: 8, marginLeft: 10 },
   focusDot: { backgroundColor: "#D9B77E" },
   otherDot: { backgroundColor: "#8296A8" },
