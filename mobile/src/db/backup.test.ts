@@ -11,7 +11,6 @@ vi.mock("expo-crypto", () => ({
 
 import {
   exportEncryptedLocalBackup,
-  exportLocalBackup,
   importEncryptedLocalBackup,
   importLocalBackup,
 } from "./backup";
