@@ -1,17 +1,8 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { authenticatedRequest } from "../auth/api";
 
-type PendingRow = {
-  id: string; event_type: string; entity_type: string; entity_id: string;
-  node_id: string | null; session_id: string | null; occurred_at: string;
-  metadata_json: string;
-};
-
-type SyncEvent = {
-  eventType: string; entityType: string; entityId: string; nodeId: string | null;
-  sessionId: string | null; occurredAt: string; metadata: Record<string, unknown>;
-  idempotencyKey: string;
-};
+import { toSyncEvent, type PendingRow } from "./syncMapping";
+export { toSyncEvent } from "./syncMapping";
 
 type PushResult = { schemaVersion: number; acceptedEventIds: string[]; acceptedCount: number };
 type PullResult = {
