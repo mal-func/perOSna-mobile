@@ -30,6 +30,7 @@ def main() -> None:
     source = SCHEMA_PATH.read_text(encoding="utf-8")
     initial = extract_template(source, "INITIAL_SCHEMA")
     migration = extract_template(source, "MIGRATION_2")
+    migration_3 = extract_template(source, "MIGRATION_3")
 
     db = sqlite3.connect(":memory:")
     db.execute("PRAGMA foreign_keys = ON")
@@ -38,6 +39,8 @@ def main() -> None:
 
     db.executescript(migration)
     assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+    db.executescript(migration_3)
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 3
 
     required_tables = {
         "memory_nodes",
@@ -54,6 +57,7 @@ def main() -> None:
         "domain_events",
         "change_log",
         "inbox_items",
+        "sync_metadata",
     }
     actual_tables = {
         row[0]
@@ -155,7 +159,7 @@ def main() -> None:
         ("event-1",),
     )
 
-    print("SQLite schema v1, migration v2, foreign keys, concurrency indexes, and append-only guards: OK")
+    print("SQLite schema v1-v3, sync metadata, foreign keys, concurrency indexes, and append-only guards: OK")
 
 
 if __name__ == "__main__":
