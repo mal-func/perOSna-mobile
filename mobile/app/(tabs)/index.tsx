@@ -163,6 +163,7 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     void refresh();
     let active = true;
+    void readSession().then((session) => { if (active) setIsSignedIn(Boolean(session)); });
     setSyncStatus("syncing");
     void syncNow(db).then(() => {
       if (!active) return;
