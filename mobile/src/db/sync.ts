@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { authenticatedRequest } from "../auth/api";
 import { readSession } from "../auth/session";
+import { applyRemoteGraphEvent, type RemoteGraphEvent } from "./syncApply";
 
 import { toSyncEvent, type PendingRow } from "./syncMapping";
 export { toSyncEvent } from "./syncMapping";
@@ -86,8 +87,9 @@ async function pullRemote(db: SQLiteDatabase): Promise<number> {
     const result = await authenticatedRequest<PullResult>(`/sync/pull${query}`);
     if (result.schemaVersion !== 1) throw new Error("The server returned an unsupported sync schema.");
     await db.withExclusiveTransactionAsync(async (tx) => {
+      const insertedEvents: RemoteGraphEvent[] = [];
       for (const event of result.events) {
-        await tx.runAsync(
+        const inserted = await tx.runAsync(
           `INSERT OR IGNORE INTO domain_events
             (id, owner_id, event_type, entity_type, entity_id, node_id, session_id, occurrence_id,
              occurred_at, recorded_at, metadata_json, idempotency_key)
@@ -96,6 +98,19 @@ async function pullRemote(db: SQLiteDatabase): Promise<number> {
           event.sessionId, event.occurrenceId, event.occurredAt, event.recordedAt,
           JSON.stringify(event.metadata ?? {}), event.idempotencyKey,
         );
+        if (inserted.changes > 0) {
+          insertedEvents.push({
+            id: event.id, eventType: event.eventType, entityType: event.entityType,
+            entityId: event.entityId, occurredAt: event.occurredAt,
+            recordedAt: event.recordedAt, metadata: event.metadata ?? {},
+          });
+        }
+      }
+      for (const event of insertedEvents.filter((item) => item.entityType === "node")) {
+        await applyRemoteGraphEvent(tx, event);
+      }
+      for (const event of insertedEvents.filter((item) => item.entityType === "relationship")) {
+        await applyRemoteGraphEvent(tx, event);
       }
       if (result.nextCursor) {
         await tx.runAsync(
