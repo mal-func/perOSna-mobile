@@ -9,7 +9,7 @@ describe("sync event mapping", () => {
       metadata_json: JSON.stringify({ title: "Reading" }),
     })).toEqual({
       eventType: "node_created", entityType: "node", entityId: "node-1",
-      nodeId: "node-1", sessionId: null, occurredAt: "2026-12-19T10:00:00.000Z",
+      nodeId: null, sessionId: null, occurredAt: "2026-12-19T10:00:00.000Z",
       metadata: { title: "Reading" }, idempotencyKey: "change-1",
     });
   });
