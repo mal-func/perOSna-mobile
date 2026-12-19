@@ -29,6 +29,7 @@ export default function SignInScreen() {
         <Pressable accessibilityRole="button" onPress={submit} disabled={busy} style={({ pressed }) => [styles.button, pressed && styles.pressed, busy && styles.disabled]}>
           {busy ? <ActivityIndicator color="#17171B" /> : <Text style={styles.buttonText}>Continue</Text>}
         </Pressable>
+        <Pressable onPress={() => router.replace("/(tabs)")} style={{ paddingVertical: 14 }}><Text style={{ color: "#D9B77E", textAlign: "center", fontWeight: "600" }}>Continue offline</Text></Pressable>
         <Text style={styles.footer}>Use the account associated with your PerOSna workspace.</Text>
       </View>
     </KeyboardAvoidingView>
