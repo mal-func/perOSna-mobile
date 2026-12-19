@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TrackingFocusGroup, TrackingMetrics, TrackingSession, TaskOccurrence } from "@perosna/domain";
 import { syncNow } from "../../src/db/sync";
+import { signOut } from "../../src/auth/api";
 import { closeLocalFocusGroup, createLocalFocusGroup, getCurrentFocusGroup, getTodayTrackingMetrics, listCurrentSessions, listExploreAreas, listLocalOccurrences, listLocalSchedules, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
 
 function formatDuration(seconds: number): string {
@@ -208,7 +209,7 @@ export default function HomeScreen() {
           <Text style={styles.eyebrow}>PEROSNA</Text>
           <Text style={styles.heading}>Home</Text>
         </View>
-        <View style={{ alignItems: "flex-end", gap: 5 }}><Text style={styles.date}>{new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}</Text><Text style={{ color: syncStatus === "synced" ? "#8FBF9B" : syncStatus === "offline" ? "#D99A7E" : "#85858C", fontSize: 11 }}>{syncStatus === "syncing" ? "Syncing…" : syncStatus === "synced" ? "Synced" : syncStatus === "offline" ? "Offline · changes queued" : " "}</Text></View>
+        <View style={{ alignItems: "flex-end", gap: 5 }}><Text style={styles.date}>{new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}</Text><Pressable onPress={() => { setSyncStatus("syncing"); void syncNow(db).then(() => { setSyncStatus("synced"); void refresh(); }).catch(() => setSyncStatus("offline")); }}><Text style={{ color: syncStatus === "synced" ? "#8FBF9B" : syncStatus === "offline" ? "#D99A7E" : "#85858C", fontSize: 11 }}>{syncStatus === "syncing" ? "Syncing…" : syncStatus === "synced" ? "Synced · tap to sync" : syncStatus === "offline" ? "Offline · tap to retry" : "Tap to sync"}</Text></Pressable><Pressable onPress={() => { void signOut().finally(() => router.replace("/sign-in")); }}><Text style={{ color: "#85858C", fontSize: 11 }}>Sign out</Text></Pressable></View>
       </View>
 
       <View style={styles.groupRow}>
