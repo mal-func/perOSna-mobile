@@ -17,21 +17,9 @@ type PullResult = {
   hasMore: boolean;
 };
 
-export function toSyncEvent(row: PendingRow): SyncEvent {
-  const parsed: unknown = JSON.parse(row.metadata_json);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error(`Change ${row.id} has invalid event metadata.`);
-  }
-  return {
-    eventType: row.event_type, entityType: row.entity_type, entityId: row.entity_id,
-    nodeId: null, sessionId: null, occurredAt: row.occurred_at,
-    metadata: parsed as Record<string, unknown>, idempotencyKey: row.id,
-  };
-}
-
 async function pushPending(db: SQLiteDatabase): Promise<number> {
   const rows = await db.getAllAsync<PendingRow>(
-    `SELECT c.id, e.event_type, e.entity_type, e.entity_id, e.node_id, e.session_id,
+    `SELECT c.id, e.id AS event_id, e.event_type, e.entity_type, e.entity_id, e.node_id, e.session_id,
             e.occurred_at, e.metadata_json
        FROM change_log c
        JOIN domain_events e
@@ -55,25 +43,12 @@ async function pushPending(db: SQLiteDatabase): Promise<number> {
         `UPDATE change_log SET sync_status = 'synced', last_error = NULL,
                 server_version = '1' WHERE id IN (${placeholders})`, ...ids,
       );
-      await tx.runAsync(
-        `UPDATE domain_events
-            SET idempotency_key = (
-              SELECT c.id FROM change_log c
-               WHERE c.id = domain_events.id
-                  OR (c.entity_id = domain_events.entity_id
-                      AND c.payload_json = domain_events.metadata_json
-                      AND c.created_at = domain_events.recorded_at)
-               LIMIT 1
-            )
-          WHERE idempotency_key IS NULL
-            AND EXISTS (
-              SELECT 1 FROM change_log c
-               WHERE c.id = domain_events.id
-                  OR (c.entity_id = domain_events.entity_id
-                      AND c.payload_json = domain_events.metadata_json
-                      AND c.created_at = domain_events.recorded_at)
-            )`,
-      );    });
+      for (const row of rows) {
+        await tx.runAsync(
+          `UPDATE domain_events SET idempotency_key = ? WHERE id = ? AND idempotency_key IS NULL`,
+          row.id, row.event_id,
+        );
+      }   });
     return rows.length;
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 500) : "Sync failed.";
