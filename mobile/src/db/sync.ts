@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { authenticatedRequest } from "../auth/api";
+import { readSession } from "../auth/session";
 
 import { toSyncEvent, type PendingRow } from "./syncMapping";
 export { toSyncEvent } from "./syncMapping";
@@ -17,6 +18,22 @@ type PullResult = {
   hasMore: boolean;
 };
 
+async function bindLocalAccount(db: SQLiteDatabase): Promise<void> {
+  const session = await readSession();
+  if (!session) throw new Error("Sign in is required before syncing.");
+  const existing = await db.getFirstAsync<{ value: string }>("SELECT value FROM sync_metadata WHERE key = 'account_id'");
+  if (existing && existing.value !== session.userId) {
+    throw new Error("This device's local database belongs to another account. Export its backup before using a different account.");
+  }
+  if (existing) return;
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    for (const table of ["memory_nodes", "memory_relationships", "tracking_focus_groups", "tracking_sessions", "tracking_session_segments", "tracking_focus_group_memberships", "planning_schedules", "recurrence_rules", "task_occurrences", "reminders", "domain_events", "inbox_items"]) {
+      await tx.runAsync("UPDATE " + table + " SET owner_id = ? WHERE owner_id = 'local-user'", session.userId);
+    }
+    await tx.runAsync("UPDATE user_tracking_state SET user_id = ? WHERE user_id = 'local-user'", session.userId);
+    await tx.runAsync("INSERT INTO sync_metadata(key, value, updated_at) VALUES ('account_id', ?, ?)", session.userId, new Date().toISOString());
+  });
+}
 async function pushPending(db: SQLiteDatabase): Promise<number> {
   const rows = await db.getAllAsync<PendingRow>(
     `SELECT c.id, e.id AS event_id, e.event_type, e.entity_type, e.entity_id, e.node_id, e.session_id,
@@ -99,6 +116,7 @@ async function pullRemote(db: SQLiteDatabase): Promise<number> {
 }
 
 export async function syncNow(db: SQLiteDatabase): Promise<{ pushed: number; pulled: number }> {
+  await bindLocalAccount(db);
   let pushed = 0;
   for (let batch = 0; batch < 100; batch += 1) {
     const count = await pushPending(db);
