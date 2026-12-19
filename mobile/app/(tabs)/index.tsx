@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TrackingFocusGroup, TrackingMetrics, TrackingSession, TaskOccurrence } from "@perosna/domain";
+import { syncNow } from "../../src/db/sync";
 import { closeLocalFocusGroup, createLocalFocusGroup, getCurrentFocusGroup, getTodayTrackingMetrics, listCurrentSessions, listExploreAreas, listLocalOccurrences, listLocalSchedules, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
 
 function formatDuration(seconds: number): string {
@@ -110,6 +111,7 @@ export default function HomeScreen() {
   const [todayPlan, setTodayPlan] = useState<Array<{ id: string; title: string; time: string; status: string }>>([]);
   const [activeAreas, setActiveAreas] = useState<Array<{ id: string; title: string; activityCount: number }>>([]);
   const [error, setError] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced" | "offline">("idle");
 
   const refresh = useCallback(async () => {
     try {
@@ -151,7 +153,17 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     void refresh();
-  }, [refresh]));
+    let active = true;
+    setSyncStatus("syncing");
+    void syncNow(db).then(() => {
+      if (!active) return;
+      setSyncStatus("synced");
+      void refresh();
+    }).catch(() => {
+      if (active) setSyncStatus("offline");
+    });
+    return () => { active = false; };
+  }, [db, refresh]));
 
   const transition = async (
     session: TrackingSession,
@@ -196,7 +208,7 @@ export default function HomeScreen() {
           <Text style={styles.eyebrow}>PEROSNA</Text>
           <Text style={styles.heading}>Home</Text>
         </View>
-        <Text style={styles.date}>{new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}</Text>
+        <View style={{ alignItems: "flex-end", gap: 5 }}><Text style={styles.date}>{new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}</Text><Text style={{ color: syncStatus === "synced" ? "#8FBF9B" : syncStatus === "offline" ? "#D99A7E" : "#85858C", fontSize: 11 }}>{syncStatus === "syncing" ? "Syncing…" : syncStatus === "synced" ? "Synced" : syncStatus === "offline" ? "Offline · changes queued" : " "}</Text></View>
       </View>
 
       <View style={styles.groupRow}>
