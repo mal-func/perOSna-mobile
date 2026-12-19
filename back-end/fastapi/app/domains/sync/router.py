@@ -1,6 +1,7 @@
 """Versioned, idempotent event synchronization for native clients."""
 import base64
 from datetime import datetime, timezone
+from uuid import uuid4
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import MemoryNode, MemorySession, User
+from app.models import MemoryNode, MemoryRelationship, MemorySession, User
 from app.responses import success
 from app.domains.events.models import DomainEvent
 from app.domains.events.recorder import record_event
@@ -67,6 +68,72 @@ def _serialize(event: DomainEvent) -> dict[str, Any]:
     }
 
 
+
+def _naive_utc(value: datetime) -> datetime:
+    return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
+
+
+async def _apply_entity_change(db: AsyncSession, user: User, item: EventCreate) -> dict[str, Any] | None:
+    data = item.metadata or {}
+    event_time = _naive_utc(item.occurred_at)
+    if item.entity_type == "node" and item.event_type in {"node_created", "node_updated", "node_archived", "node_restored", "inbox_item_processed"}:
+        node_id = item.entity_id
+        node = await db.scalar(select(MemoryNode).where(MemoryNode.id == node_id))
+        if node is not None and node.owner_id != user.id:
+            raise HTTPException(404, detail=("NOT_FOUND", "The node is not owned by this account."))
+        if node is not None and node.updated_at and node.updated_at > event_time:
+            return {"idempotencyKey": item.idempotency_key, "entityType": "node", "entityId": node_id, "reason": "server_version_is_newer", "serverUpdatedAt": node.updated_at.isoformat(), "server": {"nodeType": node.node_type, "title": node.title, "description": node.description, "status": node.status}}
+        node_type = data.get("nodeType", node.node_type if node else "thing")
+        title = data.get("title", node.title if node else None)
+        description = data.get("description", node.description if node else None)
+        if not title:
+            raise HTTPException(400, detail=("VALIDATION_ERROR", "Node sync event is missing its title."))
+        status = data.get("status", "active" if item.event_type in {"node_created", "inbox_item_processed"} else (node.status if node else "active"))
+        if item.event_type == "node_archived": status = "archived"
+        if item.event_type == "node_restored": status = "active"
+        if node is None:
+            node = MemoryNode(id=node_id, owner_id=user.id, node_type=node_type, title=title, description=description, properties={}, status=status, created_at=event_time, updated_at=event_time)
+            db.add(node)
+        else:
+            node.node_type, node.title, node.description, node.status, node.updated_at = node_type, title, description, status, event_time
+        parent_id = data.get("parentId")
+        if parent_id:
+            parent = await db.scalar(select(MemoryNode).where(MemoryNode.id == parent_id, MemoryNode.owner_id == user.id))
+            if parent is None:
+                raise HTTPException(409, detail=("SYNC_DEPENDENCY_MISSING", "The parent node must sync before its child."))
+            existing_link = await db.scalar(select(MemoryRelationship.id).where(MemoryRelationship.owner_id == user.id, MemoryRelationship.source_node_id == parent_id, MemoryRelationship.target_node_id == node_id, MemoryRelationship.relationship_type == "contains"))
+            if existing_link is None:
+                db.add(MemoryRelationship(id=str(uuid4()), owner_id=user.id, source_node_id=parent_id, target_node_id=node_id, relationship_type="contains", properties={}))
+        return None
+    if item.entity_type == "relationship" and item.event_type in {"relationship_created", "relationship_deleted"}:
+        relationship_id = str(data.get("id") or item.entity_id)
+        relationship = await db.scalar(select(MemoryRelationship).where(MemoryRelationship.id == relationship_id))
+        if item.event_type == "relationship_deleted":
+            if relationship is not None:
+                if relationship.owner_id != user.id:
+                    raise HTTPException(404, detail=("NOT_FOUND", "The relationship is not owned by this account."))
+                await db.delete(relationship)
+            return None
+        source_id, target_id = data.get("sourceId"), data.get("targetId")
+        relationship_type = data.get("relationshipType") or "related to"
+        owned_source = await db.scalar(select(MemoryNode.id).where(MemoryNode.id == source_id, MemoryNode.owner_id == user.id)) if source_id else None
+        owned_target = await db.scalar(select(MemoryNode.id).where(MemoryNode.id == target_id, MemoryNode.owner_id == user.id)) if target_id else None
+        if owned_source is None or owned_target is None:
+            raise HTTPException(409, detail=("SYNC_DEPENDENCY_MISSING", "Both relationship endpoints must sync before the relationship."))
+        if relationship is not None:
+            if relationship.owner_id != user.id:
+                raise HTTPException(404, detail=("NOT_FOUND", "The relationship is not owned by this account."))
+            relationship.source_node_id, relationship.target_node_id = source_id, target_id
+            relationship.relationship_type = relationship_type
+            relationship.properties = data.get("properties") or {}
+        else:
+            duplicate = await db.scalar(select(MemoryRelationship).where(MemoryRelationship.owner_id == user.id, MemoryRelationship.source_node_id == source_id, MemoryRelationship.target_node_id == target_id, MemoryRelationship.relationship_type == relationship_type))
+            if duplicate is None:
+                db.add(MemoryRelationship(id=relationship_id, owner_id=user.id, source_node_id=source_id, target_node_id=target_id, relationship_type=relationship_type, properties=data.get("properties") or {}))
+        return None
+    return None
+
+
 @router.post("/push")
 async def push_changes(
     payload: SyncPushRequest,
@@ -74,6 +141,7 @@ async def push_changes(
     db: AsyncSession = Depends(get_db),
 ):
     accepted: list[str] = []
+    conflicts: list[dict[str, Any]] = []
     for item in payload.events:
         if not item.idempotency_key:
             raise HTTPException(400, detail=("VALIDATION_ERROR", "Every synced event requires idempotencyKey."))
@@ -99,12 +167,16 @@ async def push_changes(
             )
         except ValueError as exc:
             raise HTTPException(409, detail=("IDEMPOTENCY_CONFLICT", str(exc))) from None
+        conflict = await _apply_entity_change(db, user, item)
+        if conflict:
+            conflicts.append(conflict)
         accepted.append(row.id)
     await db.commit()
     return success({
         "schemaVersion": SYNC_VERSION,
         "acceptedEventIds": accepted,
         "acceptedCount": len(accepted),
+        "conflicts": conflicts,
     })
 
 
