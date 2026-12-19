@@ -79,6 +79,8 @@ async function pushPending(db: SQLiteDatabase): Promise<number> {
 }
 
 async function pullRemote(db: SQLiteDatabase): Promise<number> {
+  const session = await readSession();
+  if (!session) throw new Error("Sign in is required before pulling changes.");
   const cursorRow = await db.getFirstAsync<{ value: string }>(
     "SELECT value FROM sync_metadata WHERE key = 'event_cursor'",
   );
@@ -92,10 +94,10 @@ async function pullRemote(db: SQLiteDatabase): Promise<number> {
       for (const event of result.events) {
         await tx.runAsync(
           `INSERT OR IGNORE INTO domain_events
-            (id, event_type, entity_type, entity_id, node_id, session_id, occurrence_id,
+            (id, owner_id, event_type, entity_type, entity_id, node_id, session_id, occurrence_id,
              occurred_at, recorded_at, metadata_json, idempotency_key)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          event.id, event.eventType, event.entityType, event.entityId, event.nodeId,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          event.id, session.userId, event.eventType, event.entityType, event.entityId, event.nodeId,
           event.sessionId, event.occurrenceId, event.occurredAt, event.recordedAt,
           JSON.stringify(event.metadata ?? {}), event.idempotencyKey,
         );
