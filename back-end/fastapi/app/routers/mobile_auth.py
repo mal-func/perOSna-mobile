@@ -12,6 +12,7 @@ from app.database import get_db
 from app.dependencies import safe_user
 from app.models import RefreshToken, Role, User
 from app.responses import success
+from app.limiting import limiter, login_rate_key
 from app.schemas import LoginRequest
 from app.security import (
     hash_refresh_token, new_refresh_token, refresh_expiry,
@@ -39,6 +40,7 @@ def _credentials(user: User, refresh: str) -> dict:
 
 
 @router.post("/login")
+@limiter.limit("10/15minutes", key_func=login_rate_key)
 async def mobile_login(
     payload: LoginRequest,
     request: Request,
