@@ -3,7 +3,7 @@ import { clearSession, readSession, saveSession, type MobileSession } from "./se
 const API_BASE = (process.env.EXPO_PUBLIC_API_URL ?? "http://10.0.2.2:4000/api/v1").replace(/\/$/, "");
 
 type Envelope<T> = { success: true; data: T } | { success: false; error?: { message?: string } };
-type AuthResponse = MobileSession & { tokenType: "Bearer"; user: { id: string; email: string; name: string } };
+type AuthResponse = { accessToken: string; refreshToken: string; tokenType: "Bearer"; user: { id: string; email: string; name: string } };
 
 async function request<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
