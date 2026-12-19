@@ -56,10 +56,24 @@ async function pushPending(db: SQLiteDatabase): Promise<number> {
                 server_version = '1' WHERE id IN (${placeholders})`, ...ids,
       );
       await tx.runAsync(
-        `UPDATE domain_events SET idempotency_key = id
-          WHERE id IN (${placeholders}) AND idempotency_key IS NULL`, ...ids,
-      );
-    });
+        `UPDATE domain_events
+            SET idempotency_key = (
+              SELECT c.id FROM change_log c
+               WHERE c.id = domain_events.id
+                  OR (c.entity_id = domain_events.entity_id
+                      AND c.payload_json = domain_events.metadata_json
+                      AND c.created_at = domain_events.recorded_at)
+               LIMIT 1
+            )
+          WHERE idempotency_key IS NULL
+            AND EXISTS (
+              SELECT 1 FROM change_log c
+               WHERE c.id = domain_events.id
+                  OR (c.entity_id = domain_events.entity_id
+                      AND c.payload_json = domain_events.metadata_json
+                      AND c.created_at = domain_events.recorded_at)
+            )`,
+      );    });
     return rows.length;
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 500) : "Sync failed.";
@@ -110,7 +124,12 @@ async function pullRemote(db: SQLiteDatabase): Promise<number> {
 }
 
 export async function syncNow(db: SQLiteDatabase): Promise<{ pushed: number; pulled: number }> {
-  const pushed = await pushPending(db);
+  let pushed = 0;
+  for (let batch = 0; batch < 100; batch += 1) {
+    const count = await pushPending(db);
+    pushed += count;
+    if (count < 200) break;
+  }
   const pulled = await pullRemote(db);
   return { pushed, pulled };
 }
