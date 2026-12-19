@@ -26,8 +26,14 @@ class SyncPushRequest(BaseModel):
     events: list[EventCreate] = Field(min_length=1, max_length=200)
 
 
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def _cursor_encode(event: DomainEvent) -> str:
-    raw = f"{event.recorded_at.astimezone(timezone.utc).isoformat()}|{event.id}"
+    raw = f"{_as_utc(event.recorded_at).isoformat()}|{event.id}"
     return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
 
 
@@ -54,8 +60,8 @@ def _serialize(event: DomainEvent) -> dict[str, Any]:
         "nodeId": event.node_id,
         "sessionId": event.session_id,
         "occurrenceId": event.occurrence_id,
-        "occurredAt": event.occurred_at.astimezone(timezone.utc).isoformat(),
-        "recordedAt": event.recorded_at.astimezone(timezone.utc).isoformat(),
+        "occurredAt": _as_utc(event.occurred_at).isoformat(),
+        "recordedAt": _as_utc(event.recorded_at).isoformat(),
         "metadata": event.metadata_json or {},
         "idempotencyKey": event.idempotency_key,
     }
