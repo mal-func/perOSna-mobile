@@ -321,10 +321,6 @@ PRAGMA user_version = 2;
 `;
 
 export const MIGRATION_3 = `
-ALTER TABLE domain_events ADD COLUMN idempotency_key TEXT;
-CREATE UNIQUE INDEX IF NOT EXISTS idx_domain_events_local_idempotency
-  ON domain_events(idempotency_key) WHERE idempotency_key IS NOT NULL;
-
 CREATE TABLE IF NOT EXISTS sync_metadata (
   key TEXT PRIMARY KEY NOT NULL,
   value TEXT NOT NULL,
