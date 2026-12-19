@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toSyncEvent } from "./sync";
+import { toSyncEvent } from "./syncMapping";
 
 describe("sync event mapping", () => {
   it("preserves local event identity as the idempotency key", () => {
