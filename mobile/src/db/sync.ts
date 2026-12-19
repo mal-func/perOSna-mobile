@@ -26,13 +26,10 @@ async function bindLocalAccount(db: SQLiteDatabase): Promise<void> {
     throw new Error("This device's local database belongs to another account. Export its backup before using a different account.");
   }
   if (existing) return;
-  await db.withExclusiveTransactionAsync(async (tx) => {
-    for (const table of ["memory_nodes", "memory_relationships", "tracking_focus_groups", "tracking_sessions", "tracking_session_segments", "tracking_focus_group_memberships", "planning_schedules", "recurrence_rules", "task_occurrences", "reminders", "domain_events", "inbox_items"]) {
-      await tx.runAsync("UPDATE " + table + " SET owner_id = ? WHERE owner_id = 'local-user'", session.userId);
-    }
-    await tx.runAsync("UPDATE user_tracking_state SET user_id = ? WHERE user_id = 'local-user'", session.userId);
-    await tx.runAsync("INSERT INTO sync_metadata(key, value, updated_at) VALUES ('account_id', ?, ?)", session.userId, new Date().toISOString());
-  });
+  await db.runAsync(
+    "INSERT INTO sync_metadata(key, value, updated_at) VALUES ('account_id', ?, ?)",
+    session.userId, new Date().toISOString(),
+  );
 }
 async function pushPending(db: SQLiteDatabase): Promise<number> {
   const rows = await db.getAllAsync<PendingRow>(
@@ -79,8 +76,6 @@ async function pushPending(db: SQLiteDatabase): Promise<number> {
 }
 
 async function pullRemote(db: SQLiteDatabase): Promise<number> {
-  const session = await readSession();
-  if (!session) throw new Error("Sign in is required before pulling changes.");
   const cursorRow = await db.getFirstAsync<{ value: string }>(
     "SELECT value FROM sync_metadata WHERE key = 'event_cursor'",
   );
@@ -97,7 +92,7 @@ async function pullRemote(db: SQLiteDatabase): Promise<number> {
             (id, owner_id, event_type, entity_type, entity_id, node_id, session_id, occurrence_id,
              occurred_at, recorded_at, metadata_json, idempotency_key)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          event.id, session.userId, event.eventType, event.entityType, event.entityId, event.nodeId,
+          event.id, "local-user", event.eventType, event.entityType, event.entityId, event.nodeId,
           event.sessionId, event.occurrenceId, event.occurredAt, event.recordedAt,
           JSON.stringify(event.metadata ?? {}), event.idempotencyKey,
         );
