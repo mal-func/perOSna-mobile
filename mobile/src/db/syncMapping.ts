@@ -1,5 +1,5 @@
 export type PendingRow = {
-  id: string; event_type: string; entity_type: string; entity_id: string;
+  id: string; event_id: string; event_type: string; entity_type: string; entity_id: string;
   node_id: string | null; session_id: string | null; occurred_at: string;
   metadata_json: string;
 };
