@@ -5,7 +5,7 @@ import { readSession } from "../auth/session";
 import { toSyncEvent, type PendingRow } from "./syncMapping";
 export { toSyncEvent } from "./syncMapping";
 
-type PushResult = { schemaVersion: number; acceptedEventIds: string[]; acceptedCount: number };
+type PushResult = { schemaVersion: number; acceptedEventIds: string[]; acceptedCount: number; conflicts: Array<{ idempotencyKey: string; reason: string; entityType: string; entityId: string; server?: Record<string, unknown> }> };
 type PullResult = {
   schemaVersion: number;
   events: Array<{
@@ -41,28 +41,28 @@ async function pushPending(db: SQLiteDatabase): Promise<number> {
          OR (e.entity_id = c.entity_id AND e.metadata_json = c.payload_json
              AND e.recorded_at = c.created_at)
       WHERE c.sync_status IN ('pending', 'failed')
+        AND (c.last_error IS NULL OR c.last_error NOT LIKE 'Conflict:%')
       ORDER BY c.created_at ASC
       LIMIT 200`,
   );
   if (!rows.length) return 0;
   const events = rows.map(toSyncEvent);
   try {
-    await authenticatedRequest<PushResult>("/sync/push", {
+    const response = await authenticatedRequest<PushResult>("/sync/push", {
       method: "POST", body: JSON.stringify({ schemaVersion: 1, events }),
     });
-    const ids = rows.map((row) => row.id);
-    const placeholders = ids.map(() => "?").join(",");
+    const conflictByKey = new Map(response.conflicts.map((conflict) => [conflict.idempotencyKey, conflict]));
     await db.withExclusiveTransactionAsync(async (tx) => {
-      await tx.runAsync(
-        `UPDATE change_log SET sync_status = 'synced', last_error = NULL,
-                server_version = '1' WHERE id IN (${placeholders})`, ...ids,
-      );
       for (const row of rows) {
-        await tx.runAsync(
-          `UPDATE domain_events SET idempotency_key = ? WHERE id = ? AND idempotency_key IS NULL`,
-          row.id, row.event_id,
-        );
-      }   });
+        const conflict = conflictByKey.get(row.id);
+        if (conflict) {
+          await tx.runAsync("UPDATE change_log SET sync_status = 'failed', last_error = ? WHERE id = ?", "Conflict: " + JSON.stringify(conflict), row.id);
+        } else {
+          await tx.runAsync("UPDATE change_log SET sync_status = 'synced', last_error = NULL, server_version = '1' WHERE id = ?", row.id);
+          await tx.runAsync("UPDATE domain_events SET idempotency_key = ? WHERE id = ? AND idempotency_key IS NULL", row.id, row.event_id);
+        }
+      }
+    });
     return rows.length;
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 500) : "Sync failed.";
