@@ -25,14 +25,14 @@ export async function signIn(email: string, password: string): Promise<void> {
   const result = await request<AuthResponse>("/auth/mobile/login", {
     method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
   });
-  await saveSession({ accessToken: result.accessToken, refreshToken: result.refreshToken });
+  await saveSession({ accessToken: result.accessToken, refreshToken: result.refreshToken, userId: result.user.id });
 }
 
 async function refreshSession(current: MobileSession): Promise<MobileSession> {
   const next = await request<AuthResponse>("/auth/mobile/refresh", {
     method: "POST", body: JSON.stringify({ refreshToken: current.refreshToken }),
   });
-  const session = { accessToken: next.accessToken, refreshToken: next.refreshToken };
+  const session = { accessToken: next.accessToken, refreshToken: next.refreshToken, userId: next.user.id };
   await saveSession(session);
   return session;
 }
