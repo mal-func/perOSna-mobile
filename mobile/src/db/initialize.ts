@@ -32,9 +32,3 @@ export async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
   }
 
 }
-
-  if (currentVersion < 3) {
-    await db.withExclusiveTransactionAsync(async (transaction) => {
-      await transaction.execAsync(MIGRATION_3);
-    });
-  }
