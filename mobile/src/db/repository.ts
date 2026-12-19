@@ -144,9 +144,9 @@ async function appendChange(
   const metadata = JSON.stringify(input.payload);
   await transaction.runAsync(
     `INSERT INTO domain_events
-      (id, event_type, entity_type, entity_id, node_id, session_id, occurred_at, recorded_at, metadata_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    uuid(),
+      (id, event_type, entity_type, entity_id, node_id, session_id, occurred_at, recorded_at, metadata_json, idempotency_key)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    input.id,
     input.eventType,
     input.eventEntityType ?? input.entityType,
     input.entityId,
@@ -155,6 +155,7 @@ async function appendChange(
     input.occurredAt,
     recordedAt,
     metadata,
+    input.id,
   );
   await transaction.runAsync(
     `INSERT INTO change_log
