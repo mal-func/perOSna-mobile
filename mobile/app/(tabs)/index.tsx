@@ -265,7 +265,7 @@ export default function HomeScreen() {
             <Text style={styles.areaMeta}>{area.activityCount} activities · {area.sessionCount} sessions</Text>
             <Text style={styles.areaMeta}>{area.lastActivityAt ? `Last used ${new Date(area.lastActivityAt).toLocaleDateString()}` : "Not used yet"}</Text>
           </View>)}
-        </View> : <EmptyText text="Create life areas in Library to organize your activities." />}
+        </View> : <EmptyText text="Create life areas in Explore to organize your activities." />}
       </View>
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
