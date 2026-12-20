@@ -3,9 +3,6 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TrackingFocusGroup, TrackingMetrics, TrackingSession, TaskOccurrence } from "@perosna/domain";
-import { syncNow } from "../../src/db/sync";
-import { signOut } from "../../src/auth/api";
-import { readSession } from "../../src/auth/session";
 import { closeLocalFocusGroup, createLocalFocusGroup, getCurrentFocusGroup, getTodayTrackingMetrics, listCurrentSessions, listExploreAreas, listLocalOccurrences, listLocalSchedules, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
 
 function formatDuration(seconds: number): string {
@@ -104,12 +101,6 @@ export default function HomeScreen() {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    let active = true;
-    void readSession().then((session) => { if (active) setIsSignedIn(Boolean(session)); }).catch(() => { if (active) setIsSignedIn(false); });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
@@ -119,8 +110,6 @@ export default function HomeScreen() {
   const [todayPlan, setTodayPlan] = useState<Array<{ id: string; title: string; time: string; status: string }>>([]);
   const [activeAreas, setActiveAreas] = useState<Array<{ id: string; title: string; activityCount: number }>>([]);
   const [error, setError] = useState<string | null>(null);
-  const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced" | "offline">("idle");
-  const [isSignedIn, setIsSignedIn] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -161,19 +150,11 @@ export default function HomeScreen() {
   }, [db]);
 
   useFocusEffect(useCallback(() => {
+    // The phone is the complete operating environment for this milestone.
+    // Keep startup and screen focus entirely local; sync remains a separate,
+    // optional adapter that can be enabled in a later product phase.
     void refresh();
-    let active = true;
-    void readSession().then((session) => { if (active) setIsSignedIn(Boolean(session)); });
-    setSyncStatus("syncing");
-    void syncNow(db).then(() => {
-      if (!active) return;
-      setSyncStatus("synced");
-      void refresh();
-    }).catch(() => {
-      if (active) setSyncStatus("offline");
-    });
-    return () => { active = false; };
-  }, [db, refresh]));
+  }, [refresh]));
 
   const transition = async (
     session: TrackingSession,
@@ -218,7 +199,10 @@ export default function HomeScreen() {
           <Text style={styles.eyebrow}>PEROSNA</Text>
           <Text style={styles.heading}>Home</Text>
         </View>
-        <View style={{ alignItems: "flex-end", gap: 5 }}><Text style={styles.date}>{new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}</Text>{isSignedIn ? <><Pressable onPress={() => { setSyncStatus("syncing"); void syncNow(db).then(() => { setSyncStatus("synced"); void refresh(); }).catch(() => setSyncStatus("offline")); }}><Text style={{ color: syncStatus === "synced" ? "#8FBF9B" : syncStatus === "offline" ? "#D99A7E" : "#85858C", fontSize: 11 }}>{syncStatus === "syncing" ? "Syncing…" : syncStatus === "synced" ? "Synced · tap to sync" : syncStatus === "offline" ? "Offline · tap to retry" : "Tap to sync"}</Text></Pressable><Pressable onPress={() => { void signOut().finally(() => { setIsSignedIn(false); router.replace("/sign-in"); }); }}><Text style={{ color: "#85858C", fontSize: 11 }}>Sign out</Text></Pressable></> : <Pressable onPress={() => router.push("/sign-in")}><Text style={{ color: "#D9B77E", fontSize: 11 }}>Sign in to sync</Text></Pressable>}</View>
+        <View style={{ alignItems: "flex-end", gap: 5 }}>
+          <Text style={styles.date}>{new Date().toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}</Text>
+          <Text style={{ color: "#85858C", fontSize: 10 }}>On-device mode</Text>
+        </View>
       </View>
 
       <View style={styles.groupRow}>
