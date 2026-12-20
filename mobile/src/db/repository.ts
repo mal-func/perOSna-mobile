@@ -59,6 +59,8 @@ type SegmentRow = {
 
 export interface ExploreArea extends NodeRow {
   activities: NodeRow[];
+  lastActivityAt: string | null;
+  sessionCount: number;
 }
 
 function uuid(): string {
@@ -281,10 +283,35 @@ async function attachCorrections(
 
 export async function listExploreAreas(db: SQLiteDatabase): Promise<ExploreArea[]> {
   return withLocalDatabaseLock(async () => {
-  const areas = await db.getAllAsync<NodeRow>(
-    `SELECT id, node_type, title, description, status
-       FROM memory_nodes WHERE node_type = 'life_area' AND status = 'active'
-      ORDER BY title COLLATE NOCASE`,
+  const areas = await db.getAllAsync<NodeRow & { last_activity_at: string | null; session_count: number }>(
+    `WITH RECURSIVE area_descendants(area_id, node_id) AS (
+       SELECT id, id FROM memory_nodes
+        WHERE node_type = 'life_area' AND status = 'active'
+       UNION
+       SELECT d.area_id, r.target_id
+         FROM area_descendants d
+         JOIN memory_relationships r
+           ON r.source_id = d.node_id AND r.relationship_type = 'contains'
+         JOIN memory_nodes child ON child.id = r.target_id AND child.status = 'active'
+     ),
+     area_usage AS (
+       SELECT d.area_id,
+              MAX(e.occurred_at) AS last_activity_at,
+              COUNT(DISTINCT s.id) AS session_count
+         FROM area_descendants d
+         LEFT JOIN domain_events e
+           ON e.node_id = d.node_id OR e.entity_id = d.node_id
+         LEFT JOIN tracking_sessions s ON s.node_id = d.node_id
+        GROUP BY d.area_id
+     )
+     SELECT a.id, a.node_type, a.title, a.description, a.status,
+            u.last_activity_at, COALESCE(u.session_count, 0) AS session_count
+       FROM memory_nodes a
+       LEFT JOIN area_usage u ON u.area_id = a.id
+      WHERE a.node_type = 'life_area' AND a.status = 'active'
+      ORDER BY (u.last_activity_at IS NULL) ASC,
+               u.last_activity_at DESC, u.session_count DESC,
+               a.title COLLATE NOCASE`,
   );
   const children = await db.getAllAsync<NodeRow & { parent_id: string }>(
     `SELECT n.id, n.node_type, n.title, n.description, n.status, r.source_id AS parent_id
@@ -296,7 +323,13 @@ export async function listExploreAreas(db: SQLiteDatabase): Promise<ExploreArea[
       ORDER BY n.title COLLATE NOCASE`,
   );
   return areas.map((area) => ({
-    ...area,
+    id: area.id,
+    node_type: area.node_type,
+    title: area.title,
+    description: area.description,
+    status: area.status,
+    lastActivityAt: area.last_activity_at,
+    sessionCount: area.session_count,
     activities: children.filter((child) => child.parent_id === area.id),
   }));
   });
