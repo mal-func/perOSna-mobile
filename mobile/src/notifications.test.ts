@@ -25,6 +25,7 @@ type ReminderRow = {
   status: string;
   delivery_channel: string;
   title: string | null;
+  node_id: string | null;
 };
 
 class ReminderDatabase {
@@ -76,6 +77,7 @@ describe("local reminder lifecycle recovery", () => {
       status: "scheduled",
       delivery_channel: "expo:old-native-id",
       title: "Read a paper",
+      node_id: null,
     }];
 
     await reconcileScheduledReminders(db.asDatabase());
@@ -121,7 +123,7 @@ describe("local reminder lifecycle recovery", () => {
 
     expect(notificationMocks.scheduleNotificationAsync).not.toHaveBeenCalled();
     expect(db.statements.some((item) => item.sql.includes("status = 'due'"))).toBe(true);
-    expect(db.statements.some((item) => item.sql.includes("reminder_became_due"))).toBe(true);
+    expect(db.statements.some((item) => item.values.includes("reminder_became_due"))).toBe(true);
   });
 
   it("records notification opens in local history exactly once", async () => {
@@ -139,7 +141,7 @@ describe("local reminder lifecycle recovery", () => {
     await markReminderOpened(db.asDatabase(), "reminder-1");
 
     expect(db.rows[0].status).toBe("delivered");
-    expect(db.statements.filter((item) => item.sql.includes("reminder_opened"))).toHaveLength(1);
+    expect(db.statements.filter((item) => item.values.includes("reminder_opened"))).toHaveLength(1);
   });
 
   it("keeps app startup safe if the native notification subsystem is unavailable", async () => {
