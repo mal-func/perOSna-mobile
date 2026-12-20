@@ -159,7 +159,56 @@ def main() -> None:
         ("event-1",),
     )
 
-    print("SQLite schema v1-v3, sync metadata, foreign keys, concurrency indexes, and append-only guards: OK")
+    # Exercise a file-backed database as well as the in-memory schema. This
+    # catches assumptions that only hold for a single connection and verifies
+    # that committed local state survives closing and reopening the database.
+    import tempfile
+
+    with tempfile.NamedTemporaryFile(suffix=".db") as handle:
+        persistent = sqlite3.connect(handle.name)
+        persistent.execute("PRAGMA foreign_keys = ON")
+        persistent.executescript(initial)
+        persistent.executescript(migration)
+        persistent.executescript(migration_3)
+        persistent.execute(
+            "INSERT INTO memory_nodes(id, node_type, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            ("persisted-node", "subject", "Memory", now, now),
+        )
+        persistent.commit()
+
+        # A failed multi-row write must not leave a partial local operation.
+        try:
+            with persistent:
+                persistent.execute(
+                    "INSERT INTO memory_nodes(id, node_type, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                    ("rolled-back-node", "task", "Should roll back", now, now),
+                )
+                persistent.execute(
+                    """INSERT INTO tracking_session_segments
+                       (id, session_id, mode, started_at, ended_at, created_at)
+                       VALUES (?, ?, 'focus', ?, NULL, ?)""",
+                    ("invalid-segment", "missing-session", now, now),
+                )
+        except sqlite3.IntegrityError:
+            pass
+        else:
+            raise AssertionError("Expected the invalid foreign key to roll back the transaction")
+
+        assert persistent.execute(
+            "SELECT COUNT(*) FROM memory_nodes WHERE id = 'rolled-back-node'"
+        ).fetchone()[0] == 0
+        persistent.close()
+
+        reopened = sqlite3.connect(handle.name)
+        reopened.execute("PRAGMA foreign_keys = ON")
+        assert reopened.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert reopened.execute(
+            "SELECT title FROM memory_nodes WHERE id = 'persisted-node'"
+        ).fetchone()[0] == "Memory"
+        assert reopened.execute("PRAGMA foreign_key_check").fetchall() == []
+        reopened.close()
+
+    print("SQLite schema v1-v3, foreign keys, concurrency indexes, append-only guards, transaction rollback, and close/reopen persistence: OK")
 
 
 if __name__ == "__main__":
