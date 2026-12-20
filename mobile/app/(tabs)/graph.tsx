@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { createRelationship, deleteRelationship, listNodeRelationships, type LocalRelationship } from "../../src/db/repository";
+import { createRelationship, deleteRelationship, updateRelationship, listNodeRelationships, type LocalRelationship } from "../../src/db/repository";
 
 type NodeItem = { id: string; title: string; node_type: string; description: string | null };
 const RELATION_TYPES = ["contains", "part of", "related to", "supports", "depends on", "uses", "about", "created by", "located at"];
@@ -14,6 +14,8 @@ export default function GraphScreen() {
   const [rootId, setRootId] = useState<string | null>(null);
   const [relationships, setRelationships] = useState<LocalRelationship[]>([]);
   const [targetId, setTargetId] = useState<string | null>(null);
+  const [editingRelationshipId, setEditingRelationshipId] = useState<string | null>(null);
+  const [editingRelationshipType, setEditingRelationshipType] = useState("related to");
   const [relationshipType, setRelationshipType] = useState("related to");
   const [selectingRoot, setSelectingRoot] = useState(false);
   const [selectingTarget, setSelectingTarget] = useState(false);
@@ -51,6 +53,26 @@ export default function GraphScreen() {
       setError(cause instanceof Error ? cause.message : "Could not create relationship.");
     }
   };
+  const saveRelationshipEdit = async () => {
+    if (!editingRelationshipId) return;
+    try {
+      await updateRelationship(db, editingRelationshipId, editingRelationshipType);
+      setMessage("Relationship updated. The previous type remains in local change history.");
+      setError(null);
+      setEditingRelationshipId(null);
+      if (rootId) setRelationships(await listNodeRelationships(db, rootId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update relationship.");
+    }
+  };
+
+  const beginRelationshipEdit = (item: LocalRelationship) => {
+    setEditingRelationshipId(item.id);
+    setEditingRelationshipType(item.relationshipType);
+    setError(null);
+    setMessage(null);
+  };
+
   const removeLink = async (item: LocalRelationship) => {
     try {
       await deleteRelationship(db, item.id);
@@ -147,23 +169,56 @@ export default function GraphScreen() {
 
       {root ? <View style={styles.connections}>
         <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Outgoing</Text><Text style={styles.count}>{outgoing.length}</Text></View>
-        {outgoing.map((item) => <Connection key={item.id} item={item} onOpen={() => void openNode(item.relatedNodeId)} onRemove={() => void removeLink(item)} />)}
+        {outgoing.map((item) => <Connection key={item.id} item={item}
+          onOpen={() => void openNode(item.relatedNodeId)} onRemove={() => void removeLink(item)}
+          onEdit={() => beginRelationshipEdit(item)} editing={editingRelationshipId === item.id}
+          editType={editingRelationshipType} onEditTypeChange={setEditingRelationshipType}
+          onSaveEdit={() => void saveRelationshipEdit()} onCancelEdit={() => setEditingRelationshipId(null)} />)}
         {!outgoing.length ? <Text style={styles.emptySmall}>No outgoing relationships.</Text> : null}
         <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Incoming</Text><Text style={styles.count}>{incoming.length}</Text></View>
-        {incoming.map((item) => <Connection key={item.id} item={item} onOpen={() => void openNode(item.relatedNodeId)} onRemove={() => void removeLink(item)} />)}
+        {incoming.map((item) => <Connection key={item.id} item={item}
+          onOpen={() => void openNode(item.relatedNodeId)} onRemove={() => void removeLink(item)}
+          onEdit={() => beginRelationshipEdit(item)} editing={editingRelationshipId === item.id}
+          editType={editingRelationshipType} onEditTypeChange={setEditingRelationshipType}
+          onSaveEdit={() => void saveRelationshipEdit()} onCancelEdit={() => setEditingRelationshipId(null)} />)}
         {!incoming.length ? <Text style={styles.emptySmall}>No incoming relationships.</Text> : null}
       </View> : null}
     </ScrollView>
   );
 }
 
-function Connection({ item, onOpen, onRemove }: { item: LocalRelationship; onOpen: () => void; onRemove: () => void }) {
+function Connection({
+  item, onOpen, onRemove, onEdit, editing, editType, onEditTypeChange, onSaveEdit, onCancelEdit,
+}: {
+  item: LocalRelationship;
+  onOpen: () => void;
+  onRemove: () => void;
+  onEdit: () => void;
+  editing: boolean;
+  editType: string;
+  onEditTypeChange: (value: string) => void;
+  onSaveEdit: () => void;
+  onCancelEdit: () => void;
+}) {
   return <View style={styles.connectionRow}>
     <Pressable onPress={onOpen} style={styles.connectionMain}>
       <Text style={styles.connectionTitle}>{item.relatedNodeTitle}</Text>
       <Text style={styles.connectionMeta}>{item.relationshipType} · {titleCase(item.relatedNodeType)}</Text>
     </Pressable>
+    <Pressable onPress={onEdit} style={styles.editButton}><Text style={styles.editText}>Edit</Text></Pressable>
     <Pressable onPress={onRemove} style={styles.removeButton}><Text style={styles.removeText}>Remove</Text></Pressable>
+    {editing ? <View style={styles.editPanel}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.typeChips}>
+        {RELATION_TYPES.map((type) => <Pressable key={type} onPress={() => onEditTypeChange(type)}
+          style={[styles.typeChip, editType === type && styles.typeChipActive]}>
+          <Text style={[styles.typeText, editType === type && styles.typeTextActive]}>{type}</Text>
+        </Pressable>)}
+      </ScrollView>
+      <View style={styles.editActions}>
+        <Pressable onPress={onSaveEdit} style={styles.editSave}><Text style={styles.primaryText}>Save type</Text></Pressable>
+        <Pressable onPress={onCancelEdit} style={styles.editCancel}><Text style={styles.editText}>Cancel</Text></Pressable>
+      </View>
+    </View> : null}
   </View>;
 }
 
@@ -213,7 +268,13 @@ const styles = StyleSheet.create({
   connections: { gap: 8 },
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8 },
   count: { color: "#77757D", fontSize: 10 },
-  connectionRow: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#1C1B21", borderWidth: 1, borderColor: "#34323A", borderRadius: 11, padding: 11 },
+  connectionRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10, backgroundColor: "#1C1B21", borderWidth: 1, borderColor: "#34323A", borderRadius: 11, padding: 11 },
+  editButton: { padding: 6 },
+  editText: { color: "#D9B77E", fontSize: 9, fontWeight: "600" },
+  editPanel: { width: "100%", gap: 8, paddingTop: 7, borderTopWidth: 1, borderTopColor: "#34323A" },
+  editActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  editSave: { backgroundColor: "#D9B77E", borderRadius: 7, paddingHorizontal: 10, paddingVertical: 7 },
+  editCancel: { padding: 7 },
   connectionMain: { flex: 1, gap: 4 },
   connectionTitle: { color: "#F4F1EA", fontSize: 12, fontWeight: "600" },
   connectionMeta: { color: "#A99C84", fontSize: 9 },
