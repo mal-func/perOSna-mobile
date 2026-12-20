@@ -13,6 +13,10 @@ vi.mock("expo-crypto", () => ({
 }));
 
 import { exportEncryptedLocalBackup, importEncryptedLocalBackup, importLocalBackup } from "./backup";
+import {
+  archiveNode, createNode, createRelationship, deleteRelationship, listExploreAreas,
+  restoreNode, updateRelationship,
+} from "./repository";
 
 const require = createRequire(import.meta.url);
 let SQL: SqlJsStatic;
@@ -228,6 +232,65 @@ describe("encrypted backup against real SQLite", () => {
     const secondImport = await importEncryptedLocalBackup(target.asExpoDatabase(), encrypted, "correct horse battery staple");
     expect(secondImport.inserted).toBe(0);
     expect(secondImport.skipped).toBe(result.inserted);
+  });
+
+  it("creates hierarchy items transactionally and ranks areas by nested activity", async () => {
+    const db = database();
+    const research = await createNode(db.asExpoDatabase(), { title: "Research", nodeType: "life_area" });
+    const health = await createNode(db.asExpoDatabase(), { title: "Health", nodeType: "life_area" });
+    const subject = await createNode(db.asExpoDatabase(), { title: "Memory", nodeType: "subject", parentId: research });
+    await createNode(db.asExpoDatabase(), { title: "Read a paper", nodeType: "task", parentId: subject });
+
+    const areas = await listExploreAreas(db.asExpoDatabase());
+    expect(areas.map((area) => area.id)).toEqual([research, health]);
+    expect(areas[0].activities).toHaveLength(1);
+    expect(areas[0].activities[0].id).toBe(subject);
+    expect(areas[0].lastActivityAt).not.toBeNull();
+    expect(areas[1].lastActivityAt).toBeNull();
+  });
+
+  it("edits and deletes relationships without losing their operation history", async () => {
+    const db = database();
+    const first = await createNode(db.asExpoDatabase(), { title: "First", nodeType: "subject" });
+    const second = await createNode(db.asExpoDatabase(), { title: "Second", nodeType: "resource" });
+    const relationshipId = await createRelationship(db.asExpoDatabase(), {
+      sourceId: first, targetId: second, relationshipType: "related to",
+    });
+
+    await updateRelationship(db.asExpoDatabase(), relationshipId, "supports");
+    expect((await db.getFirstAsync<{ relationship_type: string }>(
+      "SELECT relationship_type FROM memory_relationships WHERE id = ?", relationshipId,
+    ))?.relationship_type).toBe("supports");
+    expect(db.count("domain_events")).toBe(4);
+    expect(db.count("change_log")).toBe(4);
+
+    await expect(updateRelationship(db.asExpoDatabase(), relationshipId, "   ")).rejects.toThrow(/relationship type/i);
+    await deleteRelationship(db.asExpoDatabase(), relationshipId);
+    expect(db.count("memory_relationships")).toBe(0);
+    expect(db.count("domain_events")).toBe(5);
+    expect(db.count("change_log")).toBe(5);
+  });
+
+  it("rolls back contextual node creation when the parent reference is invalid", async () => {
+    const db = database();
+    await expect(createNode(db.asExpoDatabase(), {
+      title: "Orphan task", nodeType: "task", parentId: "missing-parent",
+    })).rejects.toThrow();
+    expect(db.count("memory_nodes")).toBe(0);
+    expect(db.count("memory_relationships")).toBe(0);
+    expect(db.count("change_log")).toBe(0);
+  });
+
+  it("archives and restores a node without deleting its graph edges", async () => {
+    const db = database();
+    const parent = await createNode(db.asExpoDatabase(), { title: "Research", nodeType: "life_area" });
+    const child = await createNode(db.asExpoDatabase(), { title: "Reading", nodeType: "activity", parentId: parent });
+    const before = db.count("memory_relationships");
+    await archiveNode(db.asExpoDatabase(), child);
+    expect(db.count("memory_relationships")).toBe(before);
+    await restoreNode(db.asExpoDatabase(), child);
+    expect((await db.getFirstAsync<{ status: string }>("SELECT status FROM memory_nodes WHERE id = ?", child))?.status).toBe("active");
+    expect(db.count("memory_relationships")).toBe(before);
   });
 
   it("does not mutate the target when the passphrase is wrong", async () => {
