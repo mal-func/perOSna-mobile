@@ -8,6 +8,18 @@ import type { TrackingSession } from "@perosna/domain";
 type NodeRecord = { id: string; node_type: string; title: string; description: string | null; properties_json: string; status: string; created_at: string; updated_at: string };
 type RecentEvent = { id: string; event_type: string; occurred_at: string };
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
+function readReentryNote(propertiesJson: string): string {
+  try {
+    const value: unknown = JSON.parse(propertiesJson || "{}");
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const note = (value as Record<string, unknown>).reentryNote;
+      return typeof note === "string" ? note : "";
+    }
+  } catch {
+    // Keep the rest of the node usable even if legacy properties are malformed.
+  }
+  return "";
+}
 function formatSessionDuration(session: TrackingSession, nowMs: number): string {
   const seconds = session.segments.reduce((total, segment) => {
     const start = Date.parse(segment.startedAt);
@@ -58,14 +70,7 @@ export default function NodeDetailScreen() {
     if (record) {
       setTitle(record.title);
       setDescription(record.description ?? "");
-      let properties: Record<string, unknown> = {};
-      try {
-        const parsed: unknown = JSON.parse(record.properties_json || "{}");
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) properties = parsed as Record<string, unknown>;
-      } catch {
-        properties = {};
-      }
-      setReentryNote(typeof properties.reentryNote === "string" ? properties.reentryNote : "");
+      setReentryNote(readReentryNote(record.properties_json));
       setRelationships(await listNodeRelationships(db, record.id));
       setLatestSession(sessions.find((session) => session.nodeId === record.id) ?? null);
       setRecentEvents(events);
@@ -148,7 +153,7 @@ export default function NodeDetailScreen() {
         <TextInput value={reentryNote} onChangeText={setReentryNote} multiline style={styles.bodyInput} placeholder="What were you exploring? What should you do or read next?" placeholderTextColor="#77757D" />
         <View style={styles.actions}>
           <Pressable onPress={() => void save()} style={styles.primary}><Text style={styles.primaryText}>Save changes</Text></Pressable>
-          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); setReentryNote(typeof JSON.parse(node.properties_json || "{}").reentryNote === "string" ? JSON.parse(node.properties_json || "{}").reentryNote as string : ""); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
+          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); setReentryNote(readReentryNote(node.properties_json)); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
         </View>
       </> : <>
         <Text style={styles.heading}>{node.title}</Text>
