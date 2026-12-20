@@ -1,15 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SQLiteDatabase } from "expo-sqlite";
 
-const notificationMocks = vi.hoisted(() => ({
+const notificationMocks = vi.hoisted(() => {
+  let uuidCounter = 0;
+  return ({
+  randomUUID: vi.fn(() => `00000000-0000-4000-8000-${(++uuidCounter).toString(16).padStart(12, "0")}`),
   getPermissionsAsync: vi.fn(),
   setNotificationChannelAsync: vi.fn(),
   getAllScheduledNotificationsAsync: vi.fn(),
   scheduleNotificationAsync: vi.fn(),
   cancelScheduledNotificationAsync: vi.fn(),
-}));
+  });
+});
 
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
+vi.mock("expo-crypto", () => ({ randomUUID: notificationMocks.randomUUID }));
 vi.mock("expo-notifications", () => ({
   ...notificationMocks,
   AndroidImportance: { HIGH: 4 },
