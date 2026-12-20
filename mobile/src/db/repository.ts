@@ -350,25 +350,38 @@ export async function createNode(
 export async function updateNode(
   db: SQLiteDatabase,
   nodeId: string,
-  changes: { title: string; description?: string | null },
+  changes: { title: string; description?: string | null; reentryNote?: string | null },
 ): Promise<void> {
   const title = changes.title.trim();
   if (!title) throw new Error("A node title cannot be blank.");
   const description = changes.description?.trim() || null;
+  const reentryNote = changes.reentryNote?.trim() || null;
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
-    const current = await transaction.getFirstAsync<{ id: string; node_type: string; title: string; description: string | null }>(
-      "SELECT id, node_type, title, description FROM memory_nodes WHERE id = ? AND status = 'active'",
+    const current = await transaction.getFirstAsync<{
+      id: string; node_type: string; title: string; description: string | null; properties_json: string;
+    }>(
+      "SELECT id, node_type, title, description, properties_json FROM memory_nodes WHERE id = ? AND status = 'active'",
       nodeId,
     );
     if (!current) throw new Error("Active node not found.");
+    let properties: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(current.properties_json || "{}");
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) properties = parsed as Record<string, unknown>;
+    } catch {
+      throw new Error("This item's stored properties are invalid; refusing to overwrite them.");
+    }
+    if (reentryNote) properties.reentryNote = reentryNote;
+    else delete properties.reentryNote;
+    const propertiesJson = JSON.stringify(properties);
     await transaction.runAsync(
-      "UPDATE memory_nodes SET title = ?, description = ?, updated_at = ? WHERE id = ? AND status = 'active'",
-      title, description, timestamp, nodeId,
+      "UPDATE memory_nodes SET title = ?, description = ?, properties_json = ?, updated_at = ? WHERE id = ? AND status = 'active'",
+      title, description, propertiesJson, timestamp, nodeId,
     );
     await appendChange(transaction, {
       id: uuid(), entityType: "node", entityId: nodeId, operation: "update",
-      payload: { id: nodeId, nodeType: current.node_type, title, description },
+      payload: { id: nodeId, nodeType: current.node_type, title, description, properties },
       eventType: "node_updated", occurredAt: timestamp, nodeId,
     });
   });
