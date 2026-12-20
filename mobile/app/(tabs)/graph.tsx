@@ -1,6 +1,6 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { createRelationship, deleteRelationship, updateRelationship, listNodeRelationships, type LocalRelationship } from "../../src/db/repository";
 
@@ -10,6 +10,7 @@ const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.t
 
 export default function GraphScreen() {
   const db = useSQLiteContext();
+  const { rootId: routeRootId } = useLocalSearchParams<{ rootId?: string }>();
   const [nodes, setNodes] = useState<NodeItem[]>([]);
   const [rootId, setRootId] = useState<string | null>(null);
   const [relationships, setRelationships] = useState<LocalRelationship[]>([]);
@@ -40,6 +41,12 @@ export default function GraphScreen() {
     setTargetId(null);
     setRelationships(await listNodeRelationships(db, id));
   };
+  useEffect(() => {
+    if (typeof routeRootId === "string" && routeRootId !== rootId) {
+      void openNode(routeRootId);
+    }
+  }, [routeRootId]);
+
   const addLink = async () => {
     try {
       if (!root || !target) throw new Error("Choose a target node.");
