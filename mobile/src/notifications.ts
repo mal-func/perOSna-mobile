@@ -201,11 +201,7 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
         ORDER BY r.fire_at ASC`,
     );
     if (!rows.length) return;
-    const permission = await Notifications.getPermissionsAsync();
-    if (!permission.granted) return;
-    await ensureReminderChannel();
-    let scheduled = await scheduledNotificationIds();
-
+    const futureRows: typeof rows = [];
     for (const row of rows) {
       const fireDate = new Date(row.fire_at);
       const timestamp = new Date().toISOString();
@@ -214,18 +210,29 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
         continue;
       }
       if (fireDate.getTime() <= Date.now()) {
-        if (row.status !== "due") {
-          await db.withTransactionAsync(async () => {
-            await db.runAsync("UPDATE reminders SET status = 'due', updated_at = ? WHERE id = ?", timestamp, row.id);
-          });
-          await recordReminderEvent(db, {
-            reminderId: row.id, occurrenceId: row.occurrence_id, eventType: "reminder_became_due",
-            status: "due", metadata: { fireAt: row.fire_at },
-          });
-        }
+        await db.withTransactionAsync(async () => {
+          await db.runAsync("UPDATE reminders SET status = 'due', updated_at = ? WHERE id = ?", timestamp, row.id);
+        });
+        await recordReminderEvent(db, {
+          reminderId: row.id, occurrenceId: row.occurrence_id, eventType: "reminder_became_due",
+          status: "due", metadata: { fireAt: row.fire_at },
+        });
         continue;
       }
+      futureRows.push(row);
+    }
+    if (!futureRows.length) return;
 
+    // Due-state bookkeeping is local and must happen even if notification
+    // permission has been denied. Only OS scheduling is permission-gated.
+    const permission = await Notifications.getPermissionsAsync();
+    if (!permission.granted) return;
+    await ensureReminderChannel();
+    let scheduled = await scheduledNotificationIds();
+
+    for (const row of futureRows) {
+      const fireDate = new Date(row.fire_at);
+      const timestamp = new Date().toISOString();
       const existingId = row.delivery_channel.startsWith("expo:") ? row.delivery_channel.slice(5) : null;
       if (existingId && scheduled.has(existingId)) {
         if (row.status === "failed") {
