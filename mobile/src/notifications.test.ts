@@ -94,7 +94,7 @@ describe("local reminder lifecycle recovery", () => {
       trigger: expect.objectContaining({ type: "date" }),
     }));
     expect(db.statements.some((item) => item.sql.includes("delivery_channel = ?") && item.values.includes("expo:native-reminder-1"))).toBe(true);
-    expect(db.statements.some((item) => item.sql.includes("reminder_delivery_reconciled"))).toBe(true);
+    expect(db.statements.some((item) => item.values.includes("reminder_delivery_reconciled"))).toBe(true);
   });
 
   it("does not prompt or alter local reminder intent when permission is denied", async () => {
