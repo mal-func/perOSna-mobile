@@ -533,6 +533,44 @@ export async function createRelationship(
   return id;
 }
 
+export async function updateRelationship(
+  db: SQLiteDatabase,
+  relationshipId: string,
+  nextRelationshipType: string,
+): Promise<void> {
+  const relationshipType = nextRelationshipType.trim();
+  if (!relationshipType) throw new Error("Choose a relationship type.");
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const current = await transaction.getFirstAsync<{
+      source_id: string; target_id: string; relationship_type: string;
+    }>(
+      "SELECT source_id, target_id, relationship_type FROM memory_relationships WHERE id = ?",
+      relationshipId,
+    );
+    if (!current) throw new Error("Relationship not found.");
+    if (current.relationship_type === relationshipType) return;
+    const duplicate = await transaction.getFirstAsync<{ id: string }>(
+      `SELECT id FROM memory_relationships
+        WHERE source_id = ? AND target_id = ? AND relationship_type = ? AND id <> ?`,
+      current.source_id, current.target_id, relationshipType, relationshipId,
+    );
+    if (duplicate) throw new Error("That relationship type already exists between these items.");
+    await transaction.runAsync(
+      "UPDATE memory_relationships SET relationship_type = ? WHERE id = ?",
+      relationshipType, relationshipId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "relationship", entityId: relationshipId, operation: "update",
+      payload: {
+        id: relationshipId, sourceId: current.source_id, targetId: current.target_id,
+        previousRelationshipType: current.relationship_type, relationshipType,
+      },
+      eventType: "relationship_updated", occurredAt: timestamp, nodeId: current.source_id,
+    });
+  });
+}
+
 export async function deleteRelationship(db: SQLiteDatabase, relationshipId: string): Promise<void> {
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
