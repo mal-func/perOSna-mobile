@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { AppState } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
 import * as Notifications from "expo-notifications";
@@ -40,12 +41,18 @@ function NotificationNavigation() {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       void openResponse(response).catch(() => router.push("/(tabs)/plan"));
     });
+    const appStateSubscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void reconcileScheduledReminders(db);
+    });
     void Notifications.getLastNotificationResponseAsync().then((response) => {
       if (response) return openResponse(response);
       return undefined;
     }).catch(() => undefined);
 
-    return () => subscription.remove();
+    return () => {
+      subscription.remove();
+      appStateSubscription.remove();
+    };
   }, [db, router]);
 
   return null;
