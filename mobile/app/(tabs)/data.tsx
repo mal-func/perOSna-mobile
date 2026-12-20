@@ -1,11 +1,16 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
+import { File, Paths } from "expo-file-system";
+import * as DocumentPicker from "expo-document-picker";
+import * as Sharing from "expo-sharing";
 import { exportEncryptedLocalBackup, importEncryptedLocalBackup } from "../../src/db/backup";
+
+type SelectedBackup = { uri: string; name: string };
 
 export default function DataScreen() {
   const db = useSQLiteContext();
-  const [raw, setRaw] = useState("");
+  const [selectedFile, setSelectedFile] = useState<SelectedBackup | null>(null);
   const [passphrase, setPassphrase] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -15,17 +20,56 @@ export default function DataScreen() {
     setBusy(true); setError(null); setMessage(null);
     try {
       const json = await exportEncryptedLocalBackup(db, passphrase);
-      await Share.share({ title: "PerOSna encrypted local backup", message: json });
-      setMessage("Encrypted backup generated. Keep the passphrase separately; it cannot be recovered.");
+      const filename = `perosna-backup-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+      const file = new File(Paths.cache, filename);
+      file.create();
+      await file.write(json);
+      if (!(await Sharing.isAvailableAsync())) {
+        throw new Error("File sharing is unavailable on this device. The encrypted backup was created in app cache but could not be shared.");
+      }
+      await Sharing.shareAsync(file.uri, {
+        dialogTitle: "Save or share your PerOSna encrypted backup",
+        mimeType: "application/json",
+        UTI: "public.json",
+      });
+      setMessage("Encrypted backup file created. Save it somewhere safe and keep the passphrase separately.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not export backup."); }
     finally { setBusy(false); }
   };
-  const restore = async () => {
+
+  const chooseBackup = async () => {
     setBusy(true); setError(null); setMessage(null);
     try {
-      const result = await importEncryptedLocalBackup(db, raw, passphrase);
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["application/json", "application/octet-stream"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      if (!asset) throw new Error("No backup file was selected.");
+      if (asset.size && asset.size > 250 * 1024 * 1024) {
+        throw new Error("This backup is larger than the 250 MB import limit.");
+      }
+      setSelectedFile({ uri: asset.uri, name: asset.name });
+      setMessage("Backup file selected. Enter its passphrase, then restore.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not select backup file."); }
+    finally { setBusy(false); }
+  };
+
+  const restore = async () => {
+    if (!selectedFile) return;
+    setBusy(true); setError(null); setMessage(null);
+    try {
+      const file = new File(selectedFile.uri);
+      if (!file.exists) throw new Error("The selected backup file is no longer available. Select it again.");
+      if (file.size && file.size > 250 * 1024 * 1024) {
+        throw new Error("This backup is larger than the 250 MB import limit.");
+      }
+      const encrypted = await file.text();
+      const result = await importEncryptedLocalBackup(db, encrypted, passphrase);
       setMessage(`Merge complete: ${result.inserted} row(s) added; ${result.skipped} existing/conflicting row(s) skipped.`);
-      setRaw("");
+      setSelectedFile(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not restore backup."); }
     finally { setBusy(false); }
   };
@@ -33,25 +77,28 @@ export default function DataScreen() {
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <Text style={styles.eyebrow}>LOCAL DATA</Text>
     <Text style={styles.heading}>Backup & restore</Text>
-    <Text style={styles.description}>Export an encrypted snapshot of on-device SQLite data or merge a previous encrypted backup. No server required.</Text>
+    <Text style={styles.description}>Export an encrypted snapshot of on-device SQLite data or merge a previous backup file. No account or server required.</Text>
     <View style={styles.panel}>
       <Text style={styles.title}>Backup passphrase</Text>
       <Text style={styles.copy}>Use at least 12 characters. The same passphrase is required to restore; PerOSna cannot recover it.</Text>
-      <TextInput value={passphrase} onChangeText={setPassphrase} secureTextEntry placeholder="Enter backup passphrase" placeholderTextColor="#77757D" style={styles.password} />
+      <TextInput value={passphrase} onChangeText={setPassphrase} secureTextEntry placeholder="Enter backup passphrase" placeholderTextColor="#77757D" style={styles.password} autoCapitalize="none" autoCorrect={false} />
     </View>
     <View style={styles.panel}>
-      <Text style={styles.title}>Export encrypted backup</Text>
-      <Text style={styles.copy}>Encrypts the JSON snapshot using PBKDF2-SHA256 and XChaCha20-Poly1305, then opens Android's share sheet. Keep the passphrase separate from the backup file.</Text>
+      <Text style={styles.title}>Export encrypted backup file</Text>
+      <Text style={styles.copy}>Creates a .json backup encrypted with PBKDF2-SHA256 and XChaCha20-Poly1305, then opens the system file share sheet so you can save it to Files or another location. Keep the passphrase separate.</Text>
       <Pressable disabled={busy || passphrase.trim().length < 12} onPress={() => void backup()} style={[styles.button, (busy || passphrase.trim().length < 12) && styles.disabled]}>
-        <Text style={styles.buttonText}>{busy ? "Working…" : "Export encrypted data"}</Text>
+        <Text style={styles.buttonText}>{busy ? "Working…" : "Create and share backup file"}</Text>
       </Pressable>
     </View>
     <View style={styles.panel}>
-      <Text style={styles.title}>Restore / merge backup</Text>
-      <Text style={styles.copy}>Paste the encrypted backup JSON. Existing rows are preserved; duplicate keys are skipped. This is a merge, not destructive replacement.</Text>
-      <TextInput value={raw} onChangeText={setRaw} multiline autoCapitalize="none" placeholder="Paste encrypted backup JSON here…" placeholderTextColor="#77757D" style={styles.input} />
-      <Pressable disabled={busy || !raw.trim() || passphrase.trim().length < 12} onPress={() => void restore()} style={[styles.button, (busy || !raw.trim() || passphrase.trim().length < 12) && styles.disabled]}>
-        <Text style={styles.buttonText}>{busy ? "Working…" : "Restore / merge"}</Text>
+      <Text style={styles.title}>Restore / merge backup file</Text>
+      <Text style={styles.copy}>Choose a previously exported PerOSna backup file. Existing rows are preserved; duplicate keys are skipped. This is a non-destructive merge.</Text>
+      <Pressable disabled={busy} onPress={() => void chooseBackup()} style={[styles.secondaryButton, busy && styles.disabled]}>
+        <Text style={styles.secondaryButtonText}>{busy ? "Working…" : selectedFile ? "Choose a different file" : "Choose backup file"}</Text>
+      </Pressable>
+      {selectedFile ? <Text style={styles.selectedFile}>Selected: {selectedFile.name}</Text> : <Text style={styles.copy}>No backup file selected.</Text>}
+      <Pressable disabled={busy || !selectedFile || passphrase.trim().length < 12} onPress={() => void restore()} style={[styles.button, (busy || !selectedFile || passphrase.trim().length < 12) && styles.disabled]}>
+        <Text style={styles.buttonText}>{busy ? "Working…" : "Restore / merge selected file"}</Text>
       </Pressable>
     </View>
     {message ? <Text style={styles.success}>{message}</Text> : null}
@@ -65,7 +112,8 @@ const styles = StyleSheet.create({
   description: { color: "#96939B", fontSize: 13, lineHeight: 19 }, panel: { backgroundColor: "#1C1B21", borderColor: "#34323A", borderWidth: 1, borderRadius: 15, padding: 15, gap: 11 },
   title: { color: "#F4F1EA", fontSize: 15, fontWeight: "700" }, copy: { color: "#96939B", fontSize: 11, lineHeight: 17 },
   button: { backgroundColor: "#D9B77E", borderRadius: 9, padding: 12, alignItems: "center" }, buttonText: { color: "#17161A", fontSize: 11, fontWeight: "700" },
-  disabled: { opacity: 0.45 }, password: { color: "#F4F1EA", backgroundColor: "#17161B", borderColor: "#3A3841", borderWidth: 1, borderRadius: 9, padding: 10, fontSize: 11 },
-  input: { minHeight: 180, color: "#F4F1EA", backgroundColor: "#17161B", borderColor: "#3A3841", borderWidth: 1, borderRadius: 9, padding: 10, fontSize: 10, textAlignVertical: "top", fontFamily: "monospace" },
-  success: { color: "#9EC6A7", fontSize: 11 }, error: { color: "#E7A19A", fontSize: 11 },
+  secondaryButton: { backgroundColor: "#302F36", borderWidth: 1, borderColor: "#514B40", borderRadius: 9, padding: 12, alignItems: "center" },
+  secondaryButtonText: { color: "#D9B77E", fontSize: 11, fontWeight: "700" }, disabled: { opacity: 0.45 },
+  password: { color: "#F4F1EA", backgroundColor: "#17161B", borderColor: "#3A3841", borderWidth: 1, borderRadius: 9, padding: 10, fontSize: 11 },
+  selectedFile: { color: "#D9B77E", fontSize: 10 }, success: { color: "#9EC6A7", fontSize: 11 }, error: { color: "#E7A19A", fontSize: 11 },
 });
