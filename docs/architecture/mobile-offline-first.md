@@ -82,3 +82,44 @@ local model and export/restore path are reliable.
   export/restore, and navigation.
 - A native Android build and device test are required before describing the app
   as production-ready.
+
+## Offline product boundary
+
+The phone-only release has no account requirement and no network requirement.
+The Home screen and all core workflows must operate directly against SQLite.
+Authentication and synchronization may exist in separate modules, but they must
+not be invoked by application startup, screen focus, local writes, or local
+reads. A network error must never be surfaced as a failure of a local operation.
+
+The intended product is a continuity system across a person's pursuits, not
+only a task list or timer. The local model must preserve activities and
+knowledge together: life areas, subjects/pursuits, actions/tasks, resources,
+people, milestones, relationships, tracking history, plans, and quick captures.
+The UI can present progressive hierarchy and multiple views over the same
+records; it must not duplicate the underlying entities for each screen.
+Context restoration (what was being explored, where it was left, and relevant
+connected material) is a first-class local capability.
+
+## Future synchronization compatibility
+
+- Local UUIDs are canonical entity identities. A later server must accept and
+  preserve them rather than remapping them.
+- Every mutation that needs replication records its domain event and outbox
+  operation in the same SQLite transaction as the entity mutation.
+- Event and correction history is append-only. Tracking reconciliation must
+  preserve ordered transitions and explicit historical corrections; do not
+  flatten these into a last-write-wins snapshot.
+- Local reads always resolve from SQLite. Remote data is applied through a
+  dedicated reconciliation adapter and transaction, never directly by a UI
+  component.
+- Sync state is transport metadata only. Pending, failed, or unacknowledged
+  operations must not alter local entity status or hide local data.
+- Schema migrations are forward-only and tested from every released version.
+  Backup formats are versioned independently from the live SQLite schema.
+- Do not introduce server-generated IDs, remote-only required fields, or
+  online validation into domain functions or local repositories.
+
+These constraints keep synchronization additive: a future sync engine can
+consume the durable local outbox and reconcile remote changes without changing
+the semantics of local screens or making the backend authoritative for a
+single-device user's day-to-day operation.
