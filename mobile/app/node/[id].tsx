@@ -58,7 +58,7 @@ export default function NodeDetailScreen() {
         "SELECT id, node_type, title, description, properties_json, status, created_at, updated_at FROM memory_nodes WHERE id = ?",
         id,
       ),
-      listRecentSessions(db),
+      listRecentSessions(db, id),
       db.getAllAsync<RecentEvent>(
         `SELECT id, event_type, occurred_at FROM domain_events
           WHERE node_id = ? OR entity_id = ?
