@@ -25,7 +25,7 @@ type ReminderRow = {
   status: string;
   delivery_channel: string;
   title: string | null;
-  node_id: string | null;
+  node_id?: string | null;
 };
 
 class ReminderDatabase {
