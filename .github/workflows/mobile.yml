@@ -62,10 +62,25 @@ jobs:
         run: npx expo prebuild --platform android --no-install
       - name: Assemble ARM64 Android debug APK
         working-directory: mobile/android
-        run: ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=2
+        run: ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon --max-workers=2
+      - name: Android offline emulator smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell settings put global airplane_mode_on 1
+            adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
+            curl -Ls "https://get.maestro.mobile.dev" | bash
+            export PATH="$HOME/.maestro/bin:$PATH"
+            maestro test mobile/e2e/offline-smoke.yaml
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: perosna-android-debug-arm64
+          name: perosna-android-debug-arm64-x86_64
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
