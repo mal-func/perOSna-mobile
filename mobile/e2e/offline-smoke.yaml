@@ -1,0 +1,26 @@
+appId: com.malfun.perosna
+---
+- launchApp:
+    clearState: true
+- tapOn: "Explore"
+- assertVisible: "New life area"
+- tapOn: "New life area"
+- inputText: "Research"
+- tapOn: "Add area"
+- assertVisible: "Research"
+- tapOn: "Add activity"
+- inputText: "Writing"
+- pressKey: ENTER
+- assertVisible: "Writing"
+- tapOn: "Focus"
+- tapOn: "Home"
+- assertVisible: "Writing"
+- tapOn: "Inbox"
+- tapOn: "A thought, task, idea or reminder…"
+- inputText: "Offline capture survives restart"
+- tapOn: "Capture"
+- assertVisible: "Offline capture survives restart"
+- stopApp
+- launchApp
+- tapOn: "Inbox"
+- assertVisible: "Offline capture survives restart"
