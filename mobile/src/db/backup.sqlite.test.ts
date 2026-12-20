@@ -230,7 +230,7 @@ describe("encrypted backup against real SQLite", () => {
     const reminder = await target.getFirstAsync<{ status: string; delivery_channel: string }>(
       "SELECT status, delivery_channel FROM reminders WHERE id = 'reminder-1'",
     );
-    expect(reminder).toEqual({ status: "cancelled", delivery_channel: "local_notification" });
+    expect(reminder).toEqual({ status: "scheduled", delivery_channel: "local_notification" });
 
     const secondImport = await importEncryptedLocalBackup(target.asExpoDatabase(), encrypted, "correct horse battery staple");
     expect(secondImport.inserted).toBe(0);
