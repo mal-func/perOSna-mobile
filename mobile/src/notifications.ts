@@ -1,13 +1,11 @@
 import { Platform } from "react-native";
+import { randomUUID } from "expo-crypto";
 import * as Notifications from "expo-notifications";
 import type { SQLiteDatabase } from "expo-sqlite";
 import type { TaskOccurrence } from "@perosna/domain";
 
 function uuid(): string {
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = Math.floor(Math.random() * 16);
-    return (c === "x" ? r : (r & 3) | 8).toString(16);
-  });
+  return randomUUID();
 }
 
 async function ensureReminderChannel(): Promise<void> {
