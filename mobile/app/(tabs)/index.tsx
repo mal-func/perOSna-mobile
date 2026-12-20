@@ -108,7 +108,7 @@ export default function HomeScreen() {
   const [focusGroup, setFocusGroup] = useState<TrackingFocusGroup | null>(null);
   const [metrics, setMetrics] = useState<TrackingMetrics | null>(null);
   const [todayPlan, setTodayPlan] = useState<Array<{ id: string; title: string; time: string; status: string }>>([]);
-  const [activeAreas, setActiveAreas] = useState<Array<{ id: string; title: string; activityCount: number }>>([]);
+  const [activeAreas, setActiveAreas] = useState<Array<{ id: string; title: string; activityCount: number; sessionCount: number; lastActivityAt: string | null }>>([]);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -139,7 +139,7 @@ export default function HomeScreen() {
       }));
       const combined = [...scheduleItems, ...occurrenceItems].sort((a, b) => a.time.localeCompare(b.time));
       setTodayPlan(combined.slice(0, 6));
-      setActiveAreas(areas.slice(0, 4).map((area) => ({ id: area.id, title: area.title, activityCount: area.activities.length })));
+      setActiveAreas(areas.slice(0, 4).map((area) => ({ id: area.id, title: area.title, activityCount: area.activities.length, sessionCount: area.sessionCount, lastActivityAt: area.lastActivityAt })));
       setSessions(nextSessions);
       setFocusGroup(nextGroup);
       setMetrics(todayMetrics);
@@ -262,7 +262,8 @@ export default function HomeScreen() {
         {activeAreas.length ? <View style={styles.areaChips}>
           {activeAreas.map((area) => <View key={area.id} style={styles.areaChip}>
             <Text style={styles.areaTitle}>{area.title}</Text>
-            <Text style={styles.areaMeta}>{area.activityCount} activities</Text>
+            <Text style={styles.areaMeta}>{area.activityCount} activities · {area.sessionCount} sessions</Text>
+            <Text style={styles.areaMeta}>{area.lastActivityAt ? `Last used ${new Date(area.lastActivityAt).toLocaleDateString()}` : "Not used yet"}</Text>
           </View>)}
         </View> : <EmptyText text="Create life areas in Library to organize your activities." />}
       </View>
