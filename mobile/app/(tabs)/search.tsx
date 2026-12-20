@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
@@ -31,14 +31,19 @@ export default function SearchScreen() {
   const [includeArchived, setIncludeArchived] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const searchRevision = useRef(0);
+  const relationshipRevision = useRef(0);
 
   const runSearch = useCallback(async (term: string, archived: boolean) => {
+    const requestId = ++searchRevision.current;
     const normalized = term.trim();
     if (!normalized) {
       setResults([]);
       setSelected(null);
       setRelated([]);
       setError(null);
+      setLoading(false);
+      relationshipRevision.current += 1;
       return;
     }
     setLoading(true);
@@ -56,6 +61,7 @@ export default function SearchScreen() {
           LIMIT 100`,
         needle, needle, needle, archived ? 1 : 0, needle,
       );
+      if (requestId !== searchRevision.current) return;
       setResults(rows);
       setError(null);
       if (selected && !rows.some((item) => item.id === selected.id)) {
@@ -63,9 +69,11 @@ export default function SearchScreen() {
         setRelated([]);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Search failed.");
+      if (requestId === searchRevision.current) {
+        setError(cause instanceof Error ? cause.message : "Search failed.");
+      }
     } finally {
-      setLoading(false);
+      if (requestId === searchRevision.current) setLoading(false);
     }
   }, [db, selected]);
 
@@ -74,7 +82,9 @@ export default function SearchScreen() {
   }, [runSearch, query, includeArchived]));
 
   const openResult = async (item: SearchResult) => {
+    const requestId = ++relationshipRevision.current;
     setSelected(item);
+    setRelated([]);
     try {
       const rows = await db.getAllAsync<{
         id: string; title: string; node_type: string; relationship_type: string; direction: "outgoing" | "incoming";
@@ -89,10 +99,12 @@ export default function SearchScreen() {
           ORDER BY direction, relationship_type, title COLLATE NOCASE`,
         item.id, item.id,
       );
-      setRelated(rows);
+      if (requestId === relationshipRevision.current) setRelated(rows);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load relationships.");
-      setRelated([]);
+      if (requestId === relationshipRevision.current) {
+        setError(cause instanceof Error ? cause.message : "Could not load relationships.");
+        setRelated([]);
+      }
     }
   };
 
@@ -116,7 +128,7 @@ export default function SearchScreen() {
         <TextInput value={query} onChangeText={(value) => { setQuery(value); void runSearch(value, includeArchived); }}
           placeholder="Search your memory…" placeholderTextColor="#77757D" style={styles.searchInput}
           autoCapitalize="none" returnKeyType="search" />
-        {query.length > 0 ? <Pressable onPress={() => { setQuery(""); setResults([]); setSelected(null); setRelated([]); }}><Text style={styles.clear}>Clear</Text></Pressable> : null}
+        {query.length > 0 ? <Pressable onPress={() => { searchRevision.current += 1; relationshipRevision.current += 1; setQuery(""); setResults([]); setSelected(null); setRelated([]); setLoading(false); }}><Text style={styles.clear}>Clear</Text></Pressable> : null}
       </View>
       <Pressable onPress={() => { const next = !includeArchived; setIncludeArchived(next); void runSearch(query, next); }} style={styles.filterRow}>
         <View style={[styles.checkbox, includeArchived && styles.checkboxOn]} />
