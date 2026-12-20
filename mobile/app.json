@@ -10,7 +10,10 @@
       "expo-router",
       "expo-sqlite",
       "expo-notifications",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-document-picker",
+      "expo-file-system",
+      "expo-sharing"
     ],
     "android": {
       "package": "com.malfun.perosna"
