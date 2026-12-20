@@ -6,6 +6,7 @@ const notificationMocks = vi.hoisted(() => {
   return ({
   randomUUID: vi.fn(() => `00000000-0000-4000-8000-${(++uuidCounter).toString(16).padStart(12, "0")}`),
   getPermissionsAsync: vi.fn(),
+  requestPermissionsAsync: vi.fn(),
   setNotificationChannelAsync: vi.fn(),
   getAllScheduledNotificationsAsync: vi.fn(),
   scheduleNotificationAsync: vi.fn(),
@@ -21,7 +22,7 @@ vi.mock("expo-notifications", () => ({
   SchedulableTriggerInputTypes: { DATE: "date" },
 }));
 
-import { markReminderOpened, reconcileScheduledReminders } from "./notifications";
+import { markReminderOpened, reconcileScheduledReminders, scheduleOccurrenceReminder } from "./notifications";
 
 type ReminderRow = {
   id: string;
@@ -67,6 +68,7 @@ describe("local reminder lifecycle recovery", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     notificationMocks.getPermissionsAsync.mockResolvedValue({ granted: true });
+    notificationMocks.requestPermissionsAsync.mockResolvedValue({ granted: true });
     notificationMocks.setNotificationChannelAsync.mockResolvedValue(undefined);
     notificationMocks.getAllScheduledNotificationsAsync.mockResolvedValue([]);
     notificationMocks.scheduleNotificationAsync.mockResolvedValue("native-reminder-1");
@@ -111,6 +113,40 @@ describe("local reminder lifecycle recovery", () => {
 
     expect(notificationMocks.scheduleNotificationAsync).not.toHaveBeenCalled();
     expect(db.statements).toHaveLength(0);
+  });
+
+  it("persists reminder intent even when the user denies notification permission", async () => {
+    notificationMocks.getPermissionsAsync.mockResolvedValue({ granted: false });
+    notificationMocks.requestPermissionsAsync.mockResolvedValue({ granted: false });
+    const db = new ReminderDatabase();
+    const occurrence = { id: "occurrence-1", nodeId: "node-1" } as never;
+
+    const result = await scheduleOccurrenceReminder(
+      db.asDatabase(), occurrence, "Read a paper", new Date(Date.now() + 60 * 60_000).toISOString(),
+    );
+
+    expect(result).toBe("permission_denied");
+    expect(db.statements.some((item) => item.sql.includes("INSERT INTO reminders") && item.sql.includes("'local_notification'"))).toBe(true);
+    expect(notificationMocks.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+
+  it("updates elapsed reminder intent even when notification permission is denied", async () => {
+    notificationMocks.getPermissionsAsync.mockResolvedValue({ granted: false });
+    const db = new ReminderDatabase();
+    db.rows = [{
+      id: "reminder-1",
+      occurrence_id: "occurrence-1",
+      fire_at: new Date(Date.now() - 60_000).toISOString(),
+      status: "scheduled",
+      delivery_channel: "local_notification",
+      title: "Read a paper",
+    }];
+
+    await reconcileScheduledReminders(db.asDatabase());
+
+    expect(db.statements.some((item) => item.sql.includes("status = 'due'"))).toBe(true);
+    expect(db.statements.some((item) => item.values.includes("reminder_became_due"))).toBe(true);
+    expect(notificationMocks.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
   it("marks elapsed reminders due without trying to schedule them", async () => {
