@@ -10,6 +10,45 @@ function uuid(): string {
   });
 }
 
+async function ensureReminderChannel(): Promise<void> {
+  if (Platform.OS !== "android") return;
+  await Notifications.setNotificationChannelAsync("perosna-reminders", {
+    name: "PerOSna reminders",
+    importance: Notifications.AndroidImportance.HIGH,
+    vibrationPattern: [0, 250, 250, 250],
+  });
+}
+
+async function scheduledNotificationIds(): Promise<Set<string>> {
+  const notifications = await Notifications.getAllScheduledNotificationsAsync();
+  return new Set(notifications.map((notification) => notification.identifier));
+}
+
+async function cancelIfScheduled(identifier: string): Promise<void> {
+  const scheduled = await scheduledNotificationIds();
+  if (scheduled.has(identifier)) {
+    await Notifications.cancelScheduledNotificationAsync(identifier);
+  }
+}
+
+async function recordReminderEvent(
+  db: SQLiteDatabase,
+  input: { reminderId: string; occurrenceId: string | null; eventType: string; status: string; metadata?: Record<string, unknown> },
+): Promise<void> {
+  const timestamp = new Date().toISOString();
+  const payload = { reminderId: input.reminderId, occurrenceId: input.occurrenceId, status: input.status, ...input.metadata };
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "INSERT INTO domain_events (id, event_type, entity_type, entity_id, occurrence_id, occurred_at, recorded_at, metadata_json) VALUES (?, ?, 'reminder', ?, ?, ?, ?, ?)",
+      uuid(), input.eventType, input.reminderId, input.occurrenceId, timestamp, timestamp, JSON.stringify(payload),
+    );
+    await db.runAsync(
+      "INSERT INTO change_log (id, entity_type, entity_id, operation, payload_json, created_at, sync_status) VALUES (?, 'reminder', ?, 'transition', ?, ?, 'pending')",
+      uuid(), input.reminderId, JSON.stringify(payload), timestamp,
+    );
+  });
+}
+
 export async function scheduleOccurrenceReminder(
   db: SQLiteDatabase,
   occurrence: TaskOccurrence,
@@ -20,13 +59,7 @@ export async function scheduleOccurrenceReminder(
   if (!Number.isFinite(fireDate.getTime()) || fireDate.getTime() <= Date.now()) {
     throw new Error("Reminder time must be in the future.");
   }
-  if (Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync("perosna-reminders", {
-      name: "PerOSna reminders",
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-    });
-  }
+  await ensureReminderChannel();
   const permission = await Notifications.getPermissionsAsync();
   const granted = permission.granted || (await Notifications.requestPermissionsAsync()).granted;
   if (!granted) throw new Error("Notification permission was not granted.");
@@ -37,7 +70,7 @@ export async function scheduleOccurrenceReminder(
     key,
   );
   if (previous?.delivery_channel.startsWith("expo:")) {
-    await Notifications.cancelScheduledNotificationAsync(previous.delivery_channel.slice(5)).catch(() => undefined);
+    await cancelIfScheduled(previous.delivery_channel.slice(5));
   }
 
   const notificationId = await Notifications.scheduleNotificationAsync({
@@ -64,15 +97,14 @@ export async function scheduleOccurrenceReminder(
           reminderId, occurrence.id, fireAt, `expo:${notificationId}`, key, timestamp, timestamp,
         );
       }
-      const eventId = uuid();
-      const payload = JSON.stringify({ reminderId, occurrenceId: occurrence.id, fireAt, notificationId });
       await db.runAsync(
         "INSERT INTO domain_events (id, event_type, entity_type, entity_id, occurrence_id, occurred_at, recorded_at, metadata_json) VALUES (?, 'reminder_scheduled', 'reminder', ?, ?, ?, ?, ?)",
-        eventId, reminderId, occurrence.id, timestamp, timestamp, payload,
+        uuid(), reminderId, occurrence.id, timestamp, timestamp,
+        JSON.stringify({ reminderId, occurrenceId: occurrence.id, fireAt, notificationId }),
       );
       await db.runAsync(
         "INSERT INTO change_log (id, entity_type, entity_id, operation, payload_json, created_at, sync_status) VALUES (?, 'reminder', ?, 'create', ?, ?, 'pending')",
-        uuid(), reminderId, payload, timestamp,
+        uuid(), reminderId, JSON.stringify({ reminderId, occurrenceId: occurrence.id, fireAt }), timestamp,
       );
     });
   } catch (error) {
@@ -88,7 +120,7 @@ export async function cancelOccurrenceReminder(db: SQLiteDatabase, occurrenceId:
   );
   if (!row) return;
   if (row.delivery_channel.startsWith("expo:")) {
-    await Notifications.cancelScheduledNotificationAsync(row.delivery_channel.slice(5)).catch(() => undefined);
+    await cancelIfScheduled(row.delivery_channel.slice(5));
   }
   const timestamp = new Date().toISOString();
   await db.withTransactionAsync(async () => {
@@ -102,4 +134,96 @@ export async function cancelOccurrenceReminder(db: SQLiteDatabase, occurrenceId:
       uuid(), row.id, JSON.stringify({ reminderId: row.id, status: "cancelled" }), timestamp,
     );
   });
+}
+
+/**
+ * Reconcile persisted reminder intent with Android/iOS scheduler state.
+ * This is deliberately silent: app startup never prompts for permission.
+ * If permission is absent, the local reminder remains visible and can be
+ * rescheduled when the user explicitly creates or edits a reminder later.
+ */
+export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<void> {
+  try {
+    const rows = await db.getAllAsync<{
+      id: string;
+      occurrence_id: string | null;
+      fire_at: string;
+      status: string;
+      delivery_channel: string;
+      title: string | null;
+    }>(
+      `SELECT r.id, r.occurrence_id, r.fire_at, r.status, r.delivery_channel, n.title
+         FROM reminders r
+         LEFT JOIN task_occurrences o ON o.id = r.occurrence_id
+         LEFT JOIN planning_schedules s ON s.id = r.schedule_id
+         LEFT JOIN memory_nodes n ON n.id = COALESCE(o.node_id, s.node_id)
+        WHERE r.status IN ('scheduled', 'failed')
+        ORDER BY r.fire_at ASC`,
+    );
+    if (!rows.length) return;
+    const permission = await Notifications.getPermissionsAsync();
+    if (!permission.granted) return;
+    await ensureReminderChannel();
+    let scheduled = await scheduledNotificationIds();
+
+    for (const row of rows) {
+      const fireDate = new Date(row.fire_at);
+      const timestamp = new Date().toISOString();
+      if (!Number.isFinite(fireDate.getTime())) {
+        await db.runAsync("UPDATE reminders SET status = 'failed', updated_at = ? WHERE id = ?", timestamp, row.id);
+        continue;
+      }
+      if (fireDate.getTime() <= Date.now()) {
+        if (row.status !== "due") {
+          await db.withTransactionAsync(async () => {
+            await db.runAsync("UPDATE reminders SET status = 'due', updated_at = ? WHERE id = ?", timestamp, row.id);
+          });
+          await recordReminderEvent(db, {
+            reminderId: row.id, occurrenceId: row.occurrence_id, eventType: "reminder_became_due",
+            status: "due", metadata: { fireAt: row.fire_at },
+          });
+        }
+        continue;
+      }
+
+      const existingId = row.delivery_channel.startsWith("expo:") ? row.delivery_channel.slice(5) : null;
+      if (existingId && scheduled.has(existingId)) {
+        if (row.status === "failed") {
+          await db.runAsync("UPDATE reminders SET status = 'scheduled', updated_at = ? WHERE id = ?", timestamp, row.id);
+        }
+        continue;
+      }
+
+      try {
+        const notificationId = await Notifications.scheduleNotificationAsync({
+          content: {
+            title: row.title ?? "PerOSna reminder",
+            body: "Your planned activity is coming up in 10 minutes.",
+            sound: "default",
+            data: { occurrenceId: row.occurrence_id, reminderId: row.id },
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: fireDate,
+            channelId: Platform.OS === "android" ? "perosna-reminders" : undefined,
+          },
+        });
+        await db.withTransactionAsync(async () => {
+          await db.runAsync(
+            "UPDATE reminders SET status = 'scheduled', delivery_channel = ?, delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?",
+            `expo:${notificationId}`, timestamp, row.id,
+          );
+        });
+        scheduled.add(notificationId);
+        await recordReminderEvent(db, {
+          reminderId: row.id, occurrenceId: row.occurrence_id, eventType: "reminder_delivery_reconciled",
+          status: "scheduled", metadata: { fireAt: row.fire_at, notificationId },
+        });
+      } catch {
+        await db.runAsync("UPDATE reminders SET status = 'failed', updated_at = ? WHERE id = ?", timestamp, row.id).catch(() => undefined);
+      }
+    }
+  } catch {
+    // Notification subsystem failures must never block opening the local app.
+  }
 }
