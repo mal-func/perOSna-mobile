@@ -1,11 +1,23 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { archiveNode, restoreNode, listNodeRelationships, updateNode, type LocalRelationship } from "../../src/db/repository";
+import { archiveNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, transitionLocalSession, updateNode, type LocalRelationship } from "../../src/db/repository";
+import type { TrackingSession } from "@perosna/domain";
 
-type NodeRecord = { id: string; node_type: string; title: string; description: string | null; status: string; created_at: string; updated_at: string };
+type NodeRecord = { id: string; node_type: string; title: string; description: string | null; properties_json: string; status: string; created_at: string; updated_at: string };
+type RecentEvent = { id: string; event_type: string; occurred_at: string };
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
+function formatSessionDuration(session: TrackingSession, nowMs: number): string {
+  const seconds = session.segments.reduce((total, segment) => {
+    const start = Date.parse(segment.startedAt);
+    const end = segment.endedAt ? Date.parse(segment.endedAt) : nowMs;
+    return total + (Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, (end - start) / 1000) : 0);
+  }, 0);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
 
 export default function NodeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -14,28 +26,56 @@ export default function NodeDetailScreen() {
   const [node, setNode] = useState<NodeRecord | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [reentryNote, setReentryNote] = useState("");
   const [relationships, setRelationships] = useState<LocalRelationship[]>([]);
+  const [latestSession, setLatestSession] = useState<TrackingSession | null>(null);
+  const [recentEvents, setRecentEvents] = useState<RecentEvent[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   const refresh = useCallback(async () => {
-    const record = await db.getFirstAsync<NodeRecord>(
-      "SELECT id, node_type, title, description, status, created_at, updated_at FROM memory_nodes WHERE id = ?",
-      id,
-    );
+    const [record, sessions, events] = await Promise.all([
+      db.getFirstAsync<NodeRecord>(
+        "SELECT id, node_type, title, description, properties_json, status, created_at, updated_at FROM memory_nodes WHERE id = ?",
+        id,
+      ),
+      listRecentSessions(db),
+      db.getAllAsync<RecentEvent>(
+        `SELECT id, event_type, occurred_at FROM domain_events
+          WHERE node_id = ? OR entity_id = ?
+          ORDER BY occurred_at DESC, id DESC LIMIT 8`,
+        id, id,
+      ),
+    ]);
     setNode(record);
     if (record) {
       setTitle(record.title);
       setDescription(record.description ?? "");
+      let properties: Record<string, unknown> = {};
+      try {
+        const parsed: unknown = JSON.parse(record.properties_json || "{}");
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) properties = parsed as Record<string, unknown>;
+      } catch {
+        properties = {};
+      }
+      setReentryNote(typeof properties.reentryNote === "string" ? properties.reentryNote : "");
       setRelationships(await listNodeRelationships(db, record.id));
+      setLatestSession(sessions.find((session) => session.nodeId === record.id) ?? null);
+      setRecentEvents(events);
     }
   }, [db, id]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
   const save = async () => {
     try {
-      await updateNode(db, id, { title, description });
+      await updateNode(db, id, { title, description, reentryNote });
       setEditing(false);
       setMessage("Changes saved locally.");
       setError(null);
@@ -44,6 +84,29 @@ export default function NodeDetailScreen() {
       setError(cause instanceof Error ? cause.message : "Could not save item.");
     }
   };
+  const startFocus = async () => {
+    try {
+      await startLocalSession(db, { nodeId: id, title: node?.title ?? "Untitled", mode: "focus" });
+      setMessage("Focus session started and saved on this phone.");
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not start a focus session.");
+    }
+  };
+
+  const resumeLastSession = async () => {
+    if (!latestSession || latestSession.status !== "paused") return;
+    try {
+      await transitionLocalSession(db, latestSession.id, { action: "resume", mode: "focus", at: new Date().toISOString() });
+      setMessage("Previous session resumed.");
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not resume the previous session.");
+    }
+  };
+
   const restore = async () => {
     try {
       await restoreNode(db, id);
@@ -81,13 +144,27 @@ export default function NodeDetailScreen() {
         <TextInput value={title} onChangeText={setTitle} style={styles.titleInput} placeholder="Title" placeholderTextColor="#77757D" />
         <Text style={styles.label}>DESCRIPTION / CONTENT</Text>
         <TextInput value={description} onChangeText={setDescription} multiline style={styles.bodyInput} placeholder="Add context, notes or details…" placeholderTextColor="#77757D" />
+        <Text style={styles.label}>WHERE YOU LEFT OFF · RE-ENTRY NOTE</Text>
+        <TextInput value={reentryNote} onChangeText={setReentryNote} multiline style={styles.bodyInput} placeholder="What were you exploring? What should you do or read next?" placeholderTextColor="#77757D" />
         <View style={styles.actions}>
           <Pressable onPress={() => void save()} style={styles.primary}><Text style={styles.primaryText}>Save changes</Text></Pressable>
-          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
+          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); setReentryNote(typeof JSON.parse(node.properties_json || "{}").reentryNote === "string" ? JSON.parse(node.properties_json || "{}").reentryNote as string : ""); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
         </View>
       </> : <>
         <Text style={styles.heading}>{node.title}</Text>
         {node.description ? <Text style={styles.body}>{node.description}</Text> : <Text style={styles.muted}>No description yet.</Text>}
+        <View style={styles.actions}>
+          <Pressable onPress={() => void startFocus()} style={styles.primary}><Text style={styles.primaryText}>Start focus</Text></Pressable>
+        </View>
+        <View style={styles.contextCard}>
+          <Text style={styles.sectionTitle}>Where you left off</Text>
+          {reentryNote ? <Text style={styles.body}>{reentryNote}</Text> : <Text style={styles.muted}>Add a short re-entry note while editing to remember the next step.</Text>}
+          {latestSession ? <>
+            <Text style={styles.contextMeta}>Last session · {latestSession.status.toUpperCase()} · {new Date(latestSession.startedAt).toLocaleString()}</Text>
+            <Text style={styles.contextMeta}>{formatSessionDuration(latestSession, nowMs)} recorded</Text>
+            {latestSession.status === "paused" ? <Pressable onPress={() => void resumeLastSession()} style={styles.secondary}><Text style={styles.secondaryText}>Resume previous session</Text></Pressable> : null}
+          </> : <Text style={styles.contextMeta}>No tracking sessions recorded for this item yet.</Text>}
+        </View>
         <View style={styles.actions}>
           {node.status === "active" ? <>
             <Pressable onPress={() => setEditing(true)} style={styles.primary}><Text style={styles.primaryText}>Edit item</Text></Pressable>
@@ -102,6 +179,11 @@ export default function NodeDetailScreen() {
         <Text style={styles.metaText}>Updated {new Date(node.updated_at).toLocaleString()}</Text>
         <Text style={styles.metaText}>ID {node.id}</Text>
       </View>
+      <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Recent activity</Text><Text style={styles.count}>{recentEvents.length}</Text></View>
+      {recentEvents.length ? recentEvents.map((event) => <View key={event.id} style={styles.eventRow}>
+        <Text style={styles.eventTitle}>{event.event_type.replace(/_/g, " ")}</Text>
+        <Text style={styles.metaText}>{new Date(event.occurred_at).toLocaleString()}</Text>
+      </View>) : <Text style={styles.muted}>Activity history will appear here as you work with this item.</Text>}
       <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Relationships</Text><Text style={styles.count}>{relationships.length}</Text></View>
       {relationships.length ? relationships.map((item) => <Pressable key={item.id} onPress={() => router.push(`/node/${item.relatedNodeId}`)} style={styles.relationship}>
         <Text style={styles.direction}>{item.direction === "outgoing" ? "TO" : "FROM"}</Text>
@@ -133,6 +215,10 @@ const styles = StyleSheet.create({
   secondaryText: { color: "#D9B77E", fontSize: 10, fontWeight: "700" },
   archiveText: { color: "#C98D83", fontSize: 10, fontWeight: "700" },
   metaCard: { backgroundColor: "#1C1B21", borderRadius: 11, padding: 12, gap: 5, borderWidth: 1, borderColor: "#34323A" },
+  contextCard: { backgroundColor: "#242329", borderRadius: 13, padding: 14, gap: 8, borderWidth: 1, borderColor: "#4A4238" },
+  contextMeta: { color: "#A7A1A9", fontSize: 10, lineHeight: 15 },
+  eventRow: { backgroundColor: "#1C1B21", borderRadius: 9, padding: 10, gap: 4, borderWidth: 1, borderColor: "#34323A" },
+  eventTitle: { color: "#EAE5DC", fontSize: 11, fontWeight: "600", textTransform: "capitalize" },
   metaText: { color: "#85828B", fontSize: 8 },
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8 },
   sectionTitle: { color: "#EAE5DC", fontSize: 14, fontWeight: "700" },
