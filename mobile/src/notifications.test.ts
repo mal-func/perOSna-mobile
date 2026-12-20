@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SQLiteDatabase } from "expo-sqlite";
+
+const notificationMocks = vi.hoisted(() => ({
+  getPermissionsAsync: vi.fn(),
+  setNotificationChannelAsync: vi.fn(),
+  getAllScheduledNotificationsAsync: vi.fn(),
+  scheduleNotificationAsync: vi.fn(),
+  cancelScheduledNotificationAsync: vi.fn(),
+}));
+
+vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
+vi.mock("expo-notifications", () => ({
+  ...notificationMocks,
+  AndroidImportance: { HIGH: 4 },
+  SchedulableTriggerInputTypes: { DATE: "date" },
+}));
+
+import { reconcileScheduledReminders } from "./notifications";
+
+type ReminderRow = {
+  id: string;
+  occurrence_id: string | null;
+  fire_at: string;
+  status: string;
+  delivery_channel: string;
+  title: string | null;
+};
+
+class ReminderDatabase {
+  rows: ReminderRow[] = [];
+  statements: Array<{ sql: string; values: unknown[] }> = [];
+
+  async getAllAsync<T>(): Promise<T[]> {
+    return this.rows as T[];
+  }
+
+  async runAsync(sql: string, ...values: unknown[]): Promise<{ changes: number }> {
+    this.statements.push({ sql, values });
+    return { changes: 1 };
+  }
+
+  async withTransactionAsync<T>(callback: () => Promise<T>): Promise<T> {
+    return callback();
+  }
+
+  asDatabase(): SQLiteDatabase {
+    return this as unknown as SQLiteDatabase;
+  }
+}
+
+describe("local reminder lifecycle recovery", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    notificationMocks.getPermissionsAsync.mockResolvedValue({ granted: true });
+    notificationMocks.setNotificationChannelAsync.mockResolvedValue(undefined);
+    notificationMocks.getAllScheduledNotificationsAsync.mockResolvedValue([]);
+    notificationMocks.scheduleNotificationAsync.mockResolvedValue("native-reminder-1");
+    notificationMocks.cancelScheduledNotificationAsync.mockResolvedValue(undefined);
+  });
+
+  it("recreates a future reminder missing from the native scheduler", async () => {
+    const db = new ReminderDatabase();
+    db.rows = [{
+      id: "reminder-1",
+      occurrence_id: "occurrence-1",
+      fire_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+      status: "scheduled",
+      delivery_channel: "expo:old-native-id",
+      title: "Read a paper",
+    }];
+
+    await reconcileScheduledReminders(db.asDatabase());
+
+    expect(notificationMocks.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.objectContaining({ title: "Read a paper", data: { occurrenceId: "occurrence-1", reminderId: "reminder-1" } }),
+      trigger: expect.objectContaining({ type: "date" }),
+    }));
+    expect(db.statements.some((item) => item.sql.includes("delivery_channel = ?") && item.values.includes("expo:native-reminder-1"))).toBe(true);
+    expect(db.statements.some((item) => item.sql.includes("reminder_delivery_reconciled"))).toBe(true);
+  });
+
+  it("does not prompt or alter local reminder intent when permission is denied", async () => {
+    notificationMocks.getPermissionsAsync.mockResolvedValue({ granted: false });
+    const db = new ReminderDatabase();
+    db.rows = [{
+      id: "reminder-1",
+      occurrence_id: "occurrence-1",
+      fire_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+      status: "scheduled",
+      delivery_channel: "local_notification",
+      title: "Read a paper",
+    }];
+
+    await reconcileScheduledReminders(db.asDatabase());
+
+    expect(notificationMocks.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expect(db.statements).toHaveLength(0);
+  });
+
+  it("marks elapsed reminders due without trying to schedule them", async () => {
+    const db = new ReminderDatabase();
+    db.rows = [{
+      id: "reminder-1",
+      occurrence_id: "occurrence-1",
+      fire_at: new Date(Date.now() - 60_000).toISOString(),
+      status: "scheduled",
+      delivery_channel: "expo:missing-id",
+      title: "Read a paper",
+    }];
+
+    await reconcileScheduledReminders(db.asDatabase());
+
+    expect(notificationMocks.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expect(db.statements.some((item) => item.sql.includes("status = 'due'"))).toBe(true);
+    expect(db.statements.some((item) => item.sql.includes("reminder_became_due"))).toBe(true);
+  });
+
+  it("keeps app startup safe if the native notification subsystem is unavailable", async () => {
+    notificationMocks.getPermissionsAsync.mockRejectedValue(new Error("native module unavailable"));
+    const db = new ReminderDatabase();
+    db.rows = [{
+      id: "reminder-1",
+      occurrence_id: "occurrence-1",
+      fire_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+      status: "scheduled",
+      delivery_channel: "local_notification",
+      title: "Read a paper",
+    }];
+
+    await expect(reconcileScheduledReminders(db.asDatabase())).resolves.toBeUndefined();
+    expect(db.statements).toHaveLength(0);
+  });
+});
