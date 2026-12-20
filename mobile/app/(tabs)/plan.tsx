@@ -248,8 +248,12 @@ export default function PlanScreen() {
     try {
       if (!item.scheduledStartAt) throw new Error("This occurrence has no scheduled time for a reminder.");
       const fireAt = new Date(Date.parse(item.scheduledStartAt) - 10 * 60 * 1000).toISOString();
-      await scheduleOccurrenceReminder(db, item, nodes.find((node) => node.id === item.nodeId)?.title ?? "PerOSna reminder", fireAt);
-      setMessage("Local reminder scheduled for 10 minutes before this occurrence.");
+      const delivery = await scheduleOccurrenceReminder(db, item, nodes.find((node) => node.id === item.nodeId)?.title ?? "PerOSna reminder", fireAt);
+      setMessage(delivery === "scheduled"
+        ? "Local reminder scheduled for 10 minutes before this occurrence."
+        : delivery === "permission_denied"
+          ? "Reminder saved on this phone, but notifications are disabled. Allow notifications in Android settings; PerOSna will retry scheduling when the app opens."
+          : "Reminder saved on this phone, but Android could not schedule its notification. PerOSna will retry when the app opens.");
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not schedule reminder.");
