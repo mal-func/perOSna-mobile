@@ -16,7 +16,7 @@ vi.mock("expo-notifications", () => ({
   SchedulableTriggerInputTypes: { DATE: "date" },
 }));
 
-import { reconcileScheduledReminders } from "./notifications";
+import { markReminderOpened, reconcileScheduledReminders } from "./notifications";
 
 type ReminderRow = {
   id: string;
@@ -35,8 +35,16 @@ class ReminderDatabase {
     return this.rows as T[];
   }
 
+  async getFirstAsync<T>(_sql: string, ...values: unknown[]): Promise<T | null> {
+    return (this.rows.find((row) => row.id === values[0]) as T | undefined) ?? null;
+  }
+
   async runAsync(sql: string, ...values: unknown[]): Promise<{ changes: number }> {
     this.statements.push({ sql, values });
+    if (sql.includes("UPDATE reminders SET status = 'delivered'")) {
+      const row = this.rows.find((item) => item.id === values[1]);
+      if (row) row.status = "delivered";
+    }
     return { changes: 1 };
   }
 
@@ -114,6 +122,24 @@ describe("local reminder lifecycle recovery", () => {
     expect(notificationMocks.scheduleNotificationAsync).not.toHaveBeenCalled();
     expect(db.statements.some((item) => item.sql.includes("status = 'due'"))).toBe(true);
     expect(db.statements.some((item) => item.sql.includes("reminder_became_due"))).toBe(true);
+  });
+
+  it("records notification opens in local history exactly once", async () => {
+    const db = new ReminderDatabase();
+    db.rows = [{
+      id: "reminder-1",
+      occurrence_id: "occurrence-1",
+      fire_at: new Date(Date.now() - 60_000).toISOString(),
+      status: "due",
+      delivery_channel: "expo:native-id",
+      title: "Read a paper",
+    }];
+
+    await markReminderOpened(db.asDatabase(), "reminder-1");
+    await markReminderOpened(db.asDatabase(), "reminder-1");
+
+    expect(db.rows[0].status).toBe("delivered");
+    expect(db.statements.filter((item) => item.sql.includes("reminder_opened"))).toHaveLength(1);
   });
 
   it("keeps app startup safe if the native notification subsystem is unavailable", async () => {
