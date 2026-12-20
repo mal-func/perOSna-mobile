@@ -231,7 +231,7 @@ describe("encrypted backup against real SQLite", () => {
 
     const secondImport = await importEncryptedLocalBackup(target.asExpoDatabase(), encrypted, "correct horse battery staple");
     expect(secondImport.inserted).toBe(0);
-    expect(secondImport.skipped).toBe(result.inserted);
+    expect(secondImport.skipped).toBe(result.inserted + result.skipped);
   });
 
   it("creates hierarchy items transactionally and ranks areas by nested activity", async () => {
@@ -239,7 +239,20 @@ describe("encrypted backup against real SQLite", () => {
     const research = await createNode(db.asExpoDatabase(), { title: "Research", nodeType: "life_area" });
     const health = await createNode(db.asExpoDatabase(), { title: "Health", nodeType: "life_area" });
     const subject = await createNode(db.asExpoDatabase(), { title: "Memory", nodeType: "subject", parentId: research });
-    await createNode(db.asExpoDatabase(), { title: "Read a paper", nodeType: "task", parentId: subject });
+    const task = await createNode(db.asExpoDatabase(), { title: "Read a paper", nodeType: "task", parentId: subject });
+    const now = new Date().toISOString();
+    await db.runAsync(
+      `INSERT INTO tracking_sessions
+        (id, node_id, title, status, started_at, ended_at, current_state_since, created_at, updated_at)
+        VALUES ('area-session', ?, 'Read a paper', 'completed', ?, ?, NULL, ?, ?)`,
+      task, now, now, now, now,
+    );
+    await db.runAsync(
+      `INSERT INTO domain_events
+        (id, event_type, entity_type, entity_id, node_id, session_id, occurred_at, recorded_at)
+        VALUES ('area-session-event', 'session_completed', 'session', 'area-session', ?, 'area-session', ?, ?)`,
+      task, now, now,
+    );
 
     const areas = await listExploreAreas(db.asExpoDatabase());
     expect(areas.map((area) => area.id)).toEqual([research, health]);
