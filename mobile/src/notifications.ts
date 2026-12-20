@@ -74,7 +74,7 @@ export async function scheduleOccurrenceReminder(
   }
 
   const notificationId = await Notifications.scheduleNotificationAsync({
-    content: { title, body: "Your planned activity is coming up in 10 minutes.", sound: "default", data: { occurrenceId: occurrence.id } },
+    content: { title, body: "Your planned activity is coming up in 10 minutes.", sound: "default", data: { occurrenceId: occurrence.id, nodeId: occurrence.nodeId } },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: fireDate,
@@ -151,8 +151,9 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
       status: string;
       delivery_channel: string;
       title: string | null;
+      node_id: string | null;
     }>(
-      `SELECT r.id, r.occurrence_id, r.fire_at, r.status, r.delivery_channel, n.title
+      `SELECT r.id, r.occurrence_id, r.fire_at, r.status, r.delivery_channel, n.title, COALESCE(o.node_id, s.node_id) AS node_id
          FROM reminders r
          LEFT JOIN task_occurrences o ON o.id = r.occurrence_id
          LEFT JOIN planning_schedules s ON s.id = r.schedule_id
@@ -200,7 +201,7 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
             title: row.title ?? "PerOSna reminder",
             body: "Your planned activity is coming up in 10 minutes.",
             sound: "default",
-            data: { occurrenceId: row.occurrence_id, reminderId: row.id },
+            data: { occurrenceId: row.occurrence_id, reminderId: row.id, nodeId: row.node_id },
           },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
