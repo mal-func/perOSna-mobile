@@ -5,7 +5,9 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4 } from "./schema";
 
 let randomSeed = 0;
+let randomUUIDSeed = 0;
 vi.mock("expo-crypto", () => ({
+  randomUUID: () => `00000000-0000-4000-8000-${(++randomUUIDSeed).toString(16).padStart(12, "0")}`,
   getRandomBytes: (size: number) => {
     const seed = ++randomSeed;
     return Uint8Array.from({ length: size }, (_, index) => (seed + index) & 0xff);
@@ -199,6 +201,7 @@ describe("encrypted backup against real SQLite", () => {
   afterEach(() => {
     while (databases.length) databases.pop()?.close();
     randomSeed = 0;
+    randomUUIDSeed = 0;
   });
   const database = () => {
     const db = createDatabase();
