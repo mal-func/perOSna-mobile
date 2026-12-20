@@ -28,10 +28,13 @@ export async function exportLocalBackup(db: SQLiteDatabase): Promise<string> {
     snapshot = tables;
   });
 
-  // Native notification identifiers are device-local and cannot be restored on another installation.
+  // Native notification identifiers are device-local. Preserve the user's
+  // reminder intent but clear the OS identifier so the receiving installation
+  // can schedule it again after permission is granted.
   snapshot.reminders = (snapshot.reminders ?? []).map((row) => ({
-    ...row, delivery_channel: "local_notification",
-    status: row.status === "scheduled" ? "cancelled" : row.status,
+    ...row,
+    delivery_channel: "local_notification",
+    status: row.status === "failed" ? "scheduled" : row.status,
   }));
   return JSON.stringify({ format: "perosna-local-backup", version: 1, exportedAt: new Date().toISOString(), tables: snapshot } satisfies LocalBackup);
 }
