@@ -300,7 +300,11 @@ export async function listExploreAreas(db: SQLiteDatabase): Promise<ExploreArea[
               COUNT(DISTINCT s.id) AS session_count
          FROM area_descendants d
          LEFT JOIN domain_events e
-           ON e.node_id = d.node_id OR e.entity_id = d.node_id
+           ON (e.node_id = d.node_id OR e.entity_id = d.node_id)
+          AND e.event_type NOT IN (
+            'node_created', 'node_updated', 'node_archived', 'node_restored',
+            'relationship_created', 'relationship_deleted', 'relationship_updated'
+          )
          LEFT JOIN tracking_sessions s ON s.node_id = d.node_id
         GROUP BY d.area_id
      )
