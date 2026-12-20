@@ -73,7 +73,7 @@ describe("local reminder lifecycle recovery", () => {
     await reconcileScheduledReminders(db.asDatabase());
 
     expect(notificationMocks.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({
-      content: expect.objectContaining({ title: "Read a paper", data: { occurrenceId: "occurrence-1", reminderId: "reminder-1" } }),
+      content: expect.objectContaining({ title: "Read a paper", data: { occurrenceId: "occurrence-1", reminderId: "reminder-1", nodeId: null } }),
       trigger: expect.objectContaining({ type: "date" }),
     }));
     expect(db.statements.some((item) => item.sql.includes("delivery_channel = ?") && item.values.includes("expo:native-reminder-1"))).toBe(true);
