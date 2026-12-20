@@ -222,17 +222,24 @@ export async function listCurrentSessions(db: SQLiteDatabase): Promise<TrackingS
 
 }
 
-export async function listRecentSessions(db: SQLiteDatabase): Promise<TrackingSession[]> {
+export async function listRecentSessions(db: SQLiteDatabase, nodeId?: string): Promise<TrackingSession[]> {
   return withLocalDatabaseLock(async () => {
   const rows = await db.getAllAsync<SessionRow>(
     `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
             focus_group_id, persistent_background, inactivity_reviewed_at
        FROM tracking_sessions
+      WHERE (? IS NULL OR node_id = ?)
       ORDER BY started_at DESC LIMIT 100`,
+    nodeId ?? null, nodeId ?? null,
   );
   const segments = await db.getAllAsync<SegmentRow>(
     `SELECT id, session_id, mode, started_at, ended_at
-       FROM tracking_session_segments ORDER BY started_at ASC`,
+       FROM tracking_session_segments
+      WHERE session_id IN (
+        SELECT id FROM tracking_sessions WHERE (? IS NULL OR node_id = ?)
+      )
+      ORDER BY started_at ASC`,
+    nodeId ?? null, nodeId ?? null,
   );
   return attachCorrections(db, rows.map((row) => mapSession(row, segments)));
   });
