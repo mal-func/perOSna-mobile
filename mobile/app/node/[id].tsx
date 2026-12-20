@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { archiveNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, transitionLocalSession, updateNode, type LocalRelationship } from "../../src/db/repository";
+import { archiveNode, createNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, transitionLocalSession, updateNode, type LocalRelationship } from "../../src/db/repository";
 import type { TrackingSession } from "@perosna/domain";
 
 type NodeRecord = { id: string; node_type: string; title: string; description: string | null; properties_json: string; status: string; created_at: string; updated_at: string };
@@ -42,6 +42,8 @@ export default function NodeDetailScreen() {
   const [relationships, setRelationships] = useState<LocalRelationship[]>([]);
   const [latestSession, setLatestSession] = useState<TrackingSession | null>(null);
   const [recentEvents, setRecentEvents] = useState<RecentEvent[]>([]);
+  const [childTitle, setChildTitle] = useState("");
+  const [childType, setChildType] = useState("task");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -97,6 +99,18 @@ export default function NodeDetailScreen() {
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not start a focus session.");
+    }
+  };
+
+  const addConnectedItem = async () => {
+    try {
+      await createNode(db, { title: childTitle, nodeType: childType, parentId: id });
+      setChildTitle("");
+      setMessage("Connected item created locally.");
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create connected item.");
     }
   };
 
@@ -189,7 +203,25 @@ export default function NodeDetailScreen() {
         <Text style={styles.eventTitle}>{event.event_type.replace(/_/g, " ")}</Text>
         <Text style={styles.metaText}>{new Date(event.occurred_at).toLocaleString()}</Text>
       </View>) : <Text style={styles.muted}>Activity history will appear here as you work with this item.</Text>}
+      {node.status === "active" ? <View style={styles.contextCard}>
+        <Text style={styles.sectionTitle}>Add something under this item</Text>
+        <Text style={styles.muted}>Create a child item here. PerOSna will connect it to this parent in the hierarchy.</Text>
+        <View style={styles.childTypes}>
+          {(node.node_type === "life_area" ? ["activity", "subject", "pursuit", "note", "idea"] : ["action", "task", "note", "idea", "resource"]).map((type) =>
+            <Pressable key={type} onPress={() => setChildType(type)} style={[styles.childType, childType === type && styles.childTypeActive]}>
+              <Text style={[styles.childTypeText, childType === type && styles.childTypeTextActive]}>{titleCase(type)}</Text>
+            </Pressable>
+          )}
+        </View>
+        <TextInput value={childTitle} onChangeText={setChildTitle} style={styles.childInput} placeholder="Name the connected item…" placeholderTextColor="#77757D" returnKeyType="done" onSubmitEditing={() => void addConnectedItem()} />
+        <Pressable onPress={() => void addConnectedItem()} disabled={!childTitle.trim()} style={[styles.primary, !childTitle.trim() && styles.disabled]}>
+          <Text style={styles.primaryText}>Create connected item</Text>
+        </Pressable>
+      </View> : null}
       <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Relationships</Text><Text style={styles.count}>{relationships.length}</Text></View>
+      <Pressable onPress={() => router.push({ pathname: "/(tabs)/graph", params: { rootId: id } })} style={styles.manageConnections}>
+        <Text style={styles.manageConnectionsText}>Manage connections and relationship types</Text>
+      </Pressable>
       {relationships.length ? relationships.map((item) => <Pressable key={item.id} onPress={() => router.push(`/node/${item.relatedNodeId}`)} style={styles.relationship}>
         <Text style={styles.direction}>{item.direction === "outgoing" ? "TO" : "FROM"}</Text>
         <View style={{ flex: 1 }}>
@@ -222,6 +254,15 @@ const styles = StyleSheet.create({
   metaCard: { backgroundColor: "#1C1B21", borderRadius: 11, padding: 12, gap: 5, borderWidth: 1, borderColor: "#34323A" },
   contextCard: { backgroundColor: "#242329", borderRadius: 13, padding: 14, gap: 8, borderWidth: 1, borderColor: "#4A4238" },
   contextMeta: { color: "#A7A1A9", fontSize: 10, lineHeight: 15 },
+  childTypes: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  childType: { backgroundColor: "#302F36", borderRadius: 16, paddingHorizontal: 9, paddingVertical: 7 },
+  childTypeActive: { backgroundColor: "#4A3E2D", borderWidth: 1, borderColor: "#A78B5C" },
+  childTypeText: { color: "#B7B3BD", fontSize: 9 },
+  childTypeTextActive: { color: "#E5C995", fontWeight: "700" },
+  childInput: { backgroundColor: "#17161B", borderWidth: 1, borderColor: "#3A3841", borderRadius: 9, padding: 10, color: "#F4F1EA", fontSize: 12 },
+  disabled: { opacity: 0.4 },
+  manageConnections: { alignSelf: "flex-start", backgroundColor: "#302F36", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8 },
+  manageConnectionsText: { color: "#D9B77E", fontSize: 9, fontWeight: "700" },
   eventRow: { backgroundColor: "#1C1B21", borderRadius: 9, padding: 10, gap: 4, borderWidth: 1, borderColor: "#34323A" },
   eventTitle: { color: "#EAE5DC", fontSize: 11, fontWeight: "600", textTransform: "capitalize" },
   metaText: { color: "#85828B", fontSize: 8 },
