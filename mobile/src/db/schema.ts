@@ -1,4 +1,4 @@
-export const DATABASE_VERSION = 3;
+export const DATABASE_VERSION = 4;
 
 export const INITIAL_SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -328,4 +328,15 @@ CREATE TABLE IF NOT EXISTS sync_metadata (
 );
 
 PRAGMA user_version = 3;
+`;
+
+export const MIGRATION_4 = `
+-- Support fast activity-history lookups for node detail and Home's
+-- hierarchical life-area recency summaries.
+CREATE INDEX IF NOT EXISTS idx_domain_events_node_time
+  ON domain_events(node_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_domain_events_entity_id_time
+  ON domain_events(entity_id, occurred_at);
+
+PRAGMA user_version = 4;
 `;
