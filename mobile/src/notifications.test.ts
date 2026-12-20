@@ -97,6 +97,25 @@ describe("local reminder lifecycle recovery", () => {
     expect(db.statements.some((item) => item.values.includes("reminder_delivery_reconciled"))).toBe(true);
   });
 
+  it("reschedules a pending reminder restored from another device", async () => {
+    const db = new ReminderDatabase();
+    db.rows = [{
+      id: "restored-reminder",
+      occurrence_id: "occurrence-1",
+      fire_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+      status: "scheduled",
+      delivery_channel: "local_notification",
+      title: "Restored task",
+      node_id: "node-1",
+    }];
+
+    await reconcileScheduledReminders(db.asDatabase());
+
+    expect(notificationMocks.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.objectContaining({ title: "Restored task", data: expect.objectContaining({ reminderId: "restored-reminder", nodeId: "node-1" }) }),
+    }));
+  });
+
   it("does not prompt or alter local reminder intent when permission is denied", async () => {
     notificationMocks.getPermissionsAsync.mockResolvedValue({ granted: false });
     const db = new ReminderDatabase();
