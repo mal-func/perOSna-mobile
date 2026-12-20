@@ -19,6 +19,7 @@ type Row = Record<string, string | number | null>;
 
 class FakeSQLite {
   tables = new Map<string, Row[]>();
+  exclusiveTransactions = 0;
   columns = new Map<string, string[]>([
     ["memory_nodes", ["id", "owner_id", "node_type", "title", "description", "properties_json", "status", "created_at", "updated_at"]],
   ]);
@@ -54,6 +55,17 @@ class FakeSQLite {
     }
   }
 
+  async withExclusiveTransactionAsync<T>(callback: (transaction: FakeSQLite) => Promise<T>): Promise<T> {
+    this.exclusiveTransactions += 1;
+    const snapshot = structuredClone([...this.tables.entries()]);
+    try {
+      return await callback(this);
+    } catch (error) {
+      this.tables = new Map(snapshot);
+      throw error;
+    }
+  }
+
   asDatabase(): SQLiteDatabase {
     return this as unknown as SQLiteDatabase;
   }
@@ -78,6 +90,7 @@ describe("encrypted local backups", () => {
     const source = new FakeSQLite();
     source.tables.set("memory_nodes", [sampleNode]);
     const encrypted = await exportEncryptedLocalBackup(source.asDatabase(), "correct horse battery staple");
+    expect(source.exclusiveTransactions).toBe(1);
     expect(JSON.parse(encrypted).format).toBe("perosna-encrypted-backup");
 
     const target = new FakeSQLite();
