@@ -136,6 +136,25 @@ export async function cancelOccurrenceReminder(db: SQLiteDatabase, occurrenceId:
   });
 }
 
+export async function markReminderOpened(db: SQLiteDatabase, reminderId: string): Promise<void> {
+  const row = await db.getFirstAsync<{ occurrence_id: string | null; status: string }>(
+    "SELECT occurrence_id, status FROM reminders WHERE id = ?",
+    reminderId,
+  );
+  if (!row || row.status === "cancelled" || row.status === "dismissed" || row.status === "delivered") return;
+  const timestamp = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "UPDATE reminders SET status = 'delivered', updated_at = ? WHERE id = ?",
+      timestamp, reminderId,
+    );
+  });
+  await recordReminderEvent(db, {
+    reminderId, occurrenceId: row.occurrence_id, eventType: "reminder_opened",
+    status: "delivered", metadata: { openedAt: timestamp },
+  });
+}
+
 /**
  * Reconcile persisted reminder intent with Android/iOS scheduler state.
  * This is deliberately silent: app startup never prompts for permission.
