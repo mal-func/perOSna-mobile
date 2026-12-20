@@ -158,9 +158,9 @@ export default function NodeDetailScreen() {
       </> : <>
         <Text style={styles.heading}>{node.title}</Text>
         {node.description ? <Text style={styles.body}>{node.description}</Text> : <Text style={styles.muted}>No description yet.</Text>}
-        <View style={styles.actions}>
+        {node.status === "active" ? <View style={styles.actions}>
           <Pressable onPress={() => void startFocus()} style={styles.primary}><Text style={styles.primaryText}>Start focus</Text></Pressable>
-        </View>
+        </View> : null}
         <View style={styles.contextCard}>
           <Text style={styles.sectionTitle}>Where you left off</Text>
           {reentryNote ? <Text style={styles.body}>{reentryNote}</Text> : <Text style={styles.muted}>Add a short re-entry note while editing to remember the next step.</Text>}
