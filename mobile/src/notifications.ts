@@ -72,9 +72,10 @@ export async function scheduleOccurrenceReminder(
   if (previous?.delivery_channel.startsWith("expo:")) {
     await cancelIfScheduled(previous.delivery_channel.slice(5));
   }
+  const reminderId = previous?.id ?? uuid();
 
   const notificationId = await Notifications.scheduleNotificationAsync({
-    content: { title, body: "Your planned activity is coming up in 10 minutes.", sound: "default", data: { occurrenceId: occurrence.id, nodeId: occurrence.nodeId } },
+    content: { title, body: "Your planned activity is coming up in 10 minutes.", sound: "default", data: { occurrenceId: occurrence.id, nodeId: occurrence.nodeId, reminderId } },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: fireDate,
@@ -82,7 +83,6 @@ export async function scheduleOccurrenceReminder(
     },
   });
   const timestamp = new Date().toISOString();
-  const reminderId = previous?.id ?? uuid();
   try {
     await db.withTransactionAsync(async () => {
       if (previous) {
