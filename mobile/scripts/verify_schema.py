@@ -159,6 +159,75 @@ def main() -> None:
         ("event-1",),
     )
 
+    # The Home overview must rank life areas by activity anywhere in their
+    # nested hierarchy, not alphabetically or by a stale hard-coded list.
+    for node_id, node_type, title in (
+        ("area-research", "life_area", "Research"),
+        ("area-health", "life_area", "Health"),
+        ("nested-subject", "subject", "Memory"),
+        ("nested-task", "task", "Read paper"),
+    ):
+        db.execute(
+            """INSERT INTO memory_nodes(id, node_type, title, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (node_id, node_type, title, now, now),
+        )
+    db.execute(
+        """INSERT INTO memory_relationships
+           (id, source_id, target_id, relationship_type, created_at)
+           VALUES (?, ?, ?, 'contains', ?)""",
+        ("area-link", "area-research", "nested-subject", now),
+    )
+    db.execute(
+        """INSERT INTO memory_relationships
+           (id, source_id, target_id, relationship_type, created_at)
+           VALUES (?, ?, ?, 'contains', ?)""",
+        ("nested-link", "nested-subject", "nested-task", now),
+    )
+    db.execute(
+        """INSERT INTO domain_events
+           (id, event_type, entity_type, entity_id, node_id, occurred_at, recorded_at)
+           VALUES (?, 'session_completed', 'session', ?, ?, ?, ?)""",
+        ("nested-event", "nested-session", "nested-task", now, now),
+    )
+    db.execute(
+        """INSERT INTO tracking_sessions
+           (id, node_id, title, status, started_at, ended_at, created_at, updated_at)
+           VALUES (?, ?, ?, 'completed', ?, ?, ?, ?)""",
+        ("nested-session", "nested-task", "Read paper", now, now, now, now),
+    )
+    area_usage = db.execute(
+        """WITH RECURSIVE area_descendants(area_id, node_id) AS (
+             SELECT id, id FROM memory_nodes
+              WHERE node_type = 'life_area' AND status = 'active'
+             UNION
+             SELECT d.area_id, r.target_id
+               FROM area_descendants d
+               JOIN memory_relationships r
+                 ON r.source_id = d.node_id AND r.relationship_type = 'contains'
+               JOIN memory_nodes child ON child.id = r.target_id AND child.status = 'active'
+           ),
+           area_usage AS (
+             SELECT d.area_id,
+                    MAX(e.occurred_at) AS last_activity_at,
+                    COUNT(DISTINCT s.id) AS session_count
+               FROM area_descendants d
+               LEFT JOIN domain_events e
+                 ON e.node_id = d.node_id OR e.entity_id = d.node_id
+               LEFT JOIN tracking_sessions s ON s.node_id = d.node_id
+              GROUP BY d.area_id
+           )
+           SELECT a.id, u.last_activity_at, COALESCE(u.session_count, 0)
+             FROM memory_nodes a
+             LEFT JOIN area_usage u ON u.area_id = a.id
+            WHERE a.node_type = 'life_area' AND a.status = 'active'
+            ORDER BY (u.last_activity_at IS NULL) ASC,
+                     u.last_activity_at DESC, u.session_count DESC,
+                     a.title COLLATE NOCASE"""
+    ).fetchall()
+    assert area_usage[0] == ("area-research", now, 1)
+    assert area_usage[1][0] == "area-health"
+
     # Exercise a file-backed database as well as the in-memory schema. This
     # catches assumptions that only hold for a single connection and verifies
     # that committed local state survives closing and reopening the database.
