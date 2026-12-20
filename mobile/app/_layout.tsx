@@ -3,7 +3,7 @@ import { Stack, useRouter } from "expo-router";
 import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
 import * as Notifications from "expo-notifications";
 import { initializeDatabase } from "../src/db/initialize";
-import { reconcileScheduledReminders } from "../src/notifications";
+import { markReminderOpened, reconcileScheduledReminders } from "../src/notifications";
 
 async function initializeLocalApp(db: Parameters<typeof initializeDatabase>[0]): Promise<void> {
   await initializeDatabase(db);
@@ -20,7 +20,10 @@ function NotificationNavigation() {
       const identifier = response.notification.request.identifier;
       if (handledResponse.current === identifier) return;
       handledResponse.current = identifier;
-      const data = response.notification.request.content.data as { nodeId?: unknown; occurrenceId?: unknown };
+      const data = response.notification.request.content.data as { nodeId?: unknown; occurrenceId?: unknown; reminderId?: unknown };
+      if (typeof data.reminderId === "string") {
+        await markReminderOpened(db, data.reminderId);
+      }
       let nodeId = typeof data.nodeId === "string" ? data.nodeId : null;
       if (!nodeId && typeof data.occurrenceId === "string") {
         const occurrence = await db.getFirstAsync<{ node_id: string }>(
