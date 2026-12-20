@@ -34,9 +34,11 @@ npm run mobile:android
 - **Data:** passphrase-encrypted backup export and non-destructive merge restore.
 - **Node details:** edit, archive, restore, and inspect connected relationships.
 
-All records are stored locally in SQLite. Tracking, planning and recurrence rules use the shared TypeScript domain package. SQLite repositories and React Native screens are mobile-specific adapters.
+All records are stored locally in SQLite. The database is the source of truth; screens read from local repositories and domain logic does not require a network request. Home does not automatically attempt authentication or synchronization. The sign-in and sync adapters are retained as dormant future integration points, not prerequisites for using the phone app.
 
-Backups use PBKDF2-SHA256 to derive a key and XChaCha20-Poly1305 authenticated encryption. The passphrase is not stored by the app. Native notification identifiers are device-specific and are not reactivated by restoring a backup.
+Tracking, planning and recurrence rules use the shared TypeScript domain package. SQLite repositories and React Native screens are mobile-specific adapters. Local mutations and their domain-event/change-log records are written transactionally. Stable UUIDs and append-only history are retained so a later sync layer can build on this data without replacing local behaviour.
+
+Backups use PBKDF2-SHA256 to derive a key and XChaCha20-Poly1305 authenticated encryption. Export reads a consistent SQLite snapshot. The passphrase is not stored by the app. Native notification identifiers are device-specific and are not reactivated by restoring a backup. Restore is a non-destructive merge: existing records are never overwritten.
 
 ## Verification
 
@@ -50,13 +52,21 @@ cd mobile && npx expo install --check && npx expo-doctor
 
 GitHub Actions additionally generates an Android native project and builds an ARM64 debug APK.
 
-## Remaining before production
+## Offline-only release gates
 
-- Full recurrence definition editing (frequency, interval, weekdays, time, and date bounds) and calendar-to-plan editing flows.
-- Spatial graph layout and richer relationship-property editing.
-- Authenticated sync transport/server adapter, durable conflict persistence/resolution, and web-app integration. The local change log is a sync foundation, not a working sync client.
-- Automated encrypted-backup round-trip, wrong-passphrase, malformed-file, and large-backup tests.
-- Broader mobile UI and persistence tests, physical Android device/emulator interaction, and notification delivery verification.
-- Cross-platform parity checks against the complete backend integration suite.
+Cloud authentication and synchronization are intentionally deferred. They are not part of the offline-only acceptance criteria.
 
-The implemented local workflows do not require a hosted backend. This branch is not yet a production-ready release.
+Before calling the phone-only app production-ready, complete and verify:
+
+- Real SQLite integration tests for fresh install, sequential migrations, transaction rollback, foreign-key integrity, close/reopen persistence, and idempotent operations.
+- Encrypted backup/restore round-trip tests against a real SQLite database, including wrong passphrase, malformed input, duplicate records, interrupted restore, and larger datasets.
+- End-to-end native Android checks for first launch without network, create/edit/archive/link flows, tracking across app backgrounding and process restart, planning/recurrence, local reminders, and backup recovery.
+- Notification permission denial, reboot/rescheduling behaviour, and Android notification delivery on a physical device.
+- Usability and completeness checks for contextual search/creation, hierarchy navigation, relationship editing, timeline history/corrections, and the re-entry context needed to resume an older pursuit.
+- A signed Android release build and installation/update test after the debug build and device checks pass.
+
+## Future synchronization boundary
+
+The existing sync code is not required for this milestone and should not be treated as verified. When synchronization is resumed, it must remain an optional adapter over the local database and append-only operation history. It must never make local reads or writes wait for the server, and a server acknowledgement must never be confused with local persistence. The web client and FastAPI backend remain intact as future integration targets.
+
+The product goal is continuity across pursuits: retain what the user is doing, where they left off, what they discovered, and how activities, subjects, resources and ideas connect. Search, capture, editing, tracking, planning, timeline history and context restoration must remain useful without AI or network access.
