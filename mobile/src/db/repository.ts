@@ -652,6 +652,9 @@ export async function updateNode(
     creator?: string | null;
     personRole?: string | null;
     personContext?: string | null;
+    preferredContact?: string | null;
+    lastContactDate?: string | null;
+    followUpDate?: string | null;
     eventDate?: string | null;
     dueDate?: string | null;
     milestoneStatus?: "planned" | "achieved" | "celebrated" | "cancelled" | null;
@@ -667,6 +670,14 @@ export async function updateNode(
     const parsed = new Date(`${date}T00:00:00.000Z`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
       throw new Error("Due date must be a valid calendar date in YYYY-MM-DD format.");
+    }
+  }
+  for (const [label, value] of [["Last contact date", changes.lastContactDate], ["Follow-up date", changes.followUpDate]] as const) {
+    if (!value || !value.trim()) continue;
+    const date = value.trim();
+    const parsed = new Date(`${date}T00:00:00.000Z`);
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+      throw new Error(`${label} must be a valid calendar date in YYYY-MM-DD format.`);
     }
   }
   if (changes.milestoneStatus !== undefined && changes.milestoneStatus !== null
@@ -708,7 +719,8 @@ export async function updateNode(
     }
     const metadata: Record<string, string | null | undefined> = {
       resourceUrl: changes.resourceUrl, source: changes.source, creator: changes.creator,
-      personRole: changes.personRole, personContext: changes.personContext,
+      personRole: changes.personRole, personContext: changes.personContext, preferredContact: changes.preferredContact,
+      lastContactDate: changes.lastContactDate, followUpDate: changes.followUpDate,
       eventDate: changes.eventDate, dueDate: changes.dueDate, milestoneStatus: changes.milestoneStatus, milestoneReflection: changes.milestoneReflection, eventLocation: changes.eventLocation, placeAddress: changes.placeAddress,
     };
     for (const [key, value] of Object.entries(metadata)) {
