@@ -390,6 +390,19 @@ describe("hierarchy navigation reads", () => {
     })).rejects.toThrow(/require deadlineAt/);
   });
 
+  it("continues local search beyond the first result page without duplicates", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    for (let index = 0; index < 105; index += 1) {
+      await createNode(expo, { title: "Pagination result " + String(index).padStart(3, "0"), nodeType: "note" });
+    }
+    const first = await searchLocalNodes(expo, "pagination", { limit: 100, offset: 0 });
+    const second = await searchLocalNodes(expo, "pagination", { limit: 100, offset: 100 });
+    expect(first).toHaveLength(100);
+    expect(second).toHaveLength(5);
+    expect(new Set([...first, ...second].map((item) => item.id)).size).toBe(105);
+  });
+
   it("searches locally within a hierarchy branch without leaking sibling areas", async () => {
     const db = createDatabase();
     const expo = db.asExpoDatabase();
