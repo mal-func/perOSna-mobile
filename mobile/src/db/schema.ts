@@ -427,5 +427,20 @@ export const MIGRATION_6 = `
 -- Session-specific context is distinct from the durable context on its node.
 ALTER TABLE tracking_sessions ADD COLUMN context_note TEXT;
 
+-- Small local resource files are stored in SQLite so encrypted backups remain
+-- self-contained and restore does not depend on app-private filesystem paths.
+CREATE TABLE IF NOT EXISTS node_attachments (
+  id TEXT PRIMARY KEY NOT NULL,
+  owner_id TEXT NOT NULL DEFAULT 'local-user',
+  node_id TEXT NOT NULL REFERENCES memory_nodes(id) ON DELETE CASCADE,
+  file_name TEXT NOT NULL CHECK (length(trim(file_name)) > 0),
+  mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+  size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
+  content_base64 TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_node_attachments_node
+  ON node_attachments(owner_id, node_id, created_at DESC);
+
 PRAGMA user_version = 6;
 `;
