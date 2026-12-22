@@ -498,6 +498,23 @@ describe("hierarchy navigation reads", () => {
     expect(noMatch.items).toEqual([]);
   });
 
+  it("returns typed workspace metadata for people and milestones", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    const person = await createNode(expo, { title: "Collaborator", nodeType: "person" });
+    const milestone = await createNode(expo, { title: "Submit paper", nodeType: "event" });
+    await updateNode(expo, person, { title: "Collaborator", preferredContact: "Email", followUpDate: "2027-01-05" });
+    await updateNode(expo, milestone, { title: "Submit paper", eventDate: "2027-02-01", milestoneStatus: "planned" });
+    const people = await listWorkspaceNodes(expo, ["person"], { query: "collaborator" });
+    const milestones = await listWorkspaceNodes(expo, ["event"], { query: "submit paper" });
+    expect(JSON.parse(people.items[0]!.properties_json)).toMatchObject({
+      preferredContact: "Email", followUpDate: "2027-01-05",
+    });
+    expect(JSON.parse(milestones.items[0]!.properties_json)).toMatchObject({
+      eventDate: "2027-02-01", milestoneStatus: "planned",
+    });
+  });
+
   it("continues local search beyond the first result page without duplicates", async () => {
     const db = createDatabase();
     const expo = db.asExpoDatabase();
