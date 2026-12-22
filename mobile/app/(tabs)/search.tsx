@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
+import { searchLocalNodes } from "../../src/db/repository";
 
 type SearchResult = {
   id: string;
@@ -24,6 +25,9 @@ const TYPE_LABELS: Record<string, string> = {
 export default function SearchScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
+  const { scopeNodeId: scopeParam } = useLocalSearchParams<{ scopeNodeId?: string }>();
+  const scopeNodeId = typeof scopeParam === "string" ? scopeParam : undefined;
+  const [scopeTitle, setScopeTitle] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [selected, setSelected] = useState<SearchResult | null>(null);
@@ -33,6 +37,23 @@ export default function SearchScreen() {
   const [error, setError] = useState<string | null>(null);
   const searchRevision = useRef(0);
   const relationshipRevision = useRef(0);
+
+  useEffect(() => {
+    let current = true;
+    if (!scopeNodeId) {
+      setScopeTitle(null);
+      return () => { current = false; };
+    }
+    void db.getFirstAsync<{ title: string }>(
+      "SELECT title FROM memory_nodes WHERE id = ?",
+      scopeNodeId,
+    ).then((row) => {
+      if (current) setScopeTitle(row?.title ?? "Unavailable item");
+    }).catch(() => {
+      if (current) setScopeTitle("Unavailable item");
+    });
+    return () => { current = false; };
+  }, [db, scopeNodeId]);
 
   const runSearch = useCallback(async (term: string, archived: boolean) => {
     const requestId = ++searchRevision.current;
@@ -48,19 +69,11 @@ export default function SearchScreen() {
     }
     setLoading(true);
     try {
-      const needle = normalized.toLocaleLowerCase();
-      const rows = await db.getAllAsync<SearchResult>(
-        `SELECT id, node_type, title, description, status, created_at, updated_at
-           FROM memory_nodes
-          WHERE (instr(lower(title), ?) > 0
-                 OR instr(lower(COALESCE(description, '')), ?) > 0
-                 OR instr(lower(properties_json), ?) > 0)
-            AND (? = 1 OR status = 'active')
-          ORDER BY CASE WHEN instr(lower(title), ?) > 0 THEN 0 ELSE 1 END,
-                   updated_at DESC, title COLLATE NOCASE
-          LIMIT 100`,
-        needle, needle, needle, archived ? 1 : 0, needle,
-      );
+      const rows = await searchLocalNodes(db, normalized, {
+        includeArchived: archived,
+        scopeNodeId,
+        limit: 100,
+      });
       if (requestId !== searchRevision.current) return;
       setResults(rows);
       setError(null);
@@ -75,7 +88,7 @@ export default function SearchScreen() {
     } finally {
       if (requestId === searchRevision.current) setLoading(false);
     }
-  }, [db, selected]);
+  }, [db, selected, scopeNodeId]);
 
   useFocusEffect(useCallback(() => {
     void runSearch(query, includeArchived);
@@ -123,6 +136,12 @@ export default function SearchScreen() {
       <Text style={styles.eyebrow}>GLOBAL + CONTEXTUAL DISCOVERY</Text>
       <Text style={styles.heading}>Search</Text>
       <Text style={styles.description}>Search across every stored node type, description and property. Open a result to inspect its connected relationships.</Text>
+      {scopeNodeId ? (
+        <View style={styles.scopeRow}>
+          <Text style={styles.scopeText}>Within {scopeTitle ?? "selected item"} and its descendants</Text>
+          <Pressable onPress={() => router.replace("/(tabs)/search")}><Text style={styles.clear}>Clear scope</Text></Pressable>
+        </View>
+      ) : null}
       <View style={styles.searchBox}>
         <Text style={styles.searchGlyph}>⌕</Text>
         <TextInput value={query} onChangeText={(value) => { setQuery(value); void runSearch(value, includeArchived); }}
@@ -190,6 +209,8 @@ const styles = StyleSheet.create({
   eyebrow: { color: "#D9B77E", fontSize: 9, letterSpacing: 1.8, fontWeight: "700" },
   heading: { color: "#F4F1EA", fontSize: 32, fontWeight: "700" },
   description: { color: "#96939B", fontSize: 12, lineHeight: 18 },
+  scopeRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, backgroundColor: "#242329", borderRadius: 9, paddingHorizontal: 11, paddingVertical: 9 },
+  scopeText: { color: "#D9B77E", fontSize: 10, flex: 1 },
   searchBox: { flexDirection: "row", alignItems: "center", gap: 9, backgroundColor: "#1C1B21", borderColor: "#46414A", borderWidth: 1, borderRadius: 13, paddingHorizontal: 12, minHeight: 50 },
   searchGlyph: { color: "#D9B77E", fontSize: 23 },
   searchInput: { flex: 1, color: "#F4F1EA", fontSize: 13, paddingVertical: 10 },
