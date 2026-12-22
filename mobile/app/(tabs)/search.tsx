@@ -74,7 +74,7 @@ export default function SearchScreen() {
       const rows = await searchLocalNodes(db, normalized, {
         includeArchived: archived,
         scopeNodeId,
-        limit: 100,
+        limit: 101,\n        offset: 0,
       });
       if (requestId !== searchRevision.current) return;
       setResults(rows);
