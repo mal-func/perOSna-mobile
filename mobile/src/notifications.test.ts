@@ -32,6 +32,7 @@ type ReminderRow = {
   delivery_channel: string;
   title: string | null;
   node_id?: string | null;
+  idempotency_key?: string | null;
 };
 
 class ReminderDatabase {
@@ -54,6 +55,14 @@ class ReminderDatabase {
     if (sql.includes("UPDATE reminders SET status = 'delivered'")) {
       const row = this.rows.find((item) => item.id === values[1]);
       if (row) row.status = "delivered";
+    }
+    if (sql.includes("status = 'dismissed'")) {
+      const row = this.rows.find((item) => item.id === values[1]);
+      if (row) row.status = "dismissed";
+    }
+    if (sql.includes("snoozed_until")) {
+      const row = this.rows.find((item) => item.id === values[3]);
+      if (row) { row.status = "scheduled"; row.fire_at = String(values[0]); row.delivery_channel = "local_notification"; }
     }
     return { changes: 1 };
   }
