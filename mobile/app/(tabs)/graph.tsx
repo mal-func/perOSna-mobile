@@ -5,7 +5,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { createRelationship, deleteRelationship, updateRelationship, listNodeRelationships, type LocalRelationship } from "../../src/db/repository";
 
 type NodeItem = { id: string; title: string; node_type: string; description: string | null };
-const RELATION_TYPES = ["contains", "part of", "related to", "supports", "depends on", "uses", "about", "created by", "located at"];
+const RELATION_TYPES = ["related to", "prerequisite for", "supports", "depends on", "uses", "explains", "contradicts", "inspired by", "derived from", "relevant to", "references", "continues", "about", "created by", "located at"];
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export default function GraphScreen() {
@@ -18,12 +18,20 @@ export default function GraphScreen() {
   const [editingRelationshipId, setEditingRelationshipId] = useState<string | null>(null);
   const [editingRelationshipType, setEditingRelationshipType] = useState("related to");
   const [relationshipType, setRelationshipType] = useState("related to");
+  const [relationshipFilter, setRelationshipFilter] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [nodeQuery, setNodeQuery] = useState("");
   const [selectingRoot, setSelectingRoot] = useState(false);
   const [selectingTarget, setSelectingTarget] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const root = nodes.find((node) => node.id === rootId) ?? null;
   const target = nodes.find((node) => node.id === targetId) ?? null;
+  const visibleRelationships = relationshipFilter
+    ? relationships.filter((item) => item.relationshipType === relationshipFilter)
+    : relationships;
+  const visibleNodes = nodes.filter((node) => !nodeQuery.trim()
+    || node.title.toLocaleLowerCase().includes(nodeQuery.trim().toLocaleLowerCase()));
 
   const refresh = useCallback(async () => {
     const all = await db.getAllAsync<NodeItem>(
@@ -91,8 +99,8 @@ export default function GraphScreen() {
     }
   };
 
-  const outgoing = relationships.filter((item) => item.direction === "outgoing");
-  const incoming = relationships.filter((item) => item.direction === "incoming");
+  const outgoing = visibleRelationships.filter((item) => item.direction === "outgoing");
+  const incoming = visibleRelationships.filter((item) => item.direction === "incoming");
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -108,7 +116,8 @@ export default function GraphScreen() {
         <Text style={styles.rootAction}>{selectingRoot ? "Close" : "Change"}</Text>
       </Pressable>
       {selectingRoot ? <View style={styles.selector}>
-        {nodes.map((node) => <Pressable key={node.id} onPress={() => void openNode(node.id)} style={styles.selectorRow}>
+        <TextInput value={nodeQuery} onChangeText={setNodeQuery} placeholder="Find a node…" placeholderTextColor="#77757D" style={styles.nodeSearch} />
+        {visibleNodes.map((node) => <Pressable key={node.id} onPress={() => void openNode(node.id)} style={styles.selectorRow}>
           <Text style={styles.selectorTitle}>{node.title}</Text><Text style={styles.selectorType}>{titleCase(node.node_type)}</Text>
         </Pressable>)}
       </View> : null}
@@ -126,10 +135,11 @@ export default function GraphScreen() {
       {root ? <View style={styles.spatialSection}>
         <View style={styles.spatialHeader}>
           <Text style={styles.sectionTitle}>Spatial overview</Text>
-          <Text style={styles.spatialMeta}>{relationships.length} links · showing {Math.min(8, relationships.length)}</Text>
+          <Text style={styles.spatialMeta}>{visibleRelationships.length} links · showing {Math.min(8, visibleRelationships.length)}</Text>
         </View>
-        <View style={styles.graphCanvas}>
-          {relationships.slice(0, 8).map((item, index) => {
+        <View style={[styles.graphViewport, { width: 300 * zoom, height: 300 * zoom }]}>
+          <View style={[styles.graphCanvas, { transform: [{ scale: zoom }] }]}>
+          {visibleRelationships.slice(0, 8).map((item, index) => {
             const angle = (Math.PI * 2 * index) / Math.max(relationships.slice(0, 8).length, 1) - Math.PI / 2;
             const radius = 92;
             return <View key={item.id + "-edge"} style={[styles.graphEdge, {
@@ -152,8 +162,28 @@ export default function GraphScreen() {
               <Text style={styles.graphNodeType}>{item.relationshipType}</Text>
             </Pressable>;
           })}
+          </View>
         </View>
-        {relationships.length > 8 ? <Text style={styles.spatialHint}>The full relationship list below includes the remaining connections.</Text> : null}
+        <View style={styles.zoomControls}>
+          <Pressable onPress={() => setZoom((value) => Math.max(0.75, Math.round((value - 0.15) * 100) / 100))} style={styles.zoomButton}><Text style={styles.zoomText}>−</Text></Pressable>
+          <Text style={styles.zoomLabel}>{Math.round(zoom * 100)}%</Text>
+          <Pressable onPress={() => setZoom((value) => Math.min(1.6, Math.round((value + 0.15) * 100) / 100))} style={styles.zoomButton}><Text style={styles.zoomText}>+</Text></Pressable>
+          <Pressable onPress={() => setZoom(1)} style={styles.zoomReset}><Text style={styles.zoomText}>Reset</Text></Pressable>
+        </View>
+        {visibleRelationships.length > 8 ? <Text style={styles.spatialHint}>The full relationship list below includes the remaining connections.</Text> : null}
+      </View> : null}
+
+      {root ? <View style={styles.filterPanel}>
+        <Text style={styles.sectionTitle}>Filter connections</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.typeChips}>
+          <Pressable onPress={() => setRelationshipFilter(null)} style={[styles.typeChip, relationshipFilter === null && styles.typeChipActive]}>
+            <Text style={[styles.typeText, relationshipFilter === null && styles.typeTextActive]}>All types</Text>
+          </Pressable>
+          {RELATION_TYPES.map((type) => <Pressable key={type} onPress={() => setRelationshipFilter(type)}
+            style={[styles.typeChip, relationshipFilter === type && styles.typeChipActive]}>
+            <Text style={[styles.typeText, relationshipFilter === type && styles.typeTextActive]}>{type}</Text>
+          </Pressable>)}
+        </ScrollView>
       </View> : null}
 
       {root ? <View style={styles.panel}>
@@ -234,7 +264,15 @@ const styles = StyleSheet.create({
   spatialSection: { backgroundColor: "#1C1B21", borderWidth: 1, borderColor: "#34323A", borderRadius: 15, padding: 12, gap: 8 },
   spatialHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   spatialMeta: { color: "#85828B", fontSize: 9 },
-  graphCanvas: { width: 300, height: 300, alignSelf: "center", position: "relative" },
+  graphViewport: { alignSelf: "center", alignItems: "center", justifyContent: "center" },
+  graphCanvas: { width: 300, height: 300, position: "relative" },
+  zoomControls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  zoomButton: { minWidth: 30, height: 30, borderRadius: 8, backgroundColor: "#302F36", alignItems: "center", justifyContent: "center" },
+  zoomReset: { paddingHorizontal: 10, height: 30, borderRadius: 8, backgroundColor: "#302F36", alignItems: "center", justifyContent: "center" },
+  zoomText: { color: "#D9B77E", fontSize: 13, fontWeight: "700" },
+  zoomLabel: { color: "#A7A3AB", fontSize: 9, minWidth: 36, textAlign: "center" },
+  nodeSearch: { backgroundColor: "#151419", borderRadius: 8, borderWidth: 1, borderColor: "#34323A", color: "#EAE5DC", padding: 10, fontSize: 11 },
+  filterPanel: { backgroundColor: "#1C1B21", borderWidth: 1, borderColor: "#34323A", borderRadius: 14, padding: 12, gap: 8 },
   graphEdge: { position: "absolute", width: 92, height: 1, backgroundColor: "#70634D" },
   graphCenter: { position: "absolute", left: 100, top: 125, width: 100, height: 50, borderRadius: 12, borderWidth: 1, borderColor: "#D9B77E", backgroundColor: "#393127", alignItems: "center", justifyContent: "center", padding: 5, gap: 2 },
   graphCenterText: { color: "#F3E8D4", fontSize: 10, fontWeight: "800", textAlign: "center" },
