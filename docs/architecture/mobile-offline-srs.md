@@ -359,7 +359,7 @@ Activities shall support optional tasks/actions without forcing every activity i
 - Task status shall be distinct from node archival.
 - Activities shall expose notes, checkpoints, next steps, sessions, time totals, and linked resources.
 
-**Reviewed status (updated 2026-12-22):** Task/action nodes can be created, tracked, reparented, and assigned a separate to-do/in-progress/completed status. Task due dates are now editable and persisted in node properties with strict date-only validation; tests cover preservation of other task metadata and invalid dates. Bulk task management and richer task-specific metadata remain unimplemented.
+**Reviewed status (updated 2026-12-22):** Task/action nodes can be created, tracked, reparented, and assigned a separate to-do/in-progress/completed status. Task due dates are editable and persisted in node properties with strict date-only validation. Library supports atomic bulk status changes across selected tasks/actions; SQLite tests cover rollback, idempotency, and metadata preservation. Bulk assignment, prioritization, and richer task-specific metadata remain unimplemented.
 
 ### FR-020 — Resources, people, and milestones (P1)
 
@@ -547,8 +547,8 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 | Recurrence engine and local materialization | Implemented; domain tests pass | Native timezone/reschedule tests pending |
 | Local reminders | Partial | One-off schedule reminders, snooze/dismiss/cancel controls, and local recovery tests added; physical reboot/delivery verification pending |
 | Hierarchy model and Explore navigation | Implemented; data layer tested | Screens not UI- or device-tested |
-| Tasks and activity detail fields | Partial | Task/action status, due dates, checkpoint, next-step and per-session context notes exist; bulk task operations remain missing |
-| Search | Partial | Contextual branch scope, type filters and incremental 100-result pagination exist; richer contextual filters remain missing |
+| Tasks and activity detail fields | Partial | Task/action status, due dates, checkpoint, next-step, per-session context notes and atomic bulk status changes exist; assignment and prioritization remain missing |
+| Search | Partial | Contextual branch scope, type filters and incremental 100-result pagination exist; property-specific filters remain missing |
 | Resources/people/milestones | Partial | Local backup-aware attachments, contact follow-ups and milestone status/reflection exist; richer contact workflows remain missing |
 | Graph exploration | Partial | Direct-link overview, type filters, zoom and horizontal pan exist; clustering and multi-hop exploration remain missing |
 | Encrypted backup/restore logic | Implemented; SQLite integration tests pass | Native share/document picker and device recovery pending |
