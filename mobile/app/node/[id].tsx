@@ -56,6 +56,9 @@ export default function NodeDetailScreen() {
   const [creator, setCreator] = useState("");
   const [personRole, setPersonRole] = useState("");
   const [personContext, setPersonContext] = useState("");
+  const [preferredContact, setPreferredContact] = useState("");
+  const [lastContactDate, setLastContactDate] = useState("");
+  const [followUpDate, setFollowUpDate] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [milestoneStatus, setMilestoneStatus] = useState<"planned" | "achieved" | "celebrated" | "cancelled">("planned");
   const [milestoneReflection, setMilestoneReflection] = useState("");
@@ -110,6 +113,9 @@ export default function NodeDetailScreen() {
       setCreator(readNodeProperty(record.properties_json, "creator"));
       setPersonRole(readNodeProperty(record.properties_json, "personRole"));
       setPersonContext(readNodeProperty(record.properties_json, "personContext"));
+      setPreferredContact(readNodeProperty(record.properties_json, "preferredContact"));
+      setLastContactDate(readNodeProperty(record.properties_json, "lastContactDate"));
+      setFollowUpDate(readNodeProperty(record.properties_json, "followUpDate"));
       setEventDate(readNodeProperty(record.properties_json, "eventDate"));
       const storedMilestoneStatus = readNodeProperty(record.properties_json, "milestoneStatus");
       setMilestoneStatus(["planned", "achieved", "celebrated", "cancelled"].includes(storedMilestoneStatus)
@@ -130,7 +136,7 @@ export default function NodeDetailScreen() {
 
   const save = async () => {
     try {
-      await updateNode(db, id, { title, description, reentryNote, nextStep, checkpoint, resourceUrl, source, creator, personRole, personContext, eventDate, dueDate, milestoneStatus, milestoneReflection, eventLocation, placeAddress });
+      await updateNode(db, id, { title, description, reentryNote, nextStep, checkpoint, resourceUrl, source, creator, personRole, personContext, preferredContact, lastContactDate, followUpDate, eventDate, dueDate, milestoneStatus, milestoneReflection, eventLocation, placeAddress });
       setEditing(false);
       setMessage("Changes saved locally.");
       setError(null);
@@ -323,6 +329,15 @@ export default function NodeDetailScreen() {
         {node.node_type === "person" ? <>
           <Text style={styles.label}>ROLE / RELATIONSHIP</Text>
           <TextInput value={personRole} onChangeText={setPersonRole} style={styles.bodyInput} placeholder="Role or how you know them" placeholderTextColor="#77757D" />
+          <Text style={styles.label}>PREFERRED CONTACT</Text>
+          <TextInput value={preferredContact} onChangeText={setPreferredContact} style={styles.bodyInput}
+            placeholder="Email, phone, messaging app or preferred channel" placeholderTextColor="#77757D" />
+          <Text style={styles.label}>LAST CONTACT DATE (YYYY-MM-DD)</Text>
+          <TextInput value={lastContactDate} onChangeText={setLastContactDate} style={styles.bodyInput}
+            placeholder="YYYY-MM-DD" placeholderTextColor="#77757D" />
+          <Text style={styles.label}>FOLLOW-UP DATE (YYYY-MM-DD)</Text>
+          <TextInput value={followUpDate} onChangeText={setFollowUpDate} style={styles.bodyInput}
+            placeholder="YYYY-MM-DD" placeholderTextColor="#77757D" />
           <Text style={styles.label}>SOCIAL CONTEXT</Text>
           <TextInput value={personContext} onChangeText={setPersonContext} multiline style={styles.bodyInput} placeholder="Useful context, shared interests, follow-up…" placeholderTextColor="#77757D" />
         </> : null}
@@ -355,7 +370,7 @@ export default function NodeDetailScreen() {
         </> : null}
         <View style={styles.actions}>
           <Pressable onPress={() => void save()} style={styles.primary}><Text style={styles.primaryText}>Save changes</Text></Pressable>
-          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); setReentryNote(readNodeProperty(node.properties_json, "reentryNote")); setNextStep(readNodeProperty(node.properties_json, "nextStep")); setCheckpoint(readNodeProperty(node.properties_json, "checkpoint")); setResourceUrl(readNodeProperty(node.properties_json, "resourceUrl")); setSource(readNodeProperty(node.properties_json, "source")); setCreator(readNodeProperty(node.properties_json, "creator")); setPersonRole(readNodeProperty(node.properties_json, "personRole")); setPersonContext(readNodeProperty(node.properties_json, "personContext")); setEventDate(readNodeProperty(node.properties_json, "eventDate")); setMilestoneStatus((["planned", "achieved", "celebrated", "cancelled"].includes(readNodeProperty(node.properties_json, "milestoneStatus")) ? readNodeProperty(node.properties_json, "milestoneStatus") : "planned") as "planned" | "achieved" | "celebrated" | "cancelled"); setMilestoneReflection(readNodeProperty(node.properties_json, "milestoneReflection")); setDueDate(readNodeProperty(node.properties_json, "dueDate")); setEventLocation(readNodeProperty(node.properties_json, "eventLocation")); setPlaceAddress(readNodeProperty(node.properties_json, "placeAddress")); setTaskStatusValue(readTaskStatus(node.properties_json)); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
+          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); setReentryNote(readNodeProperty(node.properties_json, "reentryNote")); setNextStep(readNodeProperty(node.properties_json, "nextStep")); setCheckpoint(readNodeProperty(node.properties_json, "checkpoint")); setResourceUrl(readNodeProperty(node.properties_json, "resourceUrl")); setSource(readNodeProperty(node.properties_json, "source")); setCreator(readNodeProperty(node.properties_json, "creator")); setPersonRole(readNodeProperty(node.properties_json, "personRole")); setPersonContext(readNodeProperty(node.properties_json, "personContext")); setPreferredContact(readNodeProperty(node.properties_json, "preferredContact")); setLastContactDate(readNodeProperty(node.properties_json, "lastContactDate")); setFollowUpDate(readNodeProperty(node.properties_json, "followUpDate")); setEventDate(readNodeProperty(node.properties_json, "eventDate")); setMilestoneStatus((["planned", "achieved", "celebrated", "cancelled"].includes(readNodeProperty(node.properties_json, "milestoneStatus")) ? readNodeProperty(node.properties_json, "milestoneStatus") : "planned") as "planned" | "achieved" | "celebrated" | "cancelled"); setMilestoneReflection(readNodeProperty(node.properties_json, "milestoneReflection")); setDueDate(readNodeProperty(node.properties_json, "dueDate")); setEventLocation(readNodeProperty(node.properties_json, "eventLocation")); setPlaceAddress(readNodeProperty(node.properties_json, "placeAddress")); setTaskStatusValue(readTaskStatus(node.properties_json)); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
         </View>
       </> : <>
         <Text style={styles.heading}>{node.title}</Text>
@@ -442,6 +457,9 @@ export default function NodeDetailScreen() {
         <Text style={styles.sectionTitle}>People context</Text>
         {personRole ? <Text style={styles.body}>Role: {personRole}</Text> : null}
         {personContext ? <Text style={styles.body}>{personContext}</Text> : null}
+        {preferredContact ? <Text style={styles.body}>Preferred contact: {preferredContact}</Text> : null}
+        {lastContactDate ? <Text style={styles.contextMeta}>Last contact: {lastContactDate}</Text> : null}
+        {followUpDate ? <Text style={styles.contextMeta}>Follow up: {followUpDate}</Text> : null}
         {!personRole && !personContext ? <Text style={styles.muted}>No person context recorded.</Text> : null}
       </View> : null}
       {["event", "moment"].includes(node.node_type) ? <View style={styles.contextCard}>
