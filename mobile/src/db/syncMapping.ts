@@ -17,7 +17,7 @@ export function toSyncEvent(row: PendingRow): SyncEvent {
   }
   return {
     eventType: row.event_type, entityType: row.entity_type, entityId: row.entity_id,
-    nodeId: null, sessionId: null, occurredAt: row.occurred_at,
+    nodeId: row.node_id, sessionId: row.session_id, occurredAt: row.occurred_at,
     metadata: parsed as Record<string, unknown>, idempotencyKey: row.id,
   };
 }
