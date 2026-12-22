@@ -33,6 +33,7 @@ export default function SearchScreen() {
   const [selected, setSelected] = useState<SearchResult | null>(null);
   const [related, setRelated] = useState<RelatedNode[]>([]);
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [selectedType, setSelectedType] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -57,7 +58,7 @@ export default function SearchScreen() {
     return () => { current = false; };
   }, [db, scopeNodeId]);
 
-  const runSearch = useCallback(async (term: string, archived: boolean) => {
+  const runSearch = useCallback(async (term: string, archived: boolean, typeFilter: string | null = selectedType) => {
     const requestId = ++searchRevision.current;
     const normalized = term.trim();
     if (!normalized) {
@@ -76,6 +77,7 @@ export default function SearchScreen() {
       const rows = await searchLocalNodes(db, normalized, {
         includeArchived: archived,
         scopeNodeId,
+        nodeTypes: typeFilter ? [typeFilter] : undefined,
         limit: 101,
         offset: 0,
       });
@@ -94,7 +96,7 @@ export default function SearchScreen() {
     } finally {
       if (requestId === searchRevision.current) setLoading(false);
     }
-  }, [db, selected, scopeNodeId]);
+  }, [db, selected, scopeNodeId, selectedType]);
 
   const loadMore = useCallback(async () => {
     if (!hasMore || loadingMore || !query.trim()) return;
@@ -102,7 +104,7 @@ export default function SearchScreen() {
     setLoadingMore(true);
     try {
       const rows = await searchLocalNodes(db, query, {
-        includeArchived, scopeNodeId, limit: 101, offset: results.length,
+        includeArchived, scopeNodeId, nodeTypes: selectedType ? [selectedType] : undefined, limit: 101, offset: results.length,
       });
       if (requestId !== searchRevision.current) return;
       setResults((current) => [...current, ...rows.slice(0, 100)]);
@@ -115,7 +117,7 @@ export default function SearchScreen() {
     } finally {
       if (requestId === searchRevision.current) setLoadingMore(false);
     }
-  }, [db, hasMore, loadingMore, query, includeArchived, scopeNodeId, results.length]);
+  }, [db, hasMore, loadingMore, query, includeArchived, scopeNodeId, selectedType, results.length]);
 
   useFocusEffect(useCallback(() => {
     void runSearch(query, includeArchived);
@@ -180,6 +182,22 @@ export default function SearchScreen() {
         <View style={[styles.checkbox, includeArchived && styles.checkboxOn]} />
         <Text style={styles.filterText}>Include archived and inactive items</Text>
       </Pressable>
+      <View style={styles.typeFilterHeader}>
+        <Text style={styles.filterText}>FILTER BY TYPE</Text>
+        <Text style={styles.filterText}>{selectedType ? TYPE_LABELS[selectedType] : "All types"}</Text>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.typeFilters}>
+        <Pressable onPress={() => { setSelectedType(null); void runSearch(query, includeArchived, null); }}
+          style={[styles.typeChip, selectedType === null && styles.typeChipActive]}>
+          <Text style={[styles.typeChipText, selectedType === null && styles.typeChipTextActive]}>All</Text>
+        </Pressable>
+        {Object.entries(TYPE_LABELS).map(([type, name]) => (
+          <Pressable key={type} onPress={() => { setSelectedType(type); void runSearch(query, includeArchived, type); }}
+            style={[styles.typeChip, selectedType === type && styles.typeChipActive]}>
+            <Text style={[styles.typeChipText, selectedType === type && styles.typeChipTextActive]}>{name}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
       {loading ? <Text style={styles.meta}>Searching…</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {query.trim() ? <Text style={styles.resultCount}>{results.length} result{results.length === 1 ? "" : "s"}</Text> : null}
@@ -251,6 +269,12 @@ const styles = StyleSheet.create({
   checkbox: { width: 15, height: 15, borderRadius: 4, borderWidth: 1, borderColor: "#625B51" },
   checkboxOn: { backgroundColor: "#D9B77E", borderColor: "#D9B77E" },
   filterText: { color: "#96939B", fontSize: 10 },
+  typeFilterHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  typeFilters: { gap: 7, paddingVertical: 2 },
+  typeChip: { borderWidth: 1, borderColor: "#3C3942", borderRadius: 16, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: "#1C1B21" },
+  typeChipActive: { borderColor: "#A78B5C", backgroundColor: "#3A352D" },
+  typeChipText: { color: "#96939B", fontSize: 9 },
+  typeChipTextActive: { color: "#E5C995", fontWeight: "700" },
     resultCount: { color: "#A7A3AB", fontSize: 10 },
   loadMore: { alignSelf: "center", backgroundColor: "#302F36", borderWidth: 1, borderColor: "#514B40", borderRadius: 9, paddingHorizontal: 16, paddingVertical: 10 },
   loadMoreText: { color: "#D9B77E", fontSize: 11, fontWeight: "700" },
