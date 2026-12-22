@@ -403,6 +403,20 @@ describe("hierarchy navigation reads", () => {
     expect(new Set([...first, ...second].map((item) => item.id)).size).toBe(105);
   });
 
+  it("filters paginated local search by one or more node types", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    const note = await createNode(expo, { title: "Shared query note", nodeType: "note" });
+    const task = await createNode(expo, { title: "Shared query task", nodeType: "task" });
+    const idea = await createNode(expo, { title: "Shared query idea", nodeType: "idea" });
+    expect((await searchLocalNodes(expo, "shared query", { nodeTypes: ["task"] })).map((item) => item.id))
+      .toEqual([task]);
+    expect((await searchLocalNodes(expo, "shared query", { nodeTypes: ["note", "idea"] }))
+      .map((item) => item.id).sort()).toEqual([note, idea].sort());
+    expect((await searchLocalNodes(expo, "shared query", { nodeTypes: ["task"], limit: 1, offset: 1 })))
+      .toEqual([]);
+  });
+
   it("searches locally within a hierarchy branch without leaking sibling areas", async () => {
     const db = createDatabase();
     const expo = db.asExpoDatabase();
