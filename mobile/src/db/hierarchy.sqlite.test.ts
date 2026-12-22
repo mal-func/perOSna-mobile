@@ -188,6 +188,7 @@ describe("hierarchy navigation reads", () => {
     const db = createDatabase();
     const { expo, area, subject, topic, activity, task } = await seed(db);
 
+    await expect(moveNode(expo, subject, topic)).rejects.toThrow(/own descendants/);
     await moveNode(expo, topic, area);
     expect((await getBreadcrumbs(expo, topic)).map((item) => item.id)).toEqual([area]);
     expect(await parentsOf(db, activity)).toEqual([topic]);
@@ -197,7 +198,6 @@ describe("hierarchy navigation reads", () => {
     expect(await parentsOf(db, topic)).toEqual([]);
     expect((await listUnfiled(expo)).items.map((item) => item.id)).toContain(topic);
     await expect(moveNode(expo, activity, null)).rejects.toThrow(/needs a parent/);
-    await expect(moveNode(expo, subject, topic)).rejects.toThrow(/own descendants/);
   });
 
   it("stops breadcrumbs at ambiguous legacy parentage instead of choosing arbitrarily", async () => {
