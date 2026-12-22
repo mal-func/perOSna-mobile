@@ -745,47 +745,61 @@ export async function updateNode(
 export type TaskStatus = "todo" | "in_progress" | "completed";
 
 /** Task completion is a distinct lifecycle from archiving the underlying node. */
-export async function setTaskStatus(db: SQLiteDatabase, nodeId: string, status: TaskStatus): Promise<void> {
+export async function setTaskStatusBulk(
+  db: SQLiteDatabase,
+  nodeIds: string[],
+  status: TaskStatus,
+): Promise<number> {
   if (status !== "todo" && status !== "in_progress" && status !== "completed") {
     throw new Error("Unsupported task status.");
   }
+  const ids = [...new Set(nodeIds.filter((id) => typeof id === "string" && id.trim()))];
+  if (!ids.length) return 0;
   const timestamp = now();
-  await withLocalTransaction(db, async (transaction) => {
-    const current = await transaction.getFirstAsync<{
-      id: string; node_type: string; title: string; properties_json: string;
-    }>(
-      "SELECT id, node_type, title, properties_json FROM memory_nodes WHERE id = ? AND status = 'active'",
-      nodeId,
-    );
-    if (!current) throw new Error("Active task not found.");
-    if (current.node_type !== "task" && current.node_type !== "action") {
-      throw new Error("Only tasks and actions have a completion status.");
+  return withLocalTransaction(db, async (transaction) => {
+    let changed = 0;
+    for (const nodeId of ids) {
+      const current = await transaction.getFirstAsync<{
+        id: string; node_type: string; title: string; properties_json: string;
+      }>(
+        "SELECT id, node_type, title, properties_json FROM memory_nodes WHERE id = ? AND status = 'active'",
+        nodeId,
+      );
+      if (!current) throw new Error(`Active task not found: ${nodeId}`);
+      if (current.node_type !== "task" && current.node_type !== "action") {
+        throw new Error("Only tasks and actions have a completion status.");
+      }
+      let properties: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(current.properties_json || "{}");
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid properties");
+        properties = parsed as Record<string, unknown>;
+      } catch {
+        throw new Error("This item's stored properties are invalid; refusing to overwrite them.");
+      }
+      const storedStatus = properties.taskStatus;
+      const previousStatus: TaskStatus = storedStatus === "in_progress" || storedStatus === "completed" ? storedStatus : "todo";
+      if (previousStatus === status) continue;
+      properties.taskStatus = status;
+      if (status === "completed") properties.completedAt = timestamp;
+      else delete properties.completedAt;
+      await transaction.runAsync(
+        "UPDATE memory_nodes SET properties_json = ?, updated_at = ? WHERE id = ? AND status = 'active'",
+        JSON.stringify(properties), timestamp, nodeId,
+      );
+      await appendChange(transaction, {
+        id: uuid(), entityType: "node", entityId: nodeId, operation: "transition",
+        payload: { id: nodeId, nodeType: current.node_type, title: current.title, previousStatus, taskStatus: status, completedAt: status === "completed" ? timestamp : null },
+        eventType: "task_status_changed", occurredAt: timestamp, nodeId,
+      });
+      changed += 1;
     }
-    let properties: Record<string, unknown>;
-    try {
-      const parsed: unknown = JSON.parse(current.properties_json || "{}");
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid properties");
-      properties = parsed as Record<string, unknown>;
-    } catch {
-      throw new Error("This item's stored properties are invalid; refusing to overwrite them.");
-    }
-    const storedStatus = properties.taskStatus;
-    const previousStatus: TaskStatus = storedStatus === "in_progress" || storedStatus === "completed" ? storedStatus : "todo";
-    if (previousStatus === status) return;
-    properties.taskStatus = status;
-    if (status === "completed") properties.completedAt = timestamp;
-    else delete properties.completedAt;
-    const propertiesJson = JSON.stringify(properties);
-    await transaction.runAsync(
-      "UPDATE memory_nodes SET properties_json = ?, updated_at = ? WHERE id = ? AND status = 'active'",
-      propertiesJson, timestamp, nodeId,
-    );
-    await appendChange(transaction, {
-      id: uuid(), entityType: "node", entityId: nodeId, operation: "transition",
-      payload: { id: nodeId, nodeType: current.node_type, title: current.title, previousStatus, taskStatus: status, completedAt: status === "completed" ? timestamp : null },
-      eventType: "task_status_changed", occurredAt: timestamp, nodeId,
-    });
+    return changed;
   });
+}
+
+export async function setTaskStatus(db: SQLiteDatabase, nodeId: string, status: TaskStatus): Promise<void> {
+  await setTaskStatusBulk(db, [nodeId], status);
 }
 
 export interface LocalNodeAttachment {
