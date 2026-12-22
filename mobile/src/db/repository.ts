@@ -622,6 +622,13 @@ export async function updateNode(
 ): Promise<void> {
   const title = changes.title.trim();
   if (!title) throw new Error("A node title cannot be blank.");
+  if (changes.eventDate !== undefined && changes.eventDate.trim()) {
+    const date = changes.eventDate.trim();
+    const parsed = new Date(`${date}T00:00:00.000Z`);
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+      throw new Error("Event date must be a valid calendar date in YYYY-MM-DD format.");
+    }
+  }
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
     const current = await transaction.getFirstAsync<{
