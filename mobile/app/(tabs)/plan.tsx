@@ -98,6 +98,7 @@ export default function PlanScreen() {
   const [error, setError] = useState<string | null>(null);
   const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState(today());
+  const [reminderKeys, setReminderKeys] = useState<Set<string>>(new Set());
 
   const refresh = useCallback(async () => {
     const nextRules = await listLocalRecurrenceRules(db);
@@ -106,15 +107,17 @@ export default function PlanScreen() {
         await materializeLocalOccurrences(db, rule.id, today(), inThirtyDays());
       }
     }
-    const [nextNodes, nextSchedules, nextOccurrences] = await Promise.all([
+    const [nextNodes, nextSchedules, nextOccurrences, reminders] = await Promise.all([
       listSchedulableNodes(db),
       listLocalSchedules(db),
       listLocalOccurrences(db, today(), inThirtyDays()),
+      db.getAllAsync<{ idempotency_key: string }>("SELECT idempotency_key FROM reminders WHERE status IN ('scheduled', 'failed', 'due') AND idempotency_key IS NOT NULL"),
     ]);
     setRules(nextRules);
     setNodes(nextNodes);
     setSchedules(nextSchedules);
     setOccurrences(nextOccurrences);
+    setReminderKeys(new Set(reminders.map((reminder) => reminder.idempotency_key)));
     setSelectedNode((current) => current ?? nextNodes[0]?.id ?? null);
   }, [db]);
 
@@ -509,8 +512,10 @@ export default function PlanScreen() {
             <View style={styles.occurrenceRow}>
               <Action label="Edit" quiet onPress={() => beginScheduleEdit(item)} />
               {item.plannedStartAt || item.deadlineAt ? <Action label="Remind me" quiet onPress={() => void remindSchedule(item)} /> : null}
-              <Action label="Snooze 10m" quiet onPress={() => void snoozeSchedule(item)} />
-              <Action label="Dismiss reminder" quiet onPress={() => void dismissSchedule(item)} />
+              {reminderKeys.has("schedule:" + item.id) ? <>
+                <Action label="Snooze 10m" quiet onPress={() => void snoozeSchedule(item)} />
+                <Action label="Dismiss reminder" quiet onPress={() => void dismissSchedule(item)} />
+              </> : null}
               <Action label="Cancel schedule" quiet onPress={() => void cancelSchedule(item)} />
             </View>
           )}
@@ -533,7 +538,11 @@ export default function PlanScreen() {
               <>
                 <Action label="Complete" quiet onPress={() => void completeOccurrence(item)} />
                 {item.scheduledStartAt ? <Action label="Remind me" quiet onPress={() => void remindOccurrence(item)} /> : null}
-                <Action label="Cancel reminder" quiet onPress={() => void cancelReminder(item)} />
+                {reminderKeys.has("occurrence:" + item.id) ? <>
+                  <Action label="Snooze 10m" quiet onPress={() => void snoozeOccurrence(item)} />
+                  <Action label="Dismiss reminder" quiet onPress={() => void dismissOccurrence(item)} />
+                  <Action label="Cancel reminder" quiet onPress={() => void cancelReminder(item)} />
+                </> : null}
               </>
             ) : null}
           </View>
