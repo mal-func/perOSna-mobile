@@ -4,10 +4,19 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { createNode, listWorkspaceNodes } from "../db/repository";
 
-type NodeItem = { id: string; node_type: string; title: string; description: string | null; status: string; updated_at: string };
+type NodeItem = { id: string; node_type: string; title: string; description: string | null; status: string; updated_at: string; properties_json: string };
 type Props = { eyebrow: string; title: string; description: string; nodeTypes: string[]; createType: string };
 
 const label = (value: string) => value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+const readProperty = (json: string, key: string): string => {
+  try {
+    const parsed: unknown = JSON.parse(json || "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "";
+    const value = (parsed as Record<string, unknown>)[key];
+    return typeof value === "string" ? value : "";
+  } catch { return ""; }
+};
 
 export function NodeWorkspace({ eyebrow, title, description, nodeTypes, createType }: Props) {
   const db = useSQLiteContext();
@@ -118,6 +127,10 @@ export function NodeWorkspace({ eyebrow, title, description, nodeTypes, createTy
           </View>
           <Text style={styles.chevron}>›</Text>
         </View>
+        {item.node_type === "person" && readProperty(item.properties_json, "followUpDate") ? <Text style={styles.updated}>FOLLOW UP · {readProperty(item.properties_json, "followUpDate")}</Text> : null}
+        {item.node_type === "person" && readProperty(item.properties_json, "preferredContact") ? <Text style={styles.itemDescription}>Contact · {readProperty(item.properties_json, "preferredContact")}</Text> : null}
+        {["event", "moment"].includes(item.node_type) && readProperty(item.properties_json, "eventDate") ? <Text style={styles.updated}>{readProperty(item.properties_json, "milestoneStatus") || "planned"} · {readProperty(item.properties_json, "eventDate")}</Text> : null}
+        {["task", "action"].includes(item.node_type) && readProperty(item.properties_json, "dueDate") ? <Text style={styles.updated}>DUE · {readProperty(item.properties_json, "dueDate")}</Text> : null}
         {item.description ? <Text numberOfLines={3} style={styles.itemDescription}>{item.description}</Text> : null}
         <Text style={styles.updated}>Updated {new Date(item.updated_at).toLocaleDateString()}</Text>
       </Pressable>)}
