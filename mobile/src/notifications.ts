@@ -74,7 +74,7 @@ export async function scheduleOccurrenceReminder(
   await db.withTransactionAsync(async () => {
     if (previous) {
       await db.runAsync(
-        "UPDATE reminders SET fire_at = ?, status = 'scheduled', delivery_channel = 'local_notification', delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?",
+        "UPDATE reminders SET fire_at = ?, snoozed_until = NULL, status = 'scheduled', delivery_channel = 'local_notification', delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?",
         fireAt, timestamp, reminderId,
       );
     } else {
@@ -160,7 +160,14 @@ export async function scheduleLocalScheduleReminder(
       content: { title, body: "Your planned activity is coming up.", sound: "default", data: { scheduleId, reminderId } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: fireDate, channelId: Platform.OS === "android" ? "perosna-reminders" : undefined },
     });
-    await db.runAsync("UPDATE reminders SET delivery_channel = ?, delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?", "expo:" + notificationId, new Date().toISOString(), reminderId);
+    try {
+      await db.withTransactionAsync(async () => {
+        await db.runAsync("UPDATE reminders SET delivery_channel = ?, delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?", "expo:" + notificationId, new Date().toISOString(), reminderId);
+      });
+    } catch (error) {
+      await Notifications.cancelScheduledNotificationAsync(notificationId).catch(() => undefined);
+      throw error;
+    }
     return "scheduled";
   } catch {
     await db.runAsync("UPDATE reminders SET status = 'failed', updated_at = ? WHERE id = ?", new Date().toISOString(), reminderId).catch(() => undefined);
