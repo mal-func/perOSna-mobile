@@ -60,9 +60,11 @@ jobs:
       - name: Generate native Android project
         working-directory: mobile
         run: npx expo prebuild --platform android --no-install
-      - name: Assemble ARM64 Android debug APK
+      # A release variant bundles the JavaScript, so it runs without Metro. It is
+      # signed with the template's debug key: for testing only, not distribution.
+      - name: Assemble standalone test APK
         working-directory: mobile/android
-        run: ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon --max-workers=2
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon --max-workers=2
       - name: Enable KVM for the Android emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -77,15 +79,14 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: |
-            adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
-            adb shell settings put global airplane_mode_on 1
-            adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
+            adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
+            adb shell cmd connectivity airplane-mode enable
             curl -Ls "https://get.maestro.mobile.dev" | bash
-            export PATH="$HOME/.maestro/bin:$PATH"
-            maestro test mobile/e2e/offline-smoke.yaml
-      - name: Upload Android debug APK
+            $HOME/.maestro/bin/maestro test mobile/e2e/offline-smoke.yaml
+      - name: Upload standalone test APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: perosna-android-debug-arm64-x86_64
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          name: perosna-android-test-arm64-x86_64
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
