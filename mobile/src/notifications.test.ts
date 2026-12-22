@@ -236,7 +236,7 @@ describe("local reminder lifecycle recovery", () => {
 
   it("cancels a one-off schedule reminder idempotently", async () => {
     const db = new ReminderDatabase();
-    db.rows = [{ id: "schedule-reminder", occurrence_id: null, fire_at: new Date(Date.now() + 60_000).toISOString(), status: "scheduled", delivery_channel: "expo:schedule-native", title: "Deadline" }];
+    db.rows = [{ id: "schedule-reminder", occurrence_id: null, idempotency_key: "schedule:schedule-1", fire_at: new Date(Date.now() + 60_000).toISOString(), status: "scheduled", delivery_channel: "expo:schedule-native", title: "Deadline" }];
     await cancelScheduleReminder(db.asDatabase(), "schedule-1");
     expect(notificationMocks.cancelScheduledNotificationAsync).toHaveBeenCalledWith("schedule-native");
     expect(db.statements.some((item) => item.sql.includes("cancelled"))).toBe(true);
