@@ -501,7 +501,7 @@ export async function listUnfiled(db: SQLiteDatabase, limit = 50): Promise<{ ite
 export async function searchLocalNodes(
   db: SQLiteDatabase,
   query: string,
-  options: { includeArchived?: boolean; scopeNodeId?: string | null; limit?: number } = {},
+  options: { includeArchived?: boolean; scopeNodeId?: string | null; limit?: number; offset?: number } = {},
 ): Promise<Array<{
   id: string; node_type: string; title: string; description: string | null;
   status: string; created_at: string; updated_at: string;
@@ -509,6 +509,7 @@ export async function searchLocalNodes(
   const needle = query.trim().toLocaleLowerCase();
   if (!needle) return [];
   const limit = Math.max(1, Math.min(options.limit ?? 100, 500));
+  const offset = Math.max(0, Math.floor(options.offset ?? 0));
   return withLocalDatabaseLock(async () => db.getAllAsync(
     `WITH RECURSIVE scope(id) AS (
        SELECT id FROM memory_nodes WHERE id = ?
@@ -524,9 +525,9 @@ export async function searchLocalNodes(
         AND (? IS NULL OR n.id IN (SELECT id FROM scope))
       ORDER BY CASE WHEN instr(lower(n.title), ?) > 0 THEN 0 ELSE 1 END,
                n.updated_at DESC, n.title COLLATE NOCASE
-      LIMIT ?`,
+      LIMIT ? OFFSET ?`,
     options.scopeNodeId ?? null, needle, needle, needle,
-    options.includeArchived ? 1 : 0, options.scopeNodeId ?? null, needle, limit,
+    options.includeArchived ? 1 : 0, options.scopeNodeId ?? null, needle, limit, offset,
   ));
 }
 
