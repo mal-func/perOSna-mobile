@@ -799,7 +799,7 @@ export async function addNodeAttachment(
   if (typeof input.contentBase64 !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64)) {
     throw new Error("The selected file could not be read.");
   }
-  if (input.contentBase64.length > Math.ceil(input.sizeBytes / 3) * 4 + 4) {
+  if (input.contentBase64.length !== Math.ceil(input.sizeBytes / 3) * 4) {
     throw new Error("The selected file data does not match its reported size.");
   }
   const id = uuid();
