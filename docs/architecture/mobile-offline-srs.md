@@ -547,7 +547,7 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 | Recurrence engine and local materialization | Implemented; domain tests pass | Native timezone/reschedule tests pending |
 | Local reminders | Partial | One-off schedule reminders, snooze/dismiss/cancel controls, and local recovery tests added; physical reboot/delivery verification pending |
 | Hierarchy model and Explore navigation | Implemented; data layer tested | Screens not UI- or device-tested |
-| Tasks and activity detail fields | Partial | Task/action status, due dates, checkpoint, next-step, per-session context notes and atomic bulk status changes exist; assignment and prioritization remain missing |
+| Tasks and activity detail fields | Partial | Task/action status, due dates, priority, effort estimates, checkpoint, next-step, per-session context notes and atomic bulk status changes exist; assignment and dependency-aware prioritization remain missing |
 | Search | Partial | Contextual branch scope, type filters and incremental 100-result pagination exist; property-specific filters remain missing |
 | Resources/people/milestones | Partial | Local backup-aware attachments, contact follow-ups and milestone status/reflection exist; richer contact workflows remain missing |
 | Graph exploration | Partial | Direct-link overview, type filters, zoom and horizontal pan exist; clustering and multi-hop exploration remain missing |
