@@ -26,7 +26,8 @@ import { cancelScheduleReminder, dismissReminder, markReminderOpened, reconcileS
 
 type ReminderRow = {
   id: string;
-  occurrence_id: string | null;\n  schedule_id?: string | null;
+  occurrence_id: string | null;
+  schedule_id?: string | null;
   fire_at: string;
   status: string;
   delivery_channel: string;
