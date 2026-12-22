@@ -610,6 +610,14 @@ export async function updateNode(
     reentryNote?: string | null;
     nextStep?: string | null;
     checkpoint?: string | null;
+    resourceUrl?: string | null;
+    source?: string | null;
+    creator?: string | null;
+    personRole?: string | null;
+    personContext?: string | null;
+    eventDate?: string | null;
+    eventLocation?: string | null;
+    placeAddress?: string | null;
   },
 ): Promise<void> {
   const title = changes.title.trim();
@@ -640,6 +648,16 @@ export async function updateNode(
     else delete properties.nextStep;
     if (checkpoint) properties.checkpoint = checkpoint;
     else delete properties.checkpoint;
+    const metadata: Record<string, string | null | undefined> = {
+      resourceUrl: changes.resourceUrl, source: changes.source, creator: changes.creator,
+      personRole: changes.personRole, personContext: changes.personContext,
+      eventDate: changes.eventDate, eventLocation: changes.eventLocation, placeAddress: changes.placeAddress,
+    };
+    for (const [key, value] of Object.entries(metadata)) {
+      const normalized = value?.trim() || null;
+      if (normalized) properties[key] = normalized;
+      else delete properties[key];
+    }
     const propertiesJson = JSON.stringify(properties);
     await transaction.runAsync(
       "UPDATE memory_nodes SET title = ?, description = ?, properties_json = ?, updated_at = ? WHERE id = ? AND status = 'active'",
