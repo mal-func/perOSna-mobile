@@ -497,6 +497,39 @@ export async function listUnfiled(db: SQLiteDatabase, limit = 50): Promise<{ ite
   return { items: rows.slice(0, limit), hasMore: rows.length > limit };
 }
 
+/** Local search optionally constrained to a hierarchy node and all of its descendants. */
+export async function searchLocalNodes(
+  db: SQLiteDatabase,
+  query: string,
+  options: { includeArchived?: boolean; scopeNodeId?: string | null; limit?: number } = {},
+): Promise<Array<{
+  id: string; node_type: string; title: string; description: string | null;
+  status: string; created_at: string; updated_at: string;
+}>> {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return [];
+  const limit = Math.max(1, Math.min(options.limit ?? 100, 500));
+  return withLocalDatabaseLock(async () => db.getAllAsync(
+    `WITH RECURSIVE scope(id) AS (
+       SELECT id FROM memory_nodes WHERE id = ?
+       UNION
+       SELECT e.child_id FROM memory_hierarchy_edges e JOIN scope s ON e.parent_id = s.id
+     )
+     SELECT n.id, n.node_type, n.title, n.description, n.status, n.created_at, n.updated_at
+       FROM memory_nodes n
+      WHERE (instr(lower(n.title), ?) > 0
+             OR instr(lower(COALESCE(n.description, '')), ?) > 0
+             OR instr(lower(n.properties_json), ?) > 0)
+        AND (? = 1 OR n.status = 'active')
+        AND (? IS NULL OR n.id IN (SELECT id FROM scope))
+      ORDER BY CASE WHEN instr(lower(n.title), ?) > 0 THEN 0 ELSE 1 END,
+               n.updated_at DESC, n.title COLLATE NOCASE
+      LIMIT ?`,
+    options.scopeNodeId ?? null, needle, needle, needle,
+    options.includeArchived ? 1 : 0, options.scopeNodeId ?? null, needle, limit,
+  ));
+}
+
 /** Library listing with each item's parent, filtered and continued on demand. */
 export async function listLibraryNodes(
   db: SQLiteDatabase,
