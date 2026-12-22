@@ -133,6 +133,51 @@ export async function scheduleOccurrenceReminder(
     return "failed";
   }
 }
+export async function scheduleLocalScheduleReminder(
+  db: SQLiteDatabase, scheduleId: string, title: string, fireAt: string,
+): Promise<"scheduled" | "permission_denied" | "failed"> {
+  const fireDate = new Date(fireAt);
+  if (!Number.isFinite(fireDate.getTime()) || fireDate.getTime() <= Date.now()) throw new Error("Reminder time must be in the future.");
+  const key = "schedule:" + scheduleId;
+  const previous = await db.getFirstAsync<{ id: string; delivery_channel: string }>("SELECT id, delivery_channel FROM reminders WHERE idempotency_key = ?", key);
+  if (previous?.delivery_channel.startsWith("expo:")) await cancelIfScheduled(previous.delivery_channel.slice(5));
+  const reminderId = previous?.id ?? uuid();
+  const timestamp = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    if (previous) {
+      await db.runAsync("UPDATE reminders SET fire_at = ?, status = 'scheduled', delivery_channel = 'local_notification', delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?", fireAt, timestamp, reminderId);
+    } else {
+      await db.runAsync("INSERT INTO reminders (id, schedule_id, fire_at, status, delivery_channel, idempotency_key, delivery_revision, created_at, updated_at) VALUES (?, ?, ?, 'scheduled', 'local_notification', ?, 1, ?, ?)", reminderId, scheduleId, fireAt, key, timestamp, timestamp);
+    }
+  });
+  await recordReminderEvent(db, { reminderId, occurrenceId: null, eventType: previous ? "reminder_updated" : "reminder_scheduled", status: "scheduled", metadata: { scheduleId, fireAt } });
+  try {
+    await ensureReminderChannel();
+    const permission = await Notifications.getPermissionsAsync();
+    const granted = permission.granted || (await Notifications.requestPermissionsAsync()).granted;
+    if (!granted) return "permission_denied";
+    const notificationId = await Notifications.scheduleNotificationAsync({
+      content: { title, body: "Your planned activity is coming up.", sound: "default", data: { scheduleId, reminderId } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: fireDate, channelId: Platform.OS === "android" ? "perosna-reminders" : undefined },
+    });
+    await db.runAsync("UPDATE reminders SET delivery_channel = ?, delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?", "expo:" + notificationId, new Date().toISOString(), reminderId);
+    return "scheduled";
+  } catch {
+    await db.runAsync("UPDATE reminders SET status = 'failed', updated_at = ? WHERE id = ?", new Date().toISOString(), reminderId).catch(() => undefined);
+    return "failed";
+  }
+}
+
+export async function cancelScheduleReminder(db: SQLiteDatabase, scheduleId: string): Promise<void> {
+  const row = await db.getFirstAsync<{ id: string; delivery_channel: string }>("SELECT id, delivery_channel FROM reminders WHERE idempotency_key = ?", "schedule:" + scheduleId);
+  if (!row) return;
+  if (row.delivery_channel.startsWith("expo:")) await cancelIfScheduled(row.delivery_channel.slice(5));
+  const timestamp = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("UPDATE reminders SET status = 'cancelled', updated_at = ? WHERE id = ?", timestamp, row.id);
+  });
+  await recordReminderEvent(db, { reminderId: row.id, occurrenceId: null, eventType: "reminder_cancelled", status: "cancelled", metadata: { scheduleId } });
+}
 export async function cancelOccurrenceReminder(db: SQLiteDatabase, occurrenceId: string): Promise<void> {
   const row = await db.getFirstAsync<{ id: string; delivery_channel: string }>(
     "SELECT id, delivery_channel FROM reminders WHERE idempotency_key = ? AND status IN ('scheduled', 'failed', 'due')",
