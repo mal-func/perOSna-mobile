@@ -13,7 +13,7 @@ import { importLocalBackup } from "./backup";
 import {
   createNode, createRelationship, listParentCandidates, moveNode, processInboxItem,
   createInboxItem, listInboxItems, updateRelationship, archiveNode, updateNode, setTaskStatus,
-  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules, updateLocalSchedule,
+  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules, updateLocalSchedule, listWorkspaceNodes,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5 } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
@@ -392,6 +392,31 @@ describe("hierarchy navigation reads", () => {
     await expect(createLocalSchedule(expo, {
       nodeId: activity, scheduleKind: "deadline", timezone,
     })).rejects.toThrow(/require deadlineAt/);
+  });
+
+  it("paginates workspace nodes and applies the search term before pagination", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    for (let index = 0; index < 205; index += 1) {
+      await createNode(expo, {
+        title: "Research resource " + String(index).padStart(3, "0"),
+        nodeType: index % 2 === 0 ? "resource" : "artifact",
+        description: index % 3 === 0 ? "shared source" : null,
+      });
+    }
+    await createNode(expo, { title: "Unrelated person", nodeType: "person" });
+    const first = await listWorkspaceNodes(expo, ["resource", "artifact"], { query: "research resource", limit: 100 });
+    const second = await listWorkspaceNodes(expo, ["resource", "artifact"], { query: "research resource", limit: 100, offset: 100 });
+    const third = await listWorkspaceNodes(expo, ["resource", "artifact"], { query: "research resource", limit: 100, offset: 200 });
+    expect(first.items).toHaveLength(100);
+    expect(first.hasMore).toBe(true);
+    expect(second.items).toHaveLength(100);
+    expect(second.hasMore).toBe(true);
+    expect(third.items).toHaveLength(5);
+    expect(third.hasMore).toBe(false);
+    expect(new Set([...first.items, ...second.items, ...third.items].map((item) => item.id)).size).toBe(205);
+    const noMatch = await listWorkspaceNodes(expo, ["resource"], { query: "person" });
+    expect(noMatch.items).toEqual([]);
   });
 
   it("continues local search beyond the first result page without duplicates", async () => {
