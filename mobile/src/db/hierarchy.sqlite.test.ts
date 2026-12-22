@@ -294,6 +294,13 @@ describe("hierarchy navigation reads", () => {
     expect(await properties(resource)).toMatchObject({
       resourceUrl: "https://example.org/paper", source: "Journal", creator: "A. Author",
     });
+    await updateNode(expo, resource, { title: "Paper revised" });
+    expect(await properties(resource)).toMatchObject({
+      resourceUrl: "https://example.org/paper", source: "Journal", creator: "A. Author",
+    });
+    await updateNode(expo, resource, { title: "Paper revised", resourceUrl: "" });
+    expect(await properties(resource)).toMatchObject({ source: "Journal", creator: "A. Author" });
+    expect((await properties(resource)).resourceUrl).toBeUndefined();
     expect(await properties(person)).toMatchObject({ personRole: "Co-author", personContext: "Discuss the draft" });
     expect(await properties(event)).toMatchObject({ eventDate: "2027-03-14", eventLocation: "Delhi" });
     expect(await properties(place)).toMatchObject({ placeAddress: "Campus central library" });
