@@ -26,7 +26,7 @@ npm run mobile:android
 - **Milestones:** dedicated events and moments workspace.
 - **Resources:** dedicated resources, artifacts, topics and chapters workspace.
 - **Graph:** spatial overview of direct relationships, inspect incoming/outgoing links, create links, and remove links with append-only event/change-log records.
-- **Search:** offline global search across node titles, descriptions, and properties, grouped by node type, with relationship inspection.
+- **Search:** offline global and hierarchy-scoped search across node titles, descriptions, and properties, grouped by node type, with archived filtering, relationship inspection, and incremental result pagination.
 - **Plan:** time blocks, date-only periods, deadlines, user-level availability windows, recurrence creation/materialization and definition editing, occurrence completion, schedule-kind editing/cancellation, recurrence pause/resume/end lifecycle, seven-day planning, one-off and occurrence reminders, snooze/dismiss/cancel actions, and Android local delivery reconciliation.
 - **Calendar:** month grid and selected-day agenda for schedules and recurrence occurrences.
 - **Timeline:** horizontally scrollable day/week Actual and Planned views, concurrent session lanes, hierarchy-scoped filtering over primary descendants, event history, and append-only historical corrections. Metrics are explicitly account-wide while a context filter is selected.
