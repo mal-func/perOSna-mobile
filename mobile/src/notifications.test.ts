@@ -93,6 +93,7 @@ describe("local reminder lifecycle recovery", () => {
     db.rows = [{
       id: "reminder-1",
       occurrence_id: "occurrence-1",
+      schedule_id: null,
       fire_at: new Date(Date.now() + 60 * 60_000).toISOString(),
       status: "scheduled",
       delivery_channel: "expo:old-native-id",
