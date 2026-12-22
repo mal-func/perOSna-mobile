@@ -270,6 +270,35 @@ describe("hierarchy navigation reads", () => {
     ].sort());
   });
 
+  it("stores typed resource, person, event and place metadata without a schema migration", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    const resource = await createNode(expo, { title: "Paper", nodeType: "resource" });
+    const person = await createNode(expo, { title: "Collaborator", nodeType: "person" });
+    const event = await createNode(expo, { title: "Conference", nodeType: "event" });
+    const place = await createNode(expo, { title: "Library", nodeType: "place" });
+
+    await updateNode(expo, resource, {
+      title: "Paper", resourceUrl: "https://example.org/paper", source: "Journal", creator: "A. Author",
+    });
+    await updateNode(expo, person, { title: "Collaborator", personRole: "Co-author", personContext: "Discuss the draft" });
+    await updateNode(expo, event, { title: "Conference", eventDate: "2027-03-14", eventLocation: "Delhi" });
+    await updateNode(expo, place, { title: "Library", placeAddress: "Campus central library" });
+
+    const properties = async (id: string) => {
+      const row = await db.getFirstAsync<{ properties_json: string }>(
+        "SELECT properties_json FROM memory_nodes WHERE id = ?", id,
+      );
+      return JSON.parse(row!.properties_json) as Record<string, unknown>;
+    };
+    expect(await properties(resource)).toMatchObject({
+      resourceUrl: "https://example.org/paper", source: "Journal", creator: "A. Author",
+    });
+    expect(await properties(person)).toMatchObject({ personRole: "Co-author", personContext: "Discuss the draft" });
+    expect(await properties(event)).toMatchObject({ eventDate: "2027-03-14", eventLocation: "Delhi" });
+    expect(await properties(place)).toMatchObject({ placeAddress: "Campus central library" });
+  });
+
   it("searches locally within a hierarchy branch without leaking sibling areas", async () => {
     const db = createDatabase();
     const expo = db.asExpoDatabase();
