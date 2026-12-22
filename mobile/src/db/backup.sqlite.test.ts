@@ -46,6 +46,10 @@ function seedRepresentativeData(db: RealSQLiteAdapter): void {
     ["node-task", now, now],
   );
   db.raw.run(
+    "INSERT INTO node_attachments (id, node_id, file_name, mime_type, size_bytes, content_base64, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ["attachment-1", "node-task", "reference.pdf", "application/pdf", 5, "aGVsbG8=", now],
+  );
+  db.raw.run(
     "INSERT INTO memory_relationships (id, source_id, target_id, relationship_type, created_at) VALUES (?, ?, ?, 'contains', ?)",
     ["relationship-1", "node-parent", "node-task", now],
   );
@@ -159,7 +163,10 @@ describe("encrypted backup against real SQLite", () => {
       "SELECT context_note FROM tracking_sessions WHERE id = 'session-1'",
     )).toEqual({ context_note: "Continue from the comparison table." });
     expect(target.count("tracking_session_segments")).toBe(1);
-    expect(target.count("memory_relationships")).toBe(1);
+    expect(target.count("memory_relationships")).toBe(1);    expect(target.count("node_attachments")).toBe(1);
+    expect(await target.getFirstAsync<{ file_name: string; content_base64: string }>(
+      "SELECT file_name, content_base64 FROM node_attachments WHERE id = 'attachment-1'",
+    )).toEqual({ file_name: "reference.pdf", content_base64: "aGVsbG8=" });
     expect(target.count("task_occurrences")).toBe(1);
     expect(target.count("inbox_items")).toBe(1);
     expect(target.count("tracking_session_corrections")).toBe(1);
