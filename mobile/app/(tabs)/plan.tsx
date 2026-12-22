@@ -269,6 +269,7 @@ export default function PlanScreen() {
           ? "Reminder saved locally, but Android notifications are disabled."
           : "Reminder saved locally; Android could not schedule delivery and will retry on app launch.");
       setError(null);
+      await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not schedule reminder.");
     }
@@ -279,6 +280,7 @@ export default function PlanScreen() {
       await snoozeScheduleReminder(db, item.id, new Date(Date.now() + 10 * 60 * 1000).toISOString());
       setMessage("Schedule reminder snoozed for 10 minutes.");
       setError(null);
+      await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not snooze schedule reminder.");
     }
@@ -289,6 +291,7 @@ export default function PlanScreen() {
       await dismissScheduleReminder(db, item.id);
       setMessage("Schedule reminder dismissed.");
       setError(null);
+      await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not dismiss schedule reminder.");
     }
@@ -318,6 +321,7 @@ export default function PlanScreen() {
           ? "Reminder saved on this phone, but notifications are disabled. Allow notifications in Android settings; PerOSna will retry scheduling when the app opens."
           : "Reminder saved on this phone, but Android could not schedule its notification. PerOSna will retry when the app opens.");
       setError(null);
+      await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not schedule reminder.");
     }
@@ -338,6 +342,7 @@ export default function PlanScreen() {
       await cancelOccurrenceReminder(db, item.id);
       setMessage("Reminder cancelled.");
       setError(null);
+      await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not cancel reminder.");
     }
@@ -348,6 +353,7 @@ export default function PlanScreen() {
       await snoozeOccurrenceReminder(db, item.id, new Date(Date.now() + 10 * 60 * 1000).toISOString());
       setMessage("Reminder snoozed for 10 minutes.");
       setError(null);
+      await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not snooze reminder.");
     }
@@ -358,6 +364,7 @@ export default function PlanScreen() {
       await dismissOccurrenceReminder(db, item.id);
       setMessage("Reminder dismissed.");
       setError(null);
+      await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not dismiss reminder.");
     }
