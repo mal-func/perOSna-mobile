@@ -6,7 +6,8 @@
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@perosna/domain": "0.1.0",
@@ -35,6 +36,7 @@
     "typescript": "~6.0.2",
     "@types/base64-js": "^1.5.0",
     "sql.js": "^1.13.0",
-    "@types/sql.js": "^1.4.9"
+    "@types/sql.js": "^1.4.9",
+    "vitest": "^4.1.12"
   }
 }
