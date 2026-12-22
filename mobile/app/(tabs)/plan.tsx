@@ -33,6 +33,7 @@ const tomorrowAtNine = () => {
   const tomorrow = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
   return localDate(tomorrow) + "T09:00";
 };
+const tomorrowAtTen = () => tomorrowAtNine().replace("T09:00", "T10:00");
 const toLocalInput = (value: string) => {
   const date = new Date(value);
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -84,7 +85,7 @@ export default function PlanScreen() {
   const [endDate, setEndDate] = useState("");
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [startAt, setStartAt] = useState(tomorrowAtNine());
-  const [endAt, setEndAt] = useState("2026-12-18T10:00");
+  const [endAt, setEndAt] = useState(tomorrowAtTen());
   const [startDate, setStartDate] = useState(today());
   const [weekdays, setWeekdays] = useState<number[]>([0, 2, 4]);
   const [localTime, setLocalTime] = useState("09:00");
@@ -317,8 +318,8 @@ export default function PlanScreen() {
 
       <View style={styles.panel}>
         <Text style={styles.sectionTitle}>One-time schedule</Text>
-        <Field label="START (LOCAL TIME)" value={startAt} onChangeText={setStartAt} placeholder="2026-12-18T09:00" />
-        <Field label="END (LOCAL TIME)" value={endAt} onChangeText={setEndAt} placeholder="2026-12-18T10:00" />
+        <Field label="START (LOCAL TIME)" value={startAt} onChangeText={setStartAt} placeholder="YYYY-MM-DDTHH:mm" />
+        <Field label="END (LOCAL TIME)" value={endAt} onChangeText={setEndAt} placeholder="YYYY-MM-DDTHH:mm" />
         <Action label="Save time block" onPress={() => void saveSchedule()} />
       </View>
 
