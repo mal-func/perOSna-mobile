@@ -1,0 +1,565 @@
+# PerOSna Mobile — Software Requirements Specification (SRS)
+
+**Document version:** 1.0  
+**Status:** Draft baseline for the offline-only Android milestone  
+**Target:** Android application, Expo / React Native, local SQLite  
+**Implementation branch reviewed:** `mobile/offline-first`  
+**Reviewed commit:** `bbbf13148cbbb92c8859b48109bc822dde287870`
+
+## 1. Purpose
+
+This document specifies the requirements for the PerOSna mobile application as a self-contained, offline-only Android application. It derives the product requirements from the web application's product philosophy, domain contracts, database design, and planning/recurrence SRS.
+
+The mobile application is intended to preserve continuity across a person's pursuits. It must remember what the person is doing, what they have done, what they learned, what is connected, and where they can resume later. It is not merely a task list or a single timer.
+
+This document distinguishes:
+- **Required behaviour:** what the mobile product must do.
+- **Current implementation status:** whether the reviewed branch implements and verifies it.
+- **Release gates:** what must be completed before the app can be relied on as the user's primary data store or described as production-ready.
+
+A requirement marked implemented is not automatically considered verified on a physical Android device.
+
+## 2. Scope
+
+### 2.1 In scope
+
+- A single-user Android app that works without an account, backend, or network connection.
+- Local SQLite persistence as the authoritative source of truth.
+- Life areas, subjects/pursuits, activities, tasks/actions, notes, ideas, resources, people, milestones, and typed relationships.
+- Quick capture and later classification through an Inbox.
+- Concurrent Focus and Background tracking sessions, focus groups, session history, corrections, and elapsed-time metrics.
+- Actual and Planned timelines, calendar, schedules, recurrence, and local reminders.
+- Global and contextual discovery, item details, and re-entry context.
+- Encrypted backup export and non-destructive restore.
+- A local event/change log that preserves history and leaves a future synchronization path open.
+
+### 2.2 Explicitly out of scope for this milestone
+
+- Cloud authentication and account onboarding.
+- Required connectivity or server-dependent local operations.
+- Cross-device synchronization, conflict resolution, and server acknowledgement.
+- AI-based summarization, classification, recommendations, or context reconstruction.
+- Push notifications delivered by a remote provider.
+- A web/mobile shared UI.
+
+Future synchronization must remain an optional adapter over local data. It must not make local reads or writes wait for a server.
+
+## 3. Product principles
+
+1. **Continuity over focus:** multiple pursuits may remain active, paused, dormant, or revisited.
+2. **Activities and knowledge belong together:** activity history, notes, resources, ideas, people, and relationships must be linkable.
+3. **Capture before classification:** unclassified captures belong in Inbox and must not clutter the primary hierarchy.
+4. **Graph underneath, useful views above:** the graph is the data model; users should not be forced to navigate one giant graph.
+5. **Hierarchy and relationships are different:** primary parentage is distinct from cross-links.
+6. **Contextual resumption:** opening an older pursuit should expose its recent history, current state, re-entry note, relevant connections, and next step.
+7. **No AI or network dependency:** capture, search, persistence, editing, linking, tracking, planning, and resumption must work locally.
+8. **Low maintenance overhead:** common operations should be quick and should not require extensive manual organization.
+
+## 4. Users and operating environment
+
+- Primary user: one person using one Android device.
+- Supported environment: Android phone; emulator is supported for development and functional testing.
+- Local database: SQLite stored in the app's private application storage.
+- Native capabilities: Android local notifications, document picker, and system file sharing.
+- Network: optional and unused by core mobile workflows.
+- Time: persist instants in UTC; retain date-only values as dates; retain IANA timezone identifiers for local schedules and recurrence.
+
+## 5. Terminology and information model
+
+### 5.1 Primary hierarchy
+
+The intended navigable hierarchy is:
+
+1. **Life area:** broad domain such as Research, Software, Health, Leisure, or Relationships.
+2. **Subject / pursuit:** ongoing engagement such as a topic, skill, project, or hobby.
+3. **Activity:** a bounded or repeatable thing someone did, is doing, or plans to do.
+4. **Task / action:** optional smaller actions belonging to an activity.
+
+An activity may be attached directly to a life area when an intermediate subject would be artificial. Tasks are optional; they are not a mandatory fourth level.
+
+### 5.2 Other node types
+
+The data model must also support notes, ideas, resources, artifacts, topics, chapters, people, places, events, moments, projects, and flexible custom types.
+
+### 5.3 Relationships
+
+- Each node may have at most one primary hierarchical parent.
+- Primary hierarchy edges may be represented as `contains` (parent to child) or `part of` (child to parent).
+- Cross-links are independent typed relationships and may connect nodes across life areas and pursuits.
+- Cross-links must not be interpreted as hierarchy edges.
+- The system must prevent self-links, duplicate equivalent links, multiple primary parents, and hierarchy cycles.
+
+### 5.4 Tracking model
+
+A tracking session has one current state: `focus`, `background`, `paused`, or `completed`. Different sessions may be Focus or Background simultaneously.
+
+Each active session has exactly one open segment matching its current mode. Paused and completed sessions have no open segment. Pause, resume, mode changes, and completion must preserve interval history.
+
+A focus group is grouping metadata, not an exclusive timer lock.
+
+Unclassified elapsed time is derived as the complement of assigned intervals after the user's tracking-start boundary. It is not represented by a competing timer.
+
+### 5.5 Planned versus actual
+
+Schedules and recurrence occurrences represent intent. Actual duration comes only from tracking segments. Target duration, planned duration, and completed occurrence status must not be reported as actual elapsed time.
+
+## 6. Functional requirements
+
+Priority definitions:
+- **P0 — data integrity / offline core:** required before relying on the mobile app as the primary store.
+- **P1 — product completeness:** required for parity with the intended PerOSna workflows.
+- **P2 — later enhancement:** useful, but not a blocker for the first usable offline release.
+
+### FR-001 — Offline startup and operation (P0)
+
+The application shall start and expose core functionality without an account, backend, or network connection.
+
+- Home, Explore, Timeline, Inbox, Search, item details, planning, and data-management screens shall read from local storage.
+- Local mutations shall not issue network requests.
+- Authentication and sync adapters may exist but shall not be imported or invoked by core screens, startup, screen focus, or local writes.
+- A network failure shall never be reported as failure of a local operation.
+
+**Acceptance:** install the app, enable airplane mode, cold-launch it, and complete create/read/update/archive/search/tracking/planning/backup workflows without a network connection.
+
+**Reviewed status:** Implemented by architecture and offline-boundary checks; native end-to-end verification remains incomplete.
+
+### FR-002 — Local persistence and migration (P0)
+
+The application shall use SQLite as the source of truth.
+
+- Data shall persist across navigation, app backgrounding, force-stop, and device restart.
+- Database initialization and migrations shall be forward-only and transactional.
+- Foreign-key integrity shall be enabled.
+- A failed transaction shall roll back all related writes.
+- A newer unsupported database version shall fail safely without destructive downgrade.
+- Each user mutation that requires history shall write its entity state, domain event, and change-log operation atomically.
+
+**Acceptance:** create records, force-stop and reopen the app, restart the emulator/device, and verify records and history. Test every supported migration path and transaction rollback.
+
+**Reviewed status:** Schema versions 1–4 and SQLite persistence checks pass in CI; full native Android lifecycle verification remains pending.
+
+### FR-003 — Node creation and editing (P0)
+
+The user shall be able to create, inspect, edit, archive, and restore supported node types.
+
+- A node shall have a stable UUID, type, title, optional description, properties, lifecycle status, and timestamps.
+- Blank titles shall be rejected.
+- Editing one field shall not erase unrelated properties.
+- Archiving shall hide an item from active views without deleting its history or relationships.
+- Restoring shall return the item to active views.
+- A task/activity completion state shall be distinct from archival.
+
+**Reviewed status:** Basic create/edit/archive/restore exists. A separate completed lifecycle for ordinary task/activity nodes and a complete structured-property editor are not implemented in the reviewed UI.
+
+### FR-004 — Hierarchy navigation and integrity (P0)
+
+The user shall be able to navigate life areas, subjects/pursuits, activities, and optional tasks through their parent-child hierarchy.
+
+- The user shall be able to create a subject/pursuit under a life area.
+- The user shall be able to create an activity under a subject/pursuit or directly under a life area.
+- The user shall be able to create optional tasks/actions under an activity.
+- The user shall be able to inspect descendants and navigate back to ancestors.
+- A node shall have at most one primary parent.
+- Parent changes shall validate node types, reject cycles, and preserve a valid hierarchy.
+- The same node shall appear in different views without being duplicated.
+
+**Acceptance:** create a three-level hierarchy; navigate in both directions; move/reparent a node; reject invalid parent types, multiple parents, and cycles; confirm that cross-links do not change hierarchy navigation.
+
+**Reviewed status:** Partial. Library supports multiple node types and optional parent selection; Explore currently lists direct life-area children only. Repository writes and Graph operations do not consistently enforce the single-parent/type/cycle rules.
+
+### FR-005 — Typed cross-relationships (P1)
+
+The user shall be able to create, inspect, edit, and remove typed cross-links between nodes.
+
+- Relationships shall have stable IDs, source, target, type, and optional properties.
+- Incoming and outgoing relationships shall be inspectable from item details.
+- Relationship changes and deletions shall be recorded in append-only history.
+- Relationship editing shall not accidentally mutate primary parentage.
+- The supported vocabulary shall include the product's semantic relationships, including related-to, prerequisite-for, uses, explains, contradicts, inspired-by, derived-from, relevant-to, references, and continues; custom relationship types may be supported.
+
+**Reviewed status:** Basic create/edit/remove and local change history exist. The graph UI exposes a smaller fixed relationship vocabulary and does not fully enforce the distinction between hierarchy and cross-links.
+
+### FR-006 — Inbox capture and classification (P0)
+
+The user shall be able to capture a title and optional body without selecting a node type or parent.
+
+- Inbox items shall remain separate from the primary hierarchy until processed.
+- The user shall be able to convert a capture into a Note, Idea, or Task.
+- Processing shall atomically create the destination node, record the event, and mark the capture processed.
+- The user shall be able to archive an unprocessed capture.
+- A processed capture shall not be duplicated by a retry.
+
+**Reviewed status:** Implemented in the local Inbox workflow; verify conversion and persistence on Android.
+
+### FR-007 — Tracking sessions (P0)
+
+The user shall be able to start multiple concurrent Focus and Background sessions.
+
+- A session may target a node or be unassigned where supported.
+- Each session shall support explicit pause, resume, Focus/Background mode change, and completion transitions.
+- Paused sessions shall remain visible and resumable.
+- A session transition shall atomically close/open segments and update the current-state projection.
+- The system shall not enforce an exactly-one-active-session invariant.
+- Elapsed time shall be derived from persisted segment timestamps, not timer ticks.
+
+**Reviewed status:** Shared domain engine and local repository implement concurrent sessions and transitions; domain tests pass. Native lifecycle behaviour still needs testing.
+
+### FR-008 — Focus groups (P1)
+
+The user shall be able to group concurrent Focus sessions.
+
+- Focus groups shall not prevent other Focus sessions from running.
+- Sessions may join and leave groups while retaining membership history.
+- Pausing/completing a session shall not erase its historical membership.
+- The user shall be able to close a group.
+
+**Reviewed status:** Implemented in the local tracking model and Home workflow; physical use remains unverified.
+
+### FR-009 — Inactivity safeguards (P1)
+
+The app shall identify sessions that may have been left running unintentionally.
+
+- Ordinary active sessions shall be eligible for inactivity review after the configured threshold.
+- Persistent Background sessions may be exempt.
+- The user shall be able to confirm that a session is still active.
+- Review acknowledgement shall be persisted.
+
+**Reviewed status:** Implemented in the domain/repository and Home UI; test on device, including background/force-stop behaviour.
+
+### FR-010 — Historical tracking corrections (P0)
+
+The user shall be able to correct historical session intervals without rewriting source history.
+
+- A correction shall contain a reason, corrected segments, and correction timestamp.
+- Corrected intervals shall be positive, ordered, non-overlapping, and not extend beyond the correction time.
+- Corrections shall be append-only overlays.
+- Original segments and previous corrections shall remain available for audit.
+- Timeline and metrics shall use the effective correction view.
+
+**Reviewed status:** Implemented in shared domain logic and Timeline workflow; verify the complete edit flow on Android.
+
+### FR-011 — Tracking metrics (P0)
+
+The application shall distinguish:
+- Focus duration.
+- Background duration.
+- Gross tracked duration, where overlaps count more than once.
+- Unique elapsed duration, where overlaps count once.
+- Unclassified elapsed duration after the tracking-start boundary.
+- Planned and target duration, separately from actual duration.
+
+**Reviewed status:** Implemented in the shared domain engine and Home/Timeline read models; domain tests pass.
+
+### FR-012 — Actual timeline (P0)
+
+The user shall be able to inspect historical tracking activity by day and week.
+
+- Concurrent sessions shall appear in separate lanes or otherwise remain distinguishable.
+- The timeline shall show Focus/Background intervals and relevant events/transitions.
+- The user shall be able to scope a timeline to a node and its primary descendants.
+- Historical corrections shall affect the displayed effective intervals without deleting the original event history.
+
+**Reviewed status:** Implemented in the Timeline screen and shared timeline logic; native usability testing remains pending.
+
+### FR-013 — Planning schedules (P1)
+
+The user shall be able to create, inspect, edit, and cancel schedules independently of actual tracking sessions.
+
+Supported schedule kinds:
+- Period.
+- Time block.
+- Deadline.
+- User-level availability window.
+
+Requirements:
+- Node-attached schedules shall target a valid schedulable node.
+- Availability shall be user-level and shall not be attached to a node.
+- Date-only boundaries shall remain date-only; the app shall not invent a time.
+- A deadline shall remain distinct from a planned end.
+- Timezone shall be retained for local interpretation.
+- Schedule edits and cancellation shall be recorded in history.
+
+**Reviewed status:** Partial. The repository/domain supports the schedule model, but the current Plan UI creates time blocks only and does not expose the complete schedule-kind workflow.
+
+### FR-014 — Recurrence (P1)
+
+The user shall be able to create and manage daily, weekly, monthly, and custom recurrence definitions.
+
+- A recurrence definition shall be separate from each generated occurrence.
+- Definitions shall support interval, weekday selection where applicable, local time, timezone, start/end dates, and optional duration.
+- Occurrence materialization shall be idempotent.
+- Editing a rule shall not rewrite completed historical occurrences.
+- Occurrences shall support pending, in-progress, completed, skipped, dismissed, overdue, and rescheduled states.
+- Rescheduling shall preserve the original occurrence and link the replacement.
+- Pausing, resuming, and ending a rule shall preserve existing occurrence history.
+- Date generation shall use local calendar semantics and timezone rules, not fixed 24-hour UTC increments.
+
+**Reviewed status:** Domain engine and local repository implement recurrence generation and lifecycle. Plan UI exposes recurrence creation/editing and occurrence actions; verify timezone, rule-edit, and rescheduling behaviour on Android.
+
+### FR-015 — Reminders (P1)
+
+The app shall support local reminders for one-off schedules and recurrence occurrences.
+
+- Reminder intent shall be persisted before requesting OS delivery.
+- Notification permission denial shall not erase the local reminder.
+- The app shall reconcile persisted reminders with native scheduler state on launch and resume.
+- Notification IDs shall be treated as device-specific and shall not be reused after backup restore.
+- Tapping a notification shall open the relevant node or planning item and record the open event.
+- The user shall be able to cancel, snooze, and dismiss reminders.
+- Delivery failures shall be retryable and shall not block app startup.
+- A date-only occurrence shall require an explicit reminder instant; the app shall not infer midnight.
+
+**Reviewed status:** Partial. Local occurrence reminders, permission-denied persistence, reconciliation, and notification navigation exist. The current UI uses a fixed 10-minute-before reminder for timed occurrences; one-off schedule reminders and snooze/dismiss workflows are not present in the reviewed implementation. Physical notification delivery and reboot behaviour are unverified.
+
+### FR-016 — Calendar (P1)
+
+The user shall be able to inspect a month grid and a selected-day agenda containing planned schedules and recurrence occurrences.
+
+- Calendar data shall be derived from local schedules and occurrences.
+- A selected date shall retain date-only semantics.
+- Opening a planned item shall navigate to its edit/detail workflow.
+- Actual tracking shall remain separate from planned calendar entries.
+
+**Reviewed status:** Implemented as a local Calendar screen; verify edge cases around timezone and date-only values.
+
+### FR-017 — Global and contextual search (P1)
+
+The user shall be able to search locally across node titles, descriptions, and structured properties.
+
+- Results shall be grouped or filterable by node type.
+- Archived items shall be optionally included.
+- Selecting a result shall expose its details and connected items.
+- Search shall not require a server or network.
+- Contextual search shall support narrowing results to a selected life area, subject/pursuit, or activity.
+
+**Reviewed status:** Global local search exists, including properties and archived filtering, with a 100-result cap. Dedicated contextual scope/filter controls are not present in the reviewed screen.
+
+### FR-018 — Item detail and contextual resumption (P0)
+
+An item detail screen shall help the user resume an older pursuit.
+
+It shall expose:
+- Description and durable notes.
+- Recent activity/session history.
+- Re-entry note.
+- Current/last tracking state and resume action where appropriate.
+- Next step/checkpoint.
+- Child tasks/actions.
+- Relevant resources and cross-links.
+- Useful chronology and time totals.
+
+**Reviewed status:** Partial. Item details expose description, one re-entry note, last session metadata, recent events, child creation, and relationships. Structured checkpoints, next-step fields, session context/notes, task status, resource attachments, and a fuller resumption summary are not implemented in the reviewed UI.
+
+### FR-019 — Activity and task management (P1)
+
+Activities shall support optional tasks/actions without forcing every activity into a checklist.
+
+- Users shall be able to create, edit, complete, reopen where appropriate, and archive tasks.
+- Tasks shall remain connected to their parent activity.
+- Task status shall be distinct from node archival.
+- Activities shall expose notes, checkpoints, next steps, sessions, time totals, and linked resources.
+
+**Reviewed status:** Partial. Task/action nodes can be created and tracked, but ordinary task completion/status and task reparenting are not exposed in the reviewed mobile UI.
+
+### FR-020 — Resources, people, and milestones (P1)
+
+The app shall provide dedicated workspaces for:
+- Resources and artifacts, topics and chapters.
+- People and social context.
+- Events and moments/milestones.
+
+Records shall be linkable to activities, subjects, projects, and life areas without duplication.
+
+**Reviewed status:** Basic generic node workspaces and relationships exist. Type-specific fields (such as resource URL/file reference, event date, and person-specific context) are not yet provided by the reviewed forms.
+
+### FR-021 — Graph exploration (P2)
+
+The user shall be able to inspect the graph as an alternate view of the same records.
+
+- Users shall be able to select a focus node and inspect incoming/outgoing connections.
+- Relationship types shall be visible and editable.
+- The graph shall support progressive detail and remain usable as the graph grows.
+- The graph shall not replace chronological navigation as the default.
+
+**Reviewed status:** Partial. The current UI displays a small spatial overview of up to eight direct relationships and a complete direct-relationship list. Pan/zoom, clustering, and large-graph navigation are not implemented.
+
+### FR-022 — Encrypted backup export (P0)
+
+The user shall be able to export a consistent encrypted snapshot of local data.
+
+- The export shall include all user data required to reconstruct the local database, including nodes, relationships, tracking sessions/segments, corrections, schedules, recurrence, occurrences, reminders, events, change log, and Inbox.
+- Export shall read a consistent SQLite snapshot.
+- Encryption shall use authenticated encryption and a password-based key derivation function.
+- The passphrase shall not be stored by the app.
+- Native notification IDs shall be stripped/replaced with device-neutral reminder intent.
+
+**Reviewed status:** Implemented in code; encrypted backup integration tests cover relational data and larger datasets. Native Android file-sharing still requires device verification.
+
+### FR-023 — Non-destructive backup restore (P0)
+
+The user shall be able to restore an encrypted backup into a fresh or existing installation.
+
+- Wrong passphrases and malformed/tampered files shall fail safely.
+- Restore shall be transactional.
+- Existing records shall never be overwritten by merge restore.
+- Duplicate records shall be skipped safely.
+- Foreign-key consistency shall be preserved.
+- Device-specific notification IDs shall be recreated only by the receiving device's scheduler after permission is granted.
+
+**Reviewed status:** Implemented in code and SQLite-backed tests; native document-picker import and post-restore reminder reconciliation still require device verification.
+
+### FR-024 — Navigation and workspaces (P1)
+
+The primary navigation shall provide fast access to Home, Explore, Timeline, and Inbox. Secondary workspaces shall remain reachable without duplicating the underlying records.
+
+The mobile navigation may adapt the web layout to phone constraints, provided the same capabilities remain available.
+
+**Reviewed status:** Four primary tabs and secondary workspace routes exist. The Activities surface from the web product philosophy is represented indirectly by Explore, Library, Search, item details, and Timeline rather than by a dedicated Activities tab.
+
+## 7. Non-functional requirements
+
+### NFR-001 — Offline independence (P0)
+
+Core workflows shall not depend on internet connectivity, authentication, remote validation, or server availability.
+
+### NFR-002 — Data durability (P0)
+
+Committed local mutations shall survive app restarts and device restarts. Multi-record changes shall be atomic.
+
+### NFR-003 — Data integrity (P0)
+
+- Foreign keys shall be enabled.
+- UUIDs shall be stable.
+- Instants shall be stored in UTC.
+- Date-only values shall remain date-only.
+- Timezone identifiers shall be IANA names.
+- Primary hierarchy shall be acyclic and have at most one parent per child.
+- Domain event history and correction records shall be append-only.
+
+### NFR-004 — Backup security (P0)
+
+Backups shall use authenticated encryption. The app shall never claim that a backup is recoverable without the user's passphrase. Backup restore shall reject unsupported formats and malformed payloads.
+
+The live SQLite database is stored in the Android app's private storage. The reviewed implementation encrypts exported backups; it does not add a separate application-level encryption layer to the live database. If application-level database encryption is required, it must be specified and implemented separately.
+
+### NFR-005 — Performance and scale (P1)
+
+- Common local reads and writes shall remain responsive for ordinary personal datasets.
+- Queries shall use appropriate indexes.
+- Large result sets shall use explicit limits with pagination or continuation rather than silently hiding older records.
+- Graph and timeline queries shall be scoped where practical.
+
+The reviewed UI has fixed result limits in some workspaces/search surfaces; pagination and large-dataset usability require further work.
+
+### NFR-006 — Reliability (P0)
+
+Notification failures, unavailable native notification APIs, or denied permissions shall not prevent local app startup or local data operations.
+
+### NFR-007 — Maintainability and future sync compatibility (P1)
+
+- Shared domain logic shall remain platform-independent.
+- Local repository code shall isolate SQLite from UI components.
+- Every sync-relevant local mutation shall have stable identity and a durable local change-log operation.
+- Future synchronization shall be optional and shall never replace SQLite as the local read/write authority.
+- Migrations and backup format versions shall be managed independently.
+
+### NFR-008 — Usability (P1)
+
+- Capture and common tracking actions shall require few steps.
+- The hierarchy shall be understandable on a phone.
+- Item details shall make resumption easy.
+- Empty, error, permission-denied, and offline states shall be explicit.
+- Destructive actions shall require confirmation.
+
+## 8. Data requirements
+
+The local database shall persist at least the following logical entities:
+
+- Memory nodes and typed relationships.
+- Tracking sessions, segments, focus groups, and group membership history.
+- Tracking-start boundary and tracking corrections.
+- Planning schedules.
+- Recurrence definitions and materialized occurrences.
+- Reminders and native delivery metadata.
+- Append-only domain events.
+- Local change log/outbox operations.
+- Inbox captures.
+- Schema and backup-format version metadata.
+
+A mutation that changes domain state and requires history shall commit the entity mutation, domain event, and change-log operation in one transaction.
+
+## 9. External interface requirements
+
+### 9.1 Android notifications
+
+- Request notification permission only in a user-initiated reminder workflow.
+- Persist reminder intent even if permission is denied.
+- Reconcile scheduled notification state when the app starts or returns to foreground.
+- Use stable reminder identity in notification payloads; native scheduler identifiers remain device-local.
+
+### 9.2 File export and import
+
+- Export shall use the Android system share sheet or document/file destination.
+- Import shall use the Android document picker.
+- File size limits and unsupported format errors shall be visible.
+- Restore shall not silently replace local data.
+
+### 9.3 Development and diagnostics
+
+- Development builds may use Metro/Expo tooling.
+- Standalone release builds shall include the JavaScript bundle and operate without a development server.
+- Logs shall make local persistence and native notification failures diagnosable without requiring network access.
+
+## 10. Acceptance test plan
+
+The offline-only release shall not be accepted solely on typechecking or unit tests. The following end-to-end scenarios are required on an Android emulator and then a physical Android device.
+
+1. **First launch offline:** clear app data, enable airplane mode, launch, and create a life area, subject, activity, and task.
+2. **Hierarchy integrity:** create valid nested nodes; attempt invalid parent assignments, multiple parents, self-links, and cycles; confirm rejection.
+3. **Persistence:** edit, archive, restore, force-stop, relaunch, and restart the device; verify data and relationships.
+4. **Tracking concurrency:** run multiple Focus and Background sessions concurrently; pause, resume, change mode, and complete them.
+5. **Tracking lifecycle:** background the app, kill the process, relaunch, and verify active segments and elapsed duration.
+6. **Metrics:** compare Focus, Background, gross, unique, and unclassified elapsed values with known overlapping intervals.
+7. **Historical corrections:** correct an interval; verify corrected timeline/metrics and retained original history.
+8. **Contextual resumption:** save notes/checkpoint/next step; leave the pursuit; reopen it and verify the information is visible.
+9. **Planning:** create time blocks, periods, deadlines, and availability; verify date-only and timezone behaviour.
+10. **Recurrence:** test daily, weekly, monthly, and custom rules; pause/resume/end; edit future definitions; complete, skip, and reschedule occurrences.
+11. **Reminders:** test permission granted/denied/re-enabled, notification tap navigation, cancellation, snooze/dismiss, app restart, and device reboot.
+12. **Search:** search titles, descriptions, properties, archived items, and a selected hierarchy scope.
+13. **Relationships:** create/edit/remove cross-links; verify hierarchy is unchanged and history is recorded.
+14. **Inbox:** capture, process to Note/Idea/Task, archive, and verify idempotency.
+15. **Backup round trip:** export encrypted backup, restore into a fresh install, verify every entity family and relationships, then restore into an existing install and confirm merge behaviour.
+16. **Backup failure cases:** wrong passphrase, tampered file, malformed payload, duplicate data, interrupted restore, and oversized file.
+17. **No-network regression:** repeat core workflows with airplane mode enabled and confirm no network/authentication error is surfaced.
+18. **Release build:** create a signed Android release, install/update it, and verify database migration and backup compatibility.
+
+## 11. Implementation traceability at reviewed commit
+
+| Requirement area | Status at reviewed commit | Notes |
+|---|---|---|
+| Offline startup and local SQLite | Implemented; automated checks pass | Physical lifecycle test pending |
+| Schema migrations and transaction checks | Implemented; automated checks pass | Native device upgrade test pending |
+| Inbox capture/conversion | Implemented | Native end-to-end test pending |
+| Concurrent Focus/Background tracking | Implemented; domain tests pass | Physical lifecycle test pending |
+| Focus groups and inactivity review | Implemented | Device verification pending |
+| Historical corrections and metrics | Implemented; domain tests pass | Usability verification pending |
+| Actual/Planned timeline and calendar | Implemented | Verify date/time edge cases |
+| Recurrence engine and local materialization | Implemented; domain tests pass | Native timezone/reschedule tests pending |
+| Local reminders | Partial | Snooze/dismiss and one-off schedule reminder UX missing; device reboot/delivery unverified |
+| Hierarchy model and Explore navigation | Partial | Explore is shallow; parent/type/cycle invariants not enforced consistently |
+| Tasks and activity detail fields | Partial | Task completion/status, checkpoint, next-step, session notes are missing |
+| Search | Partial | Global search exists; contextual scope/filtering and pagination missing |
+| Resources/people/milestones | Partial | Generic node workspaces; type-specific metadata/attachments missing |
+| Graph exploration | Partial | Direct-link overview only; pan/zoom and clustering missing |
+| Encrypted backup/restore logic | Implemented; SQLite integration tests pass | Native share/document picker and device recovery pending |
+| Physical-device validation | Not verified | Required before production use |
+| Signed release and install/update | Not completed | Release signing key is not in the repository |
+| Cross-device sync | Intentionally deferred | Must not be enabled for the offline-only milestone |
+
+## 12. Release decision
+
+The current branch is suitable for **exploratory local testing with disposable/test data** once the Android SDK environment is configured and the app builds locally.
+
+It is not yet suitable to be treated as the only trusted store for important personal data. Before that, the P0 data-integrity issues in hierarchy handling must be corrected, the local app must pass native lifecycle and backup/restore tests, and the user must successfully create and verify an encrypted backup on a real device.
+
+The remaining P1 items determine whether the mobile application matches the intended PerOSna product rather than merely providing a usable offline subset. Authentication and synchronization are not release blockers and must remain deferred.
