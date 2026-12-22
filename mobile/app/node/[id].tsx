@@ -181,6 +181,9 @@ export default function NodeDetailScreen() {
         {node.description ? <Text style={styles.body}>{node.description}</Text> : <Text style={styles.muted}>No description yet.</Text>}
         {node.status === "active" ? <View style={styles.actions}>
           <Pressable onPress={() => void startFocus()} style={styles.primary}><Text style={styles.primaryText}>Start focus</Text></Pressable>
+          <Pressable onPress={() => router.push({ pathname: "/(tabs)/search", params: { scopeNodeId: node.id } })} style={styles.secondary}>
+            <Text style={styles.secondaryText}>Search within this branch</Text>
+          </Pressable>
         </View> : null}
         <View style={styles.contextCard}>
           <Text style={styles.sectionTitle}>Where you left off</Text>
