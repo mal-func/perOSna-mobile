@@ -13,7 +13,7 @@ import { importLocalBackup } from "./backup";
 import {
   createNode, createRelationship, listParentCandidates, moveNode, processInboxItem,
   createInboxItem, listInboxItems, updateRelationship, archiveNode, updateNode, setTaskStatus,
-  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules, updateLocalSchedule, listWorkspaceNodes,
+  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules, updateLocalSchedule, listWorkspaceNodes, startLocalSession, updateLocalSessionContextNote,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6 } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
@@ -314,6 +314,35 @@ describe("hierarchy navigation reads", () => {
     await expect(updateNode(expo, event, { title: "Conference", eventDate: "2027-02-30" }))
       .rejects.toThrow(/YYYY-MM-DD/);
     expect(await properties(place)).toMatchObject({ placeAddress: "Campus central library" });
+  });
+
+  it("persists session-specific context notes as append-only history", async () => {
+    const db = createDatabase();
+    const { expo, activity } = await seed(db);
+    const sessionId = await startLocalSession(expo, {
+      nodeId: activity, title: "Literature review", mode: "focus",
+      contextNote: "Compare the two competing explanations.",
+    });
+    let row = await db.getFirstAsync<{ context_note: string | null }>(
+      "SELECT context_note FROM tracking_sessions WHERE id = ?", sessionId,
+    );
+    expect(row?.context_note).toBe("Compare the two competing explanations.");
+    await updateLocalSessionContextNote(expo, sessionId, "Next: extract predictions and compare evidence.");
+    row = await db.getFirstAsync<{ context_note: string | null }>(
+      "SELECT context_note FROM tracking_sessions WHERE id = ?", sessionId,
+    );
+    expect(row?.context_note).toBe("Next: extract predictions and compare evidence.");
+    expect(db.count("domain_events")).toBeGreaterThan(0);
+    expect(await db.getFirstAsync<{ event_type: string; session_id: string }>(
+      "SELECT event_type, session_id FROM domain_events WHERE event_type = 'session_context_updated' ORDER BY occurred_at DESC LIMIT 1",
+    )).toMatchObject({ event_type: "session_context_updated", session_id: sessionId });
+    await updateLocalSessionContextNote(expo, sessionId, null);
+    row = await db.getFirstAsync<{ context_note: string | null }>(
+      "SELECT context_note FROM tracking_sessions WHERE id = ?", sessionId,
+    );
+    expect(row?.context_note).toBeNull();
+    await expect(updateLocalSessionContextNote(expo, "missing-session", "Note")).rejects.toThrow(/not found/);
+    await expect(updateLocalSessionContextNote(expo, sessionId, "x".repeat(10001))).rejects.toThrow(/10,000 characters/);
   });
 
   it("persists task due dates without overwriting other task metadata", async () => {
