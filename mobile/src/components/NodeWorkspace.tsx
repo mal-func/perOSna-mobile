@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
@@ -13,6 +13,8 @@ export function NodeWorkspace({ eyebrow, title, description, nodeTypes, createTy
   const db = useSQLiteContext();
   const router = useRouter();
   const [items, setItems] = useState<NodeItem[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [activeType, setActiveType] = useState(createType);
   const [query, setQuery] = useState("");
   const [draftTitle, setDraftTitle] = useState("");
@@ -23,24 +25,51 @@ export function NodeWorkspace({ eyebrow, title, description, nodeTypes, createTy
 
   const refresh = useCallback(async () => {
     const placeholders = nodeTypes.map(() => "?").join(", ");
+    const term = query.trim().toLocaleLowerCase();
     const rows = await db.getAllAsync<NodeItem>(
       `SELECT id, node_type, title, description, status, updated_at
          FROM memory_nodes
         WHERE node_type IN (${placeholders})
+          AND (? = '' OR instr(lower(title), ?) > 0
+               OR instr(lower(COALESCE(description, '')), ?) > 0
+               OR instr(lower(properties_json), ?) > 0)
         ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, updated_at DESC, title COLLATE NOCASE
-        LIMIT 300`,
-      ...nodeTypes,
+        LIMIT 301 OFFSET 0`,
+      ...nodeTypes, term, term, term, term,
     );
-    setItems(rows);
-  }, [db, nodeTypes.join("|")]);
+    setItems(rows.slice(0, 300));
+    setHasMore(rows.length > 300);
+  }, [db, nodeTypes.join("|"), query]);
 
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
-  const visible = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase();
-    return items.filter((item) => !term || item.title.toLocaleLowerCase().includes(term)
-      || (item.description ?? "").toLocaleLowerCase().includes(term));
-  }, [items, query]);
+  const visible = items;
+
+  const loadMore = async () => {
+    if (!hasMore || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const placeholders = nodeTypes.map(() => "?").join(", ");
+      const term = query.trim().toLocaleLowerCase();
+      const rows = await db.getAllAsync<NodeItem>(
+        `SELECT id, node_type, title, description, status, updated_at
+           FROM memory_nodes
+          WHERE node_type IN (${placeholders})
+            AND (? = '' OR instr(lower(title), ?) > 0
+                 OR instr(lower(COALESCE(description, '')), ?) > 0
+                 OR instr(lower(properties_json), ?) > 0)
+          ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, updated_at DESC, title COLLATE NOCASE
+          LIMIT 301 OFFSET ?`,
+        ...nodeTypes, term, term, term, term, items.length,
+      );
+      setItems((current) => [...current, ...rows.slice(0, 300)]);
+      setHasMore(rows.length > 300);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load more items.");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const save = async () => {
     try {
@@ -103,6 +132,7 @@ export function NodeWorkspace({ eyebrow, title, description, nodeTypes, createTy
         {item.description ? <Text numberOfLines={3} style={styles.itemDescription}>{item.description}</Text> : null}
         <Text style={styles.updated}>Updated {new Date(item.updated_at).toLocaleDateString()}</Text>
       </Pressable>)}
+      {hasMore ? <Pressable onPress={() => void loadMore()} disabled={loadingMore} style={styles.loadMore}><Text style={styles.loadMoreText}>{loadingMore ? "Loading…" : "Load more"}</Text></Pressable> : null}
       {visible.length === 0 ? <View style={styles.empty}><Text style={styles.emptyTitle}>Nothing here yet</Text><Text style={styles.emptyText}>Add an item or create one in Library. Items stay connected to the same PerOSna graph.</Text></View> : null}
     </ScrollView>
   );
@@ -146,6 +176,8 @@ const styles = StyleSheet.create({
   chevron: { color: "#77757D", fontSize: 24 },
   itemDescription: { color: "#A8A5AE", fontSize: 12, lineHeight: 18 },
   updated: { color: "#77757D", fontSize: 10 },
+  loadMore: { alignSelf: "center", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 9, borderWidth: 1, borderColor: "#514B40", backgroundColor: "#242329" },
+  loadMoreText: { color: "#D9B77E", fontSize: 11, fontWeight: "700" },
   empty: { padding: 22, borderRadius: 14, backgroundColor: "#1B1B21", alignItems: "center", gap: 8 },
   emptyTitle: { color: "#F3F0EA", fontWeight: "700" },
   emptyText: { color: "#92909A", fontSize: 12, textAlign: "center", lineHeight: 18 },
