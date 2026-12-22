@@ -615,7 +615,8 @@ export async function updateNode(
     creator?: string | null;
     personRole?: string | null;
     personContext?: string | null;
-    eventDate?: string | null;\n    dueDate?: string | null;
+    eventDate?: string | null;
+    dueDate?: string | null;
     eventLocation?: string | null;
     placeAddress?: string | null;
   },
