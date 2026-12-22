@@ -232,10 +232,14 @@ export default function PlanScreen() {
   const saveScheduleEdit = async () => {
     try {
       if (!editingScheduleId) return;
-      await updateLocalSchedule(db, editingScheduleId, {
-        plannedStartAt: startAt ? localIso(startAt) : null,
-        plannedEndAt: endAt ? localIso(endAt) : null,
-      });
+      const item = schedules.find((schedule) => schedule.id === editingScheduleId);
+      if (!item) throw new Error("Schedule not found.");
+      const changes = item.scheduleKind === "time_block"
+        ? { plannedStartAt: localIso(startAt), plannedEndAt: localIso(endAt) }
+        : item.scheduleKind === "deadline"
+          ? { deadlineAt: localIso(deadlineAt) }
+          : { plannedStartDate: periodStartDate, plannedEndDate: periodEndDate };
+      await updateLocalSchedule(db, editingScheduleId, changes);
       setEditingScheduleId(null);
       setMessage("Schedule updated.");
       await refresh();
@@ -482,8 +486,15 @@ export default function PlanScreen() {
           {item.plannedEndAt ? <Text style={styles.cardMeta}>Until {new Date(item.plannedEndAt).toLocaleString()}</Text> : null}
           {editingScheduleId === item.id ? (
             <>
-              <Field label="START (LOCAL TIME)" value={startAt} onChangeText={setStartAt} placeholder="YYYY-MM-DDTHH:mm" />
-              <Field label="END (LOCAL TIME)" value={endAt} onChangeText={setEndAt} placeholder="YYYY-MM-DDTHH:mm" />
+              {item.scheduleKind === "time_block" ? <>
+                <Field label="START (LOCAL TIME)" value={startAt} onChangeText={setStartAt} placeholder="YYYY-MM-DDTHH:mm" />
+                <Field label="END (LOCAL TIME)" value={endAt} onChangeText={setEndAt} placeholder="YYYY-MM-DDTHH:mm" />
+              </> : null}
+              {item.scheduleKind === "deadline" ? <Field label="DEADLINE (LOCAL TIME)" value={deadlineAt} onChangeText={setDeadlineAt} placeholder="YYYY-MM-DDTHH:mm" /> : null}
+              {item.scheduleKind === "period" || item.scheduleKind === "availability" ? <>
+                <Field label="START DATE (DATE ONLY)" value={periodStartDate} onChangeText={setPeriodStartDate} placeholder="YYYY-MM-DD" />
+                <Field label="END DATE (DATE ONLY)" value={periodEndDate} onChangeText={setPeriodEndDate} placeholder="YYYY-MM-DD" />
+              </> : null}
               <View style={styles.occurrenceRow}>
                 <Action label="Save changes" onPress={() => void saveScheduleEdit()} />
                 <Action label="Discard" quiet onPress={() => setEditingScheduleId(null)} />
