@@ -1,8 +1,8 @@
 import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
-import initSqlJs, { type Database, type SqlJsStatic } from "sql.js";
-import type { SQLiteDatabase } from "expo-sqlite";
-import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4 } from "./schema";
+import initSqlJs, { type SqlJsStatic } from "sql.js";
+import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5 } from "./schema";
+import { RealSQLiteAdapter } from "./testAdapter";
 
 let randomSeed = 0;
 let randomUUIDSeed = 0;
@@ -23,74 +23,6 @@ import {
 const require = createRequire(import.meta.url);
 let SQL: SqlJsStatic;
 
-class RealSQLiteAdapter {
-  constructor(readonly raw: Database) {}
-
-  async getAllAsync<T>(sql: string, ...values: unknown[]): Promise<T[]> {
-    const statement = this.raw.prepare(sql);
-    try {
-      if (values.length) statement.bind(values as (string | number | null)[]);
-      const rows: T[] = [];
-      while (statement.step()) rows.push(statement.getAsObject() as T);
-      return rows;
-    } finally {
-      statement.free();
-    }
-  }
-
-  async getFirstAsync<T>(sql: string, ...values: unknown[]): Promise<T | null> {
-    const rows = await this.getAllAsync<T>(sql, ...values);
-    return rows[0] ?? null;
-  }
-
-  async runAsync(sql: string, ...values: unknown[]): Promise<{ changes: number }> {
-    this.raw.run(sql, values as (string | number | null)[]);
-    return { changes: this.raw.getRowsModified() };
-  }
-
-  async withTransactionAsync<T>(callback: () => Promise<T>): Promise<T> {
-    this.raw.exec("BEGIN");
-    try {
-      const result = await callback();
-      this.raw.exec("COMMIT");
-      return result;
-    } catch (error) {
-      this.raw.exec("ROLLBACK");
-      throw error;
-    }
-  }
-
-  async withExclusiveTransactionAsync<T>(callback: (transaction: RealSQLiteAdapter) => Promise<T>): Promise<T> {
-    this.raw.exec("BEGIN EXCLUSIVE");
-    try {
-      const result = await callback(this);
-      this.raw.exec("COMMIT");
-      return result;
-    } catch (error) {
-      this.raw.exec("ROLLBACK");
-      throw error;
-    }
-  }
-
-  asExpoDatabase(): SQLiteDatabase {
-    return this as unknown as SQLiteDatabase;
-  }
-
-  count(table: string): number {
-    const statement = this.raw.prepare(`SELECT COUNT(*) AS count FROM "${table}"`);
-    try {
-      statement.step();
-      return Number(statement.getAsObject().count);
-    } finally {
-      statement.free();
-    }
-  }
-
-  close(): void {
-    this.raw.close();
-  }
-}
-
 function createDatabase(): RealSQLiteAdapter {
   const raw = new SQL.Database();
   raw.exec("PRAGMA foreign_keys = ON;");
@@ -98,6 +30,7 @@ function createDatabase(): RealSQLiteAdapter {
   raw.exec(MIGRATION_2);
   raw.exec(MIGRATION_3);
   raw.exec(MIGRATION_4);
+  raw.exec(MIGRATION_5);
   return new RealSQLiteAdapter(raw);
 }
 
@@ -108,7 +41,7 @@ function seedRepresentativeData(db: RealSQLiteAdapter): void {
     ["node-parent", now, now],
   );
   db.raw.run(
-    "INSERT INTO memory_nodes (id, node_type, title, created_at, updated_at) VALUES (?, 'task', 'Read a paper', ?, ?)",
+    "INSERT INTO memory_nodes (id, node_type, title, created_at, updated_at) VALUES (?, 'activity', 'Read a paper', ?, ?)",
     ["node-task", now, now],
   );
   db.raw.run(
@@ -242,7 +175,8 @@ describe("encrypted backup against real SQLite", () => {
     const research = await createNode(db.asExpoDatabase(), { title: "Research", nodeType: "life_area" });
     const health = await createNode(db.asExpoDatabase(), { title: "Health", nodeType: "life_area" });
     const subject = await createNode(db.asExpoDatabase(), { title: "Memory", nodeType: "subject", parentId: research });
-    const task = await createNode(db.asExpoDatabase(), { title: "Read a paper", nodeType: "task", parentId: subject });
+    const activity = await createNode(db.asExpoDatabase(), { title: "Review", nodeType: "activity", parentId: subject });
+    const task = await createNode(db.asExpoDatabase(), { title: "Read a paper", nodeType: "task", parentId: activity });
     const now = new Date().toISOString();
     await db.runAsync(
       `INSERT INTO tracking_sessions

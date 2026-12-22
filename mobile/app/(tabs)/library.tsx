@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
+import { canContain } from "@perosna/domain";
 import { createNode, startLocalSession } from "../../src/db/repository";
 
 type NodeItem = { id: string; node_type: string; title: string; description: string | null; status: string; updated_at: string };
@@ -29,15 +30,12 @@ export default function LibraryScreen() {
   }, [db]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
-  const parents = nodes.filter((item) => item.status === "active");
+  const parents = nodes.filter((item) => item.status === "active" && canContain(item.node_type, type));
   const visible = filter === "all" ? nodes : nodes.filter((item) => item.node_type === filter);
   const selectedParent = nodes.find((item) => item.id === parentId);
 
   const save = async () => {
     try {
-      if (type === "activity" && (!selectedParent || selectedParent.node_type !== "life_area")) {
-        throw new Error("Choose a life area as the parent of an activity.");
-      }
       await createNode(db, { title, description, nodeType: type, parentId: parentId ?? undefined });
       setTitle("");
       setDescription("");

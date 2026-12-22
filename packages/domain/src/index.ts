@@ -6,3 +6,4 @@ export * from "./recurrence/types";
 export * from "./recurrence/engine";
 export * from "./timeline/types";
 export * from "./timeline/engine";
+export * from "./hierarchy/rules";

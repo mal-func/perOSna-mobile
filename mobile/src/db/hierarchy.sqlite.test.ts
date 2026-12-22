@@ -1,0 +1,137 @@
+import { createRequire } from "node:module";
+import initSqlJs, { type SqlJsStatic } from "sql.js";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { NODE_TYPES, canContain } from "@perosna/domain";
+
+let uuidSeed = 0;
+vi.mock("expo-crypto", () => ({
+  randomUUID: () => `00000000-0000-4000-8000-${(++uuidSeed).toString(16).padStart(12, "0")}`,
+  getRandomBytes: (size: number) => new Uint8Array(size),
+}));
+
+import { importLocalBackup } from "./backup";
+import {
+  createNode, createRelationship, listParentCandidates, moveNode, processInboxItem,
+  createInboxItem, listInboxItems, updateRelationship,
+} from "./repository";
+import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5 } from "./schema";
+import { RealSQLiteAdapter } from "./testAdapter";
+
+const require = createRequire(import.meta.url);
+let SQL: SqlJsStatic;
+const open: RealSQLiteAdapter[] = [];
+beforeAll(async () => {
+  SQL = await initSqlJs({ locateFile: () => require.resolve("sql.js/dist/sql-wasm.wasm") });
+});
+afterEach(() => open.splice(0).forEach((db) => db.close()));
+
+function createDatabase(migrations = [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5]) {
+  const raw = new SQL.Database();
+  migrations.forEach((sql) => raw.exec(sql));
+  const db = new RealSQLiteAdapter(raw);
+  open.push(db);
+  return db;
+}
+
+function rawNode(db: RealSQLiteAdapter, id: string, type: string) {
+  db.raw.run("INSERT INTO memory_nodes (id, node_type, title, created_at, updated_at) VALUES (?, ?, ?, 'now', 'now')", [id, type, id]);
+}
+function rawEdge(db: RealSQLiteAdapter, id: string, source: string, target: string, type = "contains") {
+  db.raw.run("INSERT INTO memory_relationships (id, source_id, target_id, relationship_type, created_at) VALUES (?, ?, ?, ?, 'now')", [id, source, target, type]);
+}
+const parentsOf = async (db: RealSQLiteAdapter, child: string) =>
+  (await db.getAllAsync<{ parent_id: string }>("SELECT parent_id FROM memory_hierarchy_edges WHERE child_id = ?", child))
+    .map((row) => row.parent_id);
+
+async function seed(db: RealSQLiteAdapter) {
+  const expo = db.asExpoDatabase();
+  const area = await createNode(expo, { title: "Research", nodeType: "life_area" });
+  const subject = await createNode(expo, { title: "Cognitive Science", nodeType: "subject", parentId: area });
+  const topic = await createNode(expo, { title: "Emotion Regulation", nodeType: "subject", parentId: subject });
+  const activity = await createNode(expo, { title: "Literature Review", nodeType: "activity", parentId: topic });
+  const task = await createNode(expo, { title: "Read", nodeType: "task", parentId: activity });
+  return { expo, area, subject, topic, activity, task };
+}
+
+describe("hierarchy integrity", () => {
+  it("database triggers agree with the shared rules for every type pair", () => {
+    const db = createDatabase();
+    const types = [...NODE_TYPES, "custom_type"];
+    types.forEach((type) => { rawNode(db, `p-${type}`, type); rawNode(db, `c-${type}`, type); });
+    let edge = 0;
+    for (const parent of types) for (const child of types) {
+      let accepted = true;
+      try {
+        rawEdge(db, `e${++edge}`, `p-${parent}`, `c-${child}`);
+        db.raw.run("DELETE FROM memory_relationships WHERE id = ?", [`e${edge}`]);
+      } catch { accepted = false; }
+      expect(accepted, `${parent} -> ${child}`).toBe(canContain(parent, child));
+    }
+  });
+
+  it("blocks second parents and cycles even for direct SQL writes", () => {
+    const db = createDatabase();
+    ["a", "b", "c"].forEach((id) => rawNode(db, id, "subject"));
+    rawEdge(db, "ab", "a", "b");
+    expect(() => rawEdge(db, "cb", "c", "b")).toThrow(/already has a parent/);
+    expect(() => rawEdge(db, "cb2", "b", "c", "part of")).toThrow(/already has a parent/);
+    rawEdge(db, "bc", "b", "c");
+    expect(() => rawEdge(db, "ca", "c", "a")).toThrow(/inside itself/);
+    rawEdge(db, "cross", "c", "a", "related to");
+    expect(() => db.raw.run("UPDATE memory_relationships SET relationship_type = 'contains' WHERE id = 'cross'")).toThrow(/inside itself/);
+  });
+
+  it("rejects invalid repository writes without leaving partial rows", async () => {
+    const db = createDatabase();
+    const { expo, area, subject, topic, activity, task } = await seed(db);
+    const nodes = db.count("memory_nodes");
+    const events = db.count("domain_events");
+    await expect(createNode(expo, { title: "Loose", nodeType: "task", parentId: area })).rejects.toThrow(/only be placed under: activity/);
+    await createInboxItem(expo, "Capture");
+    const [item] = await listInboxItems(expo);
+    await expect(processInboxItem(expo, item!.id, "task", subject)).rejects.toThrow(/only be placed under/);
+    await expect(createRelationship(expo, { sourceId: area, targetId: activity, relationshipType: "contains" })).rejects.toThrow(/already has a parent/);
+    await expect(moveNode(expo, subject, topic)).rejects.toThrow(/own descendants/);
+    await expect(moveNode(expo, activity, null)).rejects.toThrow(/needs a parent/);
+    expect(db.count("memory_nodes")).toBe(nodes);
+    expect(db.count("domain_events")).toBe(events + 1); // only the capture
+    expect(await parentsOf(db, task)).toEqual([activity]);
+  });
+
+  it("moves an item atomically, keeping children and cross-links", async () => {
+    const db = createDatabase();
+    const { expo, area, subject, activity, task } = await seed(db);
+    const link = await createRelationship(expo, { sourceId: activity, targetId: subject, relationshipType: "uses" });
+    await moveNode(expo, activity, area);
+    expect(await parentsOf(db, activity)).toEqual([area]);
+    expect(await parentsOf(db, task)).toEqual([activity]);
+    expect(await db.getFirstAsync("SELECT id FROM memory_relationships WHERE id = ?", link)).not.toBeNull();
+    await expect(updateRelationship(expo, link, "contains")).rejects.toThrow(/Use Move/);
+    const candidates = (await listParentCandidates(expo, "subject", subject)).map((row) => row.id);
+    expect(candidates).toEqual([area]);
+  });
+
+  it("migrates existing invalid hierarchy data without deleting it", () => {
+    const db = createDatabase([INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4]);
+    ["a", "b"].forEach((id) => rawNode(db, id, "life_area"));
+    rawNode(db, "t", "task");
+    rawEdge(db, "at", "a", "t");
+    rawEdge(db, "bt", "b", "t");
+    db.raw.exec(MIGRATION_5);
+    expect(db.count("memory_relationships")).toBe(2);
+  });
+
+  it("restores conflicting parent links as cross-links and stays idempotent", async () => {
+    const db = createDatabase();
+    ["a", "b", "c"].forEach((id) => rawNode(db, id, "subject"));
+    rawEdge(db, "local", "a", "c");
+    const row = (id: string, source: string) => ({ id, source_id: source, target_id: "c", relationship_type: "contains", properties_json: "{}", created_at: "now" });
+    const backup = JSON.stringify({ format: "perosna-local-backup", version: 1, exportedAt: "now",
+      tables: { memory_relationships: [row("incoming", "b"), row("same-link", "a")] } });
+    expect(await importLocalBackup(db.asExpoDatabase(), backup)).toEqual({ inserted: 1, skipped: 1, demoted: 1 });
+    expect(await parentsOf(db, "c")).toEqual(["a"]);
+    expect(await db.getFirstAsync<{ relationship_type: string }>("SELECT relationship_type FROM memory_relationships WHERE id = 'incoming'"))
+      .toEqual({ relationship_type: "related to" });
+    expect(await importLocalBackup(db.asExpoDatabase(), backup)).toEqual({ inserted: 0, skipped: 2 });
+  });
+});

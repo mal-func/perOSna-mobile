@@ -136,7 +136,7 @@ The application shall use SQLite as the source of truth.
 
 **Acceptance:** create records, force-stop and reopen the app, restart the emulator/device, and verify records and history. Test every supported migration path and transaction rollback.
 
-**Reviewed status:** Schema versions 1–4 and SQLite persistence checks pass in CI; full native Android lifecycle verification remains pending.
+**Reviewed status:** Schema versions 1–5 and SQLite persistence checks pass in CI; full native Android lifecycle verification remains pending.
 
 ### FR-003 — Node creation and editing (P0)
 
@@ -165,7 +165,7 @@ The user shall be able to navigate life areas, subjects/pursuits, activities, an
 
 **Acceptance:** create a three-level hierarchy; navigate in both directions; move/reparent a node; reject invalid parent types, multiple parents, and cycles; confirm that cross-links do not change hierarchy navigation.
 
-**Reviewed status:** Partial. Library supports multiple node types and optional parent selection; Explore currently lists direct life-area children only. Repository writes and Graph operations do not consistently enforce the single-parent/type/cycle rules.
+**Reviewed status (updated 2026-12-22):** Integrity rules implemented and automated-tested: shared rules in `packages/domain/src/hierarchy`, SQLite triggers (schema 5), repository validation and `moveNode`, and restore handling that keeps a conflicting parent link as a "related to" cross-link. Tests: `rules.test.ts`, `hierarchy.sqlite.test.ts`. Not yet implemented: recursive Explore navigation, breadcrumbs and a Move control. Hierarchy rows that were already invalid before schema 5 are preserved, not repaired. Not emulator- or device-tested.
 
 ### FR-005 — Typed cross-relationships (P1)
 
@@ -546,7 +546,7 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 | Actual/Planned timeline and calendar | Implemented | Verify date/time edge cases |
 | Recurrence engine and local materialization | Implemented; domain tests pass | Native timezone/reschedule tests pending |
 | Local reminders | Partial | Snooze/dismiss and one-off schedule reminder UX missing; device reboot/delivery unverified |
-| Hierarchy model and Explore navigation | Partial | Explore is shallow; parent/type/cycle invariants not enforced consistently |
+| Hierarchy model and Explore navigation | Partial | Parent/type/cycle invariants enforced and automated-tested; Explore is still shallow and has no Move control |
 | Tasks and activity detail fields | Partial | Task completion/status, checkpoint, next-step, session notes are missing |
 | Search | Partial | Global search exists; contextual scope/filtering and pagination missing |
 | Resources/people/milestones | Partial | Generic node workspaces; type-specific metadata/attachments missing |

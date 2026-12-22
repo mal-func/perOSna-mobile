@@ -68,7 +68,7 @@ export default function DataScreen() {
       }
       const encrypted = await file.text();
       const result = await importEncryptedLocalBackup(db, encrypted, passphrase);
-      setMessage(`Merge complete: ${result.inserted} row(s) added; ${result.skipped} existing/conflicting row(s) skipped.`);
+      setMessage(`Merge complete: ${result.inserted} row(s) added; ${result.skipped} existing/conflicting row(s) skipped.${result.demoted ? ` ${result.demoted} parent link(s) broke hierarchy rules and were kept as "related to".` : ""}`);
       setSelectedFile(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not restore backup."); }
     finally { setBusy(false); }

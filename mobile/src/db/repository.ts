@@ -27,6 +27,10 @@ import {
   type RecurrenceRule,
   type TaskOccurrence,
   type OccurrenceStatus,
+  allowedParentTypes,
+  canContain,
+  isHierarchyEdgeType,
+  requiresParent,
 } from "@perosna/domain";
 
 type NodeRow = {
@@ -286,11 +290,10 @@ export async function listExploreAreas(db: SQLiteDatabase): Promise<ExploreArea[
        SELECT id, id FROM memory_nodes
         WHERE node_type = 'life_area' AND status = 'active'
        UNION
-       SELECT d.area_id, r.target_id
+       SELECT d.area_id, r.child_id
          FROM area_descendants d
-         JOIN memory_relationships r
-           ON r.source_id = d.node_id AND r.relationship_type = 'contains'
-         JOIN memory_nodes child ON child.id = r.target_id AND child.status = 'active'
+         JOIN memory_hierarchy_edges r ON r.parent_id = d.node_id
+         JOIN memory_nodes child ON child.id = r.child_id AND child.status = 'active'
      ),
      area_usage AS (
        SELECT d.area_id,
@@ -316,11 +319,10 @@ export async function listExploreAreas(db: SQLiteDatabase): Promise<ExploreArea[
                a.title COLLATE NOCASE`,
   );
   const children = await db.getAllAsync<NodeRow & { parent_id: string }>(
-    `SELECT n.id, n.node_type, n.title, n.description, n.status, r.source_id AS parent_id
+    `SELECT n.id, n.node_type, n.title, n.description, n.status, r.parent_id
        FROM memory_nodes n
-       JOIN memory_relationships r ON r.target_id = n.id
-      WHERE r.relationship_type = 'contains'
-        AND r.source_id IN (SELECT id FROM memory_nodes WHERE node_type = 'life_area')
+       JOIN memory_hierarchy_edges r ON r.child_id = n.id
+      WHERE r.parent_id IN (SELECT id FROM memory_nodes WHERE node_type = 'life_area')
         AND n.status = 'active'
       ORDER BY n.title COLLATE NOCASE`,
   );
@@ -338,6 +340,107 @@ export async function listExploreAreas(db: SQLiteDatabase): Promise<ExploreArea[
 
 }
 
+async function assertValidParent(
+  transaction: SQLiteDatabase,
+  child: { id: string; nodeType: string },
+  parentId: string,
+  ignoreEdgeId = "",
+): Promise<void> {
+  if (parentId === child.id) throw new Error("An item cannot be its own parent.");
+  const parent = await transaction.getFirstAsync<{ node_type: string; status: string }>(
+    "SELECT node_type, status FROM memory_nodes WHERE id = ?", parentId,
+  );
+  if (!parent) throw new Error("That parent item no longer exists.");
+  if (parent.status === "archived") throw new Error("Restore the parent before adding items to it.");
+  if (!canContain(parent.node_type, child.nodeType)) {
+    const allowed = allowedParentTypes(child.nodeType).map((type) => type.replace(/_/g, " "));
+    throw new Error(allowed.length
+      ? `This item can only be placed under: ${allowed.join(", ")}.`
+      : "A life area cannot have a parent.");
+  }
+  const cycle = await transaction.getFirstAsync<{ id: string }>(
+    `WITH RECURSIVE ancestors(id) AS (
+       SELECT ?
+       UNION
+       SELECT e.parent_id FROM memory_hierarchy_edges e
+         JOIN ancestors a ON e.child_id = a.id WHERE e.id <> ?
+     )
+     SELECT id FROM ancestors WHERE id = ?`,
+    parentId, ignoreEdgeId, child.id,
+  );
+  if (cycle) throw new Error("An item cannot be placed inside one of its own descendants.");
+}
+
+async function assertNoParent(transaction: SQLiteDatabase, childId: string, ignoreEdgeId = ""): Promise<void> {
+  const existing = await transaction.getFirstAsync<{ id: string }>(
+    "SELECT id FROM memory_hierarchy_edges WHERE child_id = ? AND id <> ?", childId, ignoreEdgeId,
+  );
+  if (existing) throw new Error("This item already has a parent. Move it instead.");
+}
+
+/** Moves an item to a new primary parent, or removes its parent. Cross-links are untouched. */
+export async function moveNode(db: SQLiteDatabase, nodeId: string, parentId: string | null): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const node = await transaction.getFirstAsync<{ node_type: string; status: string }>(
+      "SELECT node_type, status FROM memory_nodes WHERE id = ?", nodeId,
+    );
+    if (!node || node.status === "archived") throw new Error("Active item not found.");
+    const current = await transaction.getAllAsync<{ id: string; parent_id: string }>(
+      "SELECT id, parent_id FROM memory_hierarchy_edges WHERE child_id = ?", nodeId,
+    );
+    if (current.length === 1 && current[0]!.parent_id === parentId) return;
+    if (!parentId && !current.length) return;
+    if (!parentId && requiresParent(node.node_type)) throw new Error("An activity needs a parent.");
+    if (parentId) await assertValidParent(transaction, { id: nodeId, nodeType: node.node_type }, parentId);
+
+    for (const edge of current) {
+      await transaction.runAsync("DELETE FROM memory_relationships WHERE id = ?", edge.id);
+      await appendChange(transaction, {
+        id: uuid(), entityType: "relationship", entityId: edge.id, operation: "delete",
+        payload: { id: edge.id, sourceId: edge.parent_id, targetId: nodeId, relationshipType: "contains" },
+        eventType: "relationship_deleted", occurredAt: timestamp, nodeId,
+      });
+    }
+    if (parentId) {
+      const edgeId = uuid();
+      await transaction.runAsync(
+        `INSERT INTO memory_relationships
+          (id, source_id, target_id, relationship_type, properties_json, created_at)
+          VALUES (?, ?, ?, 'contains', '{}', ?)`,
+        edgeId, parentId, nodeId, timestamp,
+      );
+      await appendChange(transaction, {
+        id: uuid(), entityType: "relationship", entityId: edgeId, operation: "create",
+        payload: { id: edgeId, sourceId: parentId, targetId: nodeId, relationshipType: "contains" },
+        eventType: "relationship_created", occurredAt: timestamp, nodeId,
+      });
+    }
+  });
+}
+
+/** Active items that may legally become the parent of the given (new or existing) item. */
+export async function listParentCandidates(
+  db: SQLiteDatabase,
+  childType: string,
+  childId?: string,
+): Promise<Array<{ id: string; title: string; node_type: string }>> {
+  const types = allowedParentTypes(childType);
+  if (!types.length) return [];
+  return withLocalDatabaseLock(async () => db.getAllAsync<{ id: string; title: string; node_type: string }>(
+    `WITH RECURSIVE excluded(id) AS (
+       SELECT ?
+       UNION
+       SELECT e.child_id FROM memory_hierarchy_edges e JOIN excluded x ON e.parent_id = x.id
+     )
+     SELECT id, title, node_type FROM memory_nodes
+      WHERE status <> 'archived' AND node_type IN (${types.map(() => "?").join(",")})
+        AND id NOT IN (SELECT id FROM excluded)
+      ORDER BY title COLLATE NOCASE`,
+    childId ?? "", ...types,
+  ));
+}
+
 export async function createNode(
   db: SQLiteDatabase,
   input: { title: string; nodeType: string; parentId?: string; description?: string | null },
@@ -346,13 +449,14 @@ export async function createNode(
   const nodeType = input.nodeType.trim().toLowerCase();
   if (!title) throw new Error("Give this item a title.");
   if (!nodeType) throw new Error("Choose an item type.");
-  if (nodeType === "activity" && !input.parentId) {
-    throw new Error("An activity must belong to a life area.");
+  if (requiresParent(nodeType) && !input.parentId) {
+    throw new Error("An activity needs a parent.");
   }
 
   const id = uuid();
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
+    if (input.parentId) await assertValidParent(transaction, { id, nodeType }, input.parentId);
     await transaction.runAsync(
       `INSERT INTO memory_nodes
         (id, node_type, title, description, properties_json, status, created_at, updated_at)
@@ -502,7 +606,8 @@ export async function createRelationship(
   db: SQLiteDatabase,
   input: { sourceId: string; targetId: string; relationshipType: string },
 ): Promise<string> {
-  const relationshipType = input.relationshipType.trim();
+  const rawType = input.relationshipType.trim();
+  const relationshipType = isHierarchyEdgeType(rawType) ? rawType.toLowerCase() : rawType;
   if (!input.sourceId || !input.targetId || input.sourceId === input.targetId) {
     throw new Error("Choose two different items to connect.");
   }
@@ -520,6 +625,15 @@ export async function createRelationship(
       input.sourceId, input.targetId, relationshipType,
     );
     if (existing) throw new Error("This relationship already exists.");
+    if (isHierarchyEdgeType(relationshipType)) {
+      const childId = relationshipType === "contains" ? input.targetId : input.sourceId;
+      const parentId = relationshipType === "contains" ? input.sourceId : input.targetId;
+      const child = await transaction.getFirstAsync<{ node_type: string }>(
+        "SELECT node_type FROM memory_nodes WHERE id = ?", childId,
+      );
+      await assertNoParent(transaction, childId);
+      await assertValidParent(transaction, { id: childId, nodeType: child!.node_type }, parentId);
+    }
     await transaction.runAsync(
       `INSERT INTO memory_relationships
         (id, source_id, target_id, relationship_type, properties_json, created_at)
@@ -552,6 +666,9 @@ export async function updateRelationship(
     );
     if (!current) throw new Error("Relationship not found.");
     if (current.relationship_type === relationshipType) return;
+    if (isHierarchyEdgeType(current.relationship_type) || isHierarchyEdgeType(relationshipType)) {
+      throw new Error("Editing a link cannot change an item's parent. Use Move instead.");
+    }
     const duplicate = await transaction.getFirstAsync<{ id: string }>(
       `SELECT id FROM memory_relationships
         WHERE source_id = ? AND target_id = ? AND relationship_type = ? AND id <> ?`,
@@ -818,7 +935,8 @@ export async function processInboxItem(
       inboxId,
     );
     if (!item || item.status !== "open") throw new Error("Open inbox item not found.");
-    if (nodeType === "activity" && !parentId) throw new Error("An activity must belong to a life area.");
+    if (requiresParent(nodeType) && !parentId) throw new Error("An activity needs a parent.");
+    if (parentId) await assertValidParent(transaction, { id, nodeType }, parentId);
     await transaction.runAsync(
       `INSERT INTO memory_nodes
         (id, node_type, title, description, properties_json, status, created_at, updated_at)

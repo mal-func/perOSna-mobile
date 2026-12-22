@@ -12,6 +12,8 @@ interface EncryptedBackup {
   format: "perosna-encrypted-backup"; version: 1; cipher: "xchacha20-poly1305";
   kdf: "pbkdf2-sha256"; iterations: 310000; salt: string; nonce: string; ciphertext: string;
 }
+/** demoted: parent links that broke hierarchy rules and were kept as "related to" cross-links. */
+export interface ImportResult { inserted: number; skipped: number; demoted?: number; }
 function assertPassphrase(passphrase: string): void {
   if (passphrase.trim().length < 12) throw new Error("Use a backup passphrase of at least 12 characters.");
 }
@@ -38,7 +40,7 @@ export async function exportLocalBackup(db: SQLiteDatabase): Promise<string> {
   }));
   return JSON.stringify({ format: "perosna-local-backup", version: 1, exportedAt: new Date().toISOString(), tables: snapshot } satisfies LocalBackup);
 }
-export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promise<{ inserted: number; skipped: number }> {
+export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promise<ImportResult> {
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { throw new Error("This is not valid JSON."); }
   if (!parsed || typeof parsed !== "object") throw new Error("Backup is not an object.");
@@ -48,7 +50,7 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
     if (!(TABLES as readonly string[]).includes(table)) throw new Error(`Unsupported table: ${table}`);
     if (!Array.isArray(backup.tables[table])) throw new Error(`Malformed table: ${table}`);
   }
-  let inserted = 0, skipped = 0;
+  let inserted = 0, skipped = 0, demoted = 0;
   await db.withExclusiveTransactionAsync(async (transaction) => {
     for (const table of TABLES) {
       const rows = backup.tables?.[table] ?? [];
@@ -63,12 +65,32 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
           if (value === null || typeof value === "string" || typeof value === "number") return value;
           throw new Error(`Unsupported value in ${table}.`);
         });
-        const result = await transaction.runAsync(`INSERT OR IGNORE INTO "${table}" (${keys.map((key) => `"${key}"`).join(",")}) VALUES (${keys.map(() => "?").join(",")})`, ...values);
-        if (result.changes) inserted += 1; else skipped += 1;
+        const insert = `INSERT OR IGNORE INTO "${table}" (${keys.map((key) => `"${key}"`).join(",")}) VALUES (${keys.map(() => "?").join(",")})`;
+        try {
+          const result = await transaction.runAsync(insert, ...values);
+          if (result.changes) inserted += 1; else skipped += 1;
+        } catch (error) {
+          if (table !== "memory_relationships" || !(error instanceof Error) || !error.message.includes("hierarchy:")) throw error;
+          const type = String(row.relationship_type);
+          const childId = type === "contains" ? row.target_id : row.source_id;
+          const parentId = type === "contains" ? row.source_id : row.target_id;
+          const same = await transaction.getFirstAsync<{ id: string }>(
+            "SELECT id FROM memory_hierarchy_edges WHERE child_id = ? AND parent_id = ?",
+            childId as string, parentId as string,
+          );
+          // The same parent link already exists under another ID.
+          if (same) { skipped += 1; continue; }
+          const demotedValues = keys.map((key, index) =>
+            key === "relationship_type" ? "related to"
+              : key === "properties_json" ? JSON.stringify({ restoredHierarchyType: type })
+              : values[index]!);
+          const result = await transaction.runAsync(insert, ...demotedValues);
+          if (result.changes) { inserted += 1; demoted += 1; } else skipped += 1;
+        }
       }
     }
   });
-  return { inserted, skipped };
+  return demoted ? { inserted, skipped, demoted } : { inserted, skipped };
 }
 export async function exportEncryptedLocalBackup(db: SQLiteDatabase, passphrase: string): Promise<string> {
   assertPassphrase(passphrase);
@@ -83,7 +105,7 @@ export async function exportEncryptedLocalBackup(db: SQLiteDatabase, passphrase:
   };
   return JSON.stringify(envelope);
 }
-export async function importEncryptedLocalBackup(db: SQLiteDatabase, raw: string, passphrase: string): Promise<{ inserted: number; skipped: number }> {
+export async function importEncryptedLocalBackup(db: SQLiteDatabase, raw: string, passphrase: string): Promise<ImportResult> {
   assertPassphrase(passphrase);
   let envelope: EncryptedBackup;
   try { envelope = JSON.parse(raw) as EncryptedBackup; }

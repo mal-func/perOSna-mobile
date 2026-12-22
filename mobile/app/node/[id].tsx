@@ -3,10 +3,12 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { archiveNode, createNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, transitionLocalSession, updateNode, type LocalRelationship } from "../../src/db/repository";
-import type { TrackingSession } from "@perosna/domain";
+import { canContain, type TrackingSession } from "@perosna/domain";
 
 type NodeRecord = { id: string; node_type: string; title: string; description: string | null; properties_json: string; status: string; created_at: string; updated_at: string };
 type RecentEvent = { id: string; event_type: string; occurred_at: string };
+const CHILD_TYPES = ["subject", "pursuit", "project", "activity", "task", "action", "topic", "chapter", "note", "idea", "resource"];
+const childTypesFor = (parentType: string) => CHILD_TYPES.filter((type) => canContain(parentType, type));
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
 function readReentryNote(propertiesJson: string): string {
   try {
@@ -104,7 +106,7 @@ export default function NodeDetailScreen() {
 
   const addConnectedItem = async () => {
     try {
-      await createNode(db, { title: childTitle, nodeType: childType, parentId: id });
+      await createNode(db, { title: childTitle, nodeType: selectedChildType, parentId: id });
       setChildTitle("");
       setMessage("Connected item created locally.");
       setError(null);
@@ -154,6 +156,9 @@ export default function NodeDetailScreen() {
   );
 
   if (!node) return <View style={styles.screen}><Text style={styles.missing}>Item not found.</Text><Pressable onPress={() => router.back()}><Text style={styles.back}>Go back</Text></Pressable></View>;
+
+  const childOptions = childTypesFor(node?.node_type ?? "");
+  const selectedChildType = childOptions.includes(childType) ? childType : childOptions[0] ?? "note";
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -207,9 +212,9 @@ export default function NodeDetailScreen() {
         <Text style={styles.sectionTitle}>Add something under this item</Text>
         <Text style={styles.muted}>Create a child item here. PerOSna will connect it to this parent in the hierarchy.</Text>
         <View style={styles.childTypes}>
-          {(node.node_type === "life_area" ? ["activity", "subject", "pursuit", "note", "idea"] : ["action", "task", "note", "idea", "resource"]).map((type) =>
-            <Pressable key={type} onPress={() => setChildType(type)} style={[styles.childType, childType === type && styles.childTypeActive]}>
-              <Text style={[styles.childTypeText, childType === type && styles.childTypeTextActive]}>{titleCase(type)}</Text>
+          {childTypesFor(node.node_type).map((type) =>
+            <Pressable key={type} onPress={() => setChildType(type)} style={[styles.childType, selectedChildType === type && styles.childTypeActive]}>
+              <Text style={[styles.childTypeText, selectedChildType === type && styles.childTypeTextActive]}>{titleCase(type)}</Text>
             </Pressable>
           )}
         </View>

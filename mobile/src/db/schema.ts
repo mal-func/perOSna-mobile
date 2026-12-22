@@ -1,4 +1,4 @@
-export const DATABASE_VERSION = 4;
+export const DATABASE_VERSION = 5;
 
 export const INITIAL_SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -339,4 +339,86 @@ CREATE INDEX IF NOT EXISTS idx_domain_events_entity_id_time
   ON domain_events(entity_id, occurred_at);
 
 PRAGMA user_version = 4;
+`;
+
+// Triggers guard new writes only. Hierarchy rows created before this migration
+// are preserved as they are.
+export const MIGRATION_5 = `
+CREATE VIEW IF NOT EXISTS memory_hierarchy_edges AS
+  SELECT id, source_id AS parent_id, target_id AS child_id
+    FROM memory_relationships WHERE relationship_type = 'contains'
+  UNION ALL
+  SELECT id, target_id AS parent_id, source_id AS child_id
+    FROM memory_relationships WHERE relationship_type = 'part of';
+
+CREATE TRIGGER IF NOT EXISTS memory_hierarchy_guard_insert
+BEFORE INSERT ON memory_relationships
+WHEN NEW.relationship_type IN ('contains', 'part of')
+ AND NOT EXISTS (SELECT 1 FROM memory_relationships WHERE id = NEW.id)
+BEGIN
+  SELECT RAISE(ABORT, 'hierarchy: this item already has a parent')
+   WHERE EXISTS (SELECT 1 FROM memory_hierarchy_edges e
+                  WHERE e.child_id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.target_id ELSE NEW.source_id END AND e.id <> NEW.id);
+  SELECT RAISE(ABORT, 'hierarchy: this parent type cannot contain that item type')
+    FROM memory_nodes p, memory_nodes c
+   WHERE p.id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.source_id ELSE NEW.target_id END AND c.id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.target_id ELSE NEW.source_id END
+     AND NOT CASE
+       WHEN c.node_type = 'life_area' THEN 0
+       WHEN c.node_type IN ('subject', 'pursuit', 'project', 'activity')
+         THEN p.node_type IN ('life_area', 'subject', 'pursuit', 'project')
+       WHEN c.node_type IN ('task', 'action') THEN p.node_type = 'activity'
+       WHEN c.node_type = 'topic'
+         THEN p.node_type IN ('life_area', 'subject', 'pursuit', 'project', 'activity', 'topic')
+       WHEN c.node_type = 'chapter'
+         THEN p.node_type IN ('subject', 'pursuit', 'project', 'topic', 'chapter')
+       ELSE p.node_type IN ('life_area', 'subject', 'pursuit', 'project', 'activity', 'task', 'action', 'topic', 'chapter')
+     END;
+  SELECT RAISE(ABORT, 'hierarchy: an item cannot be placed inside itself')
+   WHERE EXISTS (
+     WITH RECURSIVE ancestors(id) AS (
+       SELECT CASE NEW.relationship_type WHEN 'contains' THEN NEW.source_id ELSE NEW.target_id END
+       UNION
+       SELECT e.parent_id FROM memory_hierarchy_edges e
+         JOIN ancestors a ON e.child_id = a.id
+        WHERE e.id <> NEW.id
+     )
+     SELECT 1 FROM ancestors WHERE id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.target_id ELSE NEW.source_id END
+   );
+END;
+
+CREATE TRIGGER IF NOT EXISTS memory_hierarchy_guard_update
+BEFORE UPDATE OF source_id, target_id, relationship_type ON memory_relationships
+WHEN NEW.relationship_type IN ('contains', 'part of')
+BEGIN
+  SELECT RAISE(ABORT, 'hierarchy: this item already has a parent')
+   WHERE EXISTS (SELECT 1 FROM memory_hierarchy_edges e
+                  WHERE e.child_id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.target_id ELSE NEW.source_id END AND e.id <> NEW.id);
+  SELECT RAISE(ABORT, 'hierarchy: this parent type cannot contain that item type')
+    FROM memory_nodes p, memory_nodes c
+   WHERE p.id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.source_id ELSE NEW.target_id END AND c.id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.target_id ELSE NEW.source_id END
+     AND NOT CASE
+       WHEN c.node_type = 'life_area' THEN 0
+       WHEN c.node_type IN ('subject', 'pursuit', 'project', 'activity')
+         THEN p.node_type IN ('life_area', 'subject', 'pursuit', 'project')
+       WHEN c.node_type IN ('task', 'action') THEN p.node_type = 'activity'
+       WHEN c.node_type = 'topic'
+         THEN p.node_type IN ('life_area', 'subject', 'pursuit', 'project', 'activity', 'topic')
+       WHEN c.node_type = 'chapter'
+         THEN p.node_type IN ('subject', 'pursuit', 'project', 'topic', 'chapter')
+       ELSE p.node_type IN ('life_area', 'subject', 'pursuit', 'project', 'activity', 'task', 'action', 'topic', 'chapter')
+     END;
+  SELECT RAISE(ABORT, 'hierarchy: an item cannot be placed inside itself')
+   WHERE EXISTS (
+     WITH RECURSIVE ancestors(id) AS (
+       SELECT CASE NEW.relationship_type WHEN 'contains' THEN NEW.source_id ELSE NEW.target_id END
+       UNION
+       SELECT e.parent_id FROM memory_hierarchy_edges e
+         JOIN ancestors a ON e.child_id = a.id
+        WHERE e.id <> NEW.id
+     )
+     SELECT 1 FROM ancestors WHERE id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.target_id ELSE NEW.source_id END
+   );
+END;
+
+PRAGMA user_version = 5;
 `;
