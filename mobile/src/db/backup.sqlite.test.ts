@@ -31,7 +31,7 @@ function createDatabase(): RealSQLiteAdapter {
   raw.exec(MIGRATION_3);
   raw.exec(MIGRATION_4);
   raw.exec(MIGRATION_5);
-    db.raw.exec(MIGRATION_6);
+  raw.exec(MIGRATION_6);
   return new RealSQLiteAdapter(raw);
 }
 
