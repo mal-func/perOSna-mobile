@@ -79,11 +79,11 @@ export default function CalendarScreen() {
     const planned = schedules.filter((item) => scheduleMatchesDay(item, day)).map((item) => ({
       id: item.id, title: item.nodeId ? titles[item.nodeId] ?? "Scheduled item" : "Availability",
       kind: item.scheduleKind.replace(/_/g, " "), status: item.status,
-      time: item.plannedStartAt ? formatTime(item.plannedStartAt) : item.deadlineAt ? `Due ${formatTime(item.deadlineAt)}` : "All day",
+      time: item.plannedStartAt ? formatTime(item.plannedStartAt) : item.deadlineAt ? `Due ${formatTime(item.deadlineAt)}` : "All day", target: "plan" as const,
     }));
     const repeated = occurrences.filter((item) => occurrenceMatchesDay(item, day)).map((item) => ({
       id: item.id, title: titles[item.nodeId] ?? "Recurring item", kind: "recurrence",
-      status: item.status, time: item.scheduledStartAt ? formatTime(item.scheduledStartAt) : item.deadlineAt ? `Due ${formatTime(item.deadlineAt)}` : "All day",
+      status: item.status, time: item.scheduledStartAt ? formatTime(item.scheduledStartAt) : item.deadlineAt ? `Due ${formatTime(item.deadlineAt)}` : "All day", target: "plan" as const,
     }));
     const datedMilestones = milestones.filter((item) => item.eventDate === selectedDate).map((item) => ({
       id: item.id, title: item.title, kind: "milestone",
@@ -93,7 +93,8 @@ export default function CalendarScreen() {
   }, [selectedDate, schedules, occurrences, milestones, titles]);
 
   const itemCount = (day: Date) => schedules.filter((item) => scheduleMatchesDay(item, day)).length
-    + occurrences.filter((item) => occurrenceMatchesDay(item, day)).length\n    + milestones.filter((item) => item.eventDate === keyOf(day)).length;
+    + occurrences.filter((item) => occurrenceMatchesDay(item, day)).length
+    + milestones.filter((item) => item.eventDate === keyOf(day)).length;
   const changeMonth = (delta: number) => {
     const next = new Date(month.getFullYear(), month.getMonth() + delta, 1);
     setMonth(next);
@@ -142,7 +143,7 @@ export default function CalendarScreen() {
         <View style={{ flex: 1 }}>
           <Text style={styles.itemTitle}>{item.title}</Text>
           <Text style={styles.itemMeta}>{item.kind} · {item.status.replace(/_/g, " ")}</Text>
-          <Text style={styles.itemAction}>Open in Plan</Text>
+          <Text style={styles.itemAction}>{item.target === "node" ? "Open milestone" : "Open in Plan"}</Text>
         </View>
       </Pressable>) : <View style={styles.empty}><Text style={styles.emptyTitle}>No plans for this day</Text><Text style={styles.emptyText}>Create a schedule or recurrence in Plan, or add a dated milestone in Milestones.</Text></View>}
     </ScrollView>
