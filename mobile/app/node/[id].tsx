@@ -48,6 +48,14 @@ export default function NodeDetailScreen() {
   const [reentryNote, setReentryNote] = useState("");
   const [nextStep, setNextStep] = useState("");
   const [checkpoint, setCheckpoint] = useState("");
+  const [resourceUrl, setResourceUrl] = useState("");
+  const [source, setSource] = useState("");
+  const [creator, setCreator] = useState("");
+  const [personRole, setPersonRole] = useState("");
+  const [personContext, setPersonContext] = useState("");
+  const [eventDate, setEventDate] = useState("");
+  const [eventLocation, setEventLocation] = useState("");
+  const [placeAddress, setPlaceAddress] = useState("");
   const [taskStatusValue, setTaskStatusValue] = useState<TaskStatus>("todo");
   const [relationships, setRelationships] = useState<LocalRelationship[]>([]);
   const [latestSession, setLatestSession] = useState<TrackingSession | null>(null);
@@ -85,6 +93,14 @@ export default function NodeDetailScreen() {
       setReentryNote(readNodeProperty(record.properties_json, "reentryNote"));
       setNextStep(readNodeProperty(record.properties_json, "nextStep"));
       setCheckpoint(readNodeProperty(record.properties_json, "checkpoint"));
+      setResourceUrl(readNodeProperty(record.properties_json, "resourceUrl"));
+      setSource(readNodeProperty(record.properties_json, "source"));
+      setCreator(readNodeProperty(record.properties_json, "creator"));
+      setPersonRole(readNodeProperty(record.properties_json, "personRole"));
+      setPersonContext(readNodeProperty(record.properties_json, "personContext"));
+      setEventDate(readNodeProperty(record.properties_json, "eventDate"));
+      setEventLocation(readNodeProperty(record.properties_json, "eventLocation"));
+      setPlaceAddress(readNodeProperty(record.properties_json, "placeAddress"));
       setTaskStatusValue(readTaskStatus(record.properties_json));
       setRelationships(await listNodeRelationships(db, record.id));
       setLatestSession(sessions.find((session) => session.nodeId === record.id) ?? null);
@@ -95,7 +111,7 @@ export default function NodeDetailScreen() {
 
   const save = async () => {
     try {
-      await updateNode(db, id, { title, description, reentryNote, nextStep, checkpoint });
+      await updateNode(db, id, { title, description, reentryNote, nextStep, checkpoint, resourceUrl, source, creator, personRole, personContext, eventDate, eventLocation, placeAddress });
       setEditing(false);
       setMessage("Changes saved locally.");
       setError(null);
@@ -198,9 +214,33 @@ export default function NodeDetailScreen() {
         <TextInput value={nextStep} onChangeText={setNextStep} multiline style={styles.bodyInput} placeholder="The next concrete action…" placeholderTextColor="#77757D" />
         <Text style={styles.label}>CHECKPOINT / SUCCESS CRITERION</Text>
         <TextInput value={checkpoint} onChangeText={setCheckpoint} multiline style={styles.bodyInput} placeholder="What should be true when this is done?" placeholderTextColor="#77757D" />
+        {["resource", "artifact"].includes(node.node_type) ? <>
+          <Text style={styles.label}>RESOURCE URL</Text>
+          <TextInput value={resourceUrl} onChangeText={setResourceUrl} autoCapitalize="none" keyboardType="url" style={styles.bodyInput} placeholder="https://…" placeholderTextColor="#77757D" />
+          <Text style={styles.label}>SOURCE / PUBLICATION</Text>
+          <TextInput value={source} onChangeText={setSource} style={styles.bodyInput} placeholder="Where this came from" placeholderTextColor="#77757D" />
+          <Text style={styles.label}>AUTHOR / CREATOR</Text>
+          <TextInput value={creator} onChangeText={setCreator} style={styles.bodyInput} placeholder="Author or creator" placeholderTextColor="#77757D" />
+        </> : null}
+        {node.node_type === "person" ? <>
+          <Text style={styles.label}>ROLE / RELATIONSHIP</Text>
+          <TextInput value={personRole} onChangeText={setPersonRole} style={styles.bodyInput} placeholder="Role or how you know them" placeholderTextColor="#77757D" />
+          <Text style={styles.label}>SOCIAL CONTEXT</Text>
+          <TextInput value={personContext} onChangeText={setPersonContext} multiline style={styles.bodyInput} placeholder="Useful context, shared interests, follow-up…" placeholderTextColor="#77757D" />
+        </> : null}
+        {["event", "moment"].includes(node.node_type) ? <>
+          <Text style={styles.label}>DATE (YYYY-MM-DD)</Text>
+          <TextInput value={eventDate} onChangeText={setEventDate} style={styles.bodyInput} placeholder="YYYY-MM-DD" placeholderTextColor="#77757D" />
+          <Text style={styles.label}>LOCATION</Text>
+          <TextInput value={eventLocation} onChangeText={setEventLocation} style={styles.bodyInput} placeholder="Where it happened" placeholderTextColor="#77757D" />
+        </> : null}
+        {node.node_type === "place" ? <>
+          <Text style={styles.label}>ADDRESS / LOCATION DETAILS</Text>
+          <TextInput value={placeAddress} onChangeText={setPlaceAddress} multiline style={styles.bodyInput} placeholder="Address or useful location details" placeholderTextColor="#77757D" />
+        </> : null}
         <View style={styles.actions}>
           <Pressable onPress={() => void save()} style={styles.primary}><Text style={styles.primaryText}>Save changes</Text></Pressable>
-          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); setReentryNote(readNodeProperty(node.properties_json, "reentryNote")); setNextStep(readNodeProperty(node.properties_json, "nextStep")); setCheckpoint(readNodeProperty(node.properties_json, "checkpoint")); setTaskStatusValue(readTaskStatus(node.properties_json)); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
+          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); setReentryNote(readNodeProperty(node.properties_json, "reentryNote")); setNextStep(readNodeProperty(node.properties_json, "nextStep")); setCheckpoint(readNodeProperty(node.properties_json, "checkpoint")); setResourceUrl(readNodeProperty(node.properties_json, "resourceUrl")); setSource(readNodeProperty(node.properties_json, "source")); setCreator(readNodeProperty(node.properties_json, "creator")); setPersonRole(readNodeProperty(node.properties_json, "personRole")); setPersonContext(readNodeProperty(node.properties_json, "personContext")); setEventDate(readNodeProperty(node.properties_json, "eventDate")); setEventLocation(readNodeProperty(node.properties_json, "eventLocation")); setPlaceAddress(readNodeProperty(node.properties_json, "placeAddress")); setTaskStatusValue(readTaskStatus(node.properties_json)); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
         </View>
       </> : <>
         <Text style={styles.heading}>{node.title}</Text>
@@ -248,6 +288,29 @@ export default function NodeDetailScreen() {
       </>}
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {["resource", "artifact"].includes(node.node_type) ? <View style={styles.contextCard}>
+        <Text style={styles.sectionTitle}>Resource details</Text>
+        {resourceUrl ? <Text style={styles.body}>URL: {resourceUrl}</Text> : null}
+        {source ? <Text style={styles.body}>Source: {source}</Text> : null}
+        {creator ? <Text style={styles.body}>Author / creator: {creator}</Text> : null}
+        {!resourceUrl && !source && !creator ? <Text style={styles.muted}>No resource metadata recorded.</Text> : null}
+      </View> : null}
+      {node.node_type === "person" ? <View style={styles.contextCard}>
+        <Text style={styles.sectionTitle}>People context</Text>
+        {personRole ? <Text style={styles.body}>Role: {personRole}</Text> : null}
+        {personContext ? <Text style={styles.body}>{personContext}</Text> : null}
+        {!personRole && !personContext ? <Text style={styles.muted}>No person context recorded.</Text> : null}
+      </View> : null}
+      {["event", "moment"].includes(node.node_type) ? <View style={styles.contextCard}>
+        <Text style={styles.sectionTitle}>Event details</Text>
+        {eventDate ? <Text style={styles.body}>Date: {eventDate}</Text> : null}
+        {eventLocation ? <Text style={styles.body}>Location: {eventLocation}</Text> : null}
+        {!eventDate && !eventLocation ? <Text style={styles.muted}>No event details recorded.</Text> : null}
+      </View> : null}
+      {node.node_type === "place" ? <View style={styles.contextCard}>
+        <Text style={styles.sectionTitle}>Place details</Text>
+        {placeAddress ? <Text style={styles.body}>{placeAddress}</Text> : <Text style={styles.muted}>No address recorded.</Text>}
+      </View> : null}
       <ChildList nodeId={node.id} refreshKey={relationships} />
       {node.status !== "archived" ? <MoveControl key={node.id} nodeId={node.id} nodeType={node.node_type} onMoved={() => void refresh()} /> : null}
       <View style={styles.metaCard}>
