@@ -657,6 +657,9 @@ export type TaskStatus = "todo" | "in_progress" | "completed";
 
 /** Task completion is a distinct lifecycle from archiving the underlying node. */
 export async function setTaskStatus(db: SQLiteDatabase, nodeId: string, status: TaskStatus): Promise<void> {
+  if (status !== "todo" && status !== "in_progress" && status !== "completed") {
+    throw new Error("Unsupported task status.");
+  }
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
     const current = await transaction.getFirstAsync<{
@@ -677,7 +680,9 @@ export async function setTaskStatus(db: SQLiteDatabase, nodeId: string, status: 
     } catch {
       throw new Error("This item's stored properties are invalid; refusing to overwrite them.");
     }
-    const previousStatus = typeof properties.taskStatus === "string" ? properties.taskStatus : "todo";
+    const storedStatus = properties.taskStatus;
+    const previousStatus: TaskStatus = storedStatus === "in_progress" || storedStatus === "completed" ? storedStatus : "todo";
+    if (previousStatus === status) return;
     properties.taskStatus = status;
     if (status === "completed") properties.completedAt = timestamp;
     else delete properties.completedAt;
