@@ -13,7 +13,7 @@ import { importLocalBackup } from "./backup";
 import {
   createNode, createRelationship, listParentCandidates, moveNode, processInboxItem,
   createInboxItem, listInboxItems, updateRelationship, archiveNode, updateNode, setTaskStatus, setTaskStatusBulk,
-  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules, updateLocalSchedule, listWorkspaceNodes, startLocalSession, updateLocalSessionContextNote, addNodeAttachment, listNodeAttachments, getNodeAttachmentData, deleteNodeAttachment,
+  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules, updateLocalSchedule, listWorkspaceNodes, listLocalMilestones, startLocalSession, updateLocalSessionContextNote, addNodeAttachment, listNodeAttachments, getNodeAttachmentData, deleteNodeAttachment,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6 } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
@@ -500,6 +500,20 @@ describe("hierarchy navigation reads", () => {
     expect(new Set([...first.items, ...second.items, ...third.items].map((item) => item.id)).size).toBe(205);
     const noMatch = await listWorkspaceNodes(expo, ["resource"], { query: "person" });
     expect(noMatch.items).toEqual([]);
+  });
+
+  it("lists dated milestones for the offline calendar in date order", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    const later = await createNode(expo, { title: "Conference", nodeType: "event" });
+    const earlier = await createNode(expo, { title: "Submit abstract", nodeType: "moment" });
+    await createNode(expo, { title: "Undated idea", nodeType: "event" });
+    await updateNode(expo, later, { title: "Conference", eventDate: "2027-03-14", eventLocation: "Delhi", milestoneStatus: "achieved" });
+    await updateNode(expo, earlier, { title: "Submit abstract", eventDate: "2027-02-01" });
+    expect(await listLocalMilestones(expo)).toEqual([
+      { id: earlier, title: "Submit abstract", eventDate: "2027-02-01", eventLocation: null, status: "planned" },
+      { id: later, title: "Conference", eventDate: "2027-03-14", eventLocation: "Delhi", status: "achieved" },
+    ]);
   });
 
   it("returns typed workspace metadata for people and milestones", async () => {
