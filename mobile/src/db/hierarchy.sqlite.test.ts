@@ -311,6 +311,32 @@ describe("hierarchy navigation reads", () => {
     expect(await properties(place)).toMatchObject({ placeAddress: "Campus central library" });
   });
 
+  it("persists task due dates without overwriting other task metadata", async () => {
+    const db = createDatabase();
+    const { expo, activity } = await seed(db);
+    const task = await createNode(expo, { title: "Submit draft", nodeType: "task", parentId: activity });
+    await updateNode(expo, task, {
+      title: "Submit draft",
+      nextStep: "Finish discussion",
+      dueDate: "2027-01-15",
+    });
+    let row = await db.getFirstAsync<{ properties_json: string }>(
+      "SELECT properties_json FROM memory_nodes WHERE id = ?", task,
+    );
+    expect(JSON.parse(row!.properties_json)).toMatchObject({
+      dueDate: "2027-01-15",
+      nextStep: "Finish discussion",
+    });
+    await expect(updateNode(expo, task, { title: "Submit draft", dueDate: "2027-02-30" }))
+      .rejects.toThrow(/Due date must be a valid calendar date/);
+    await updateNode(expo, task, { title: "Submit draft", dueDate: null });
+    row = await db.getFirstAsync<{ properties_json: string }>(
+      "SELECT properties_json FROM memory_nodes WHERE id = ?", task,
+    );
+    expect(JSON.parse(row!.properties_json)).toMatchObject({ nextStep: "Finish discussion" });
+    expect(JSON.parse(row!.properties_json).dueDate).toBeUndefined();
+  });
+
   it("searches locally within a hierarchy branch without leaking sibling areas", async () => {
     const db = createDatabase();
     const expo = db.asExpoDatabase();
