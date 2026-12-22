@@ -1,4 +1,4 @@
-export const DATABASE_VERSION = 5;
+export const DATABASE_VERSION = 6;
 
 export const INITIAL_SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -421,4 +421,11 @@ BEGIN
 END;
 
 PRAGMA user_version = 5;
+`;
+
+export const MIGRATION_6 = `
+-- Session-specific context is distinct from the durable context on its node.
+ALTER TABLE tracking_sessions ADD COLUMN context_note TEXT;
+
+PRAGMA user_version = 6;
 `;
