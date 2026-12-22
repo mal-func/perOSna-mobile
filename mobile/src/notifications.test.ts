@@ -202,6 +202,7 @@ describe("local reminder lifecycle recovery", () => {
   it("snoozes a reminder by moving its local due time and rescheduling it", async () => {
     const db = new ReminderDatabase();
     db.rows = [{ id: "reminder-snooze", occurrence_id: "occurrence-1", fire_at: new Date(Date.now() + 60_000).toISOString(), status: "scheduled", delivery_channel: "expo:old-id", title: "Read a paper", node_id: "node-1" }];
+    notificationMocks.getAllScheduledNotificationsAsync.mockResolvedValue([{ identifier: "old-id" }]);
     const until = new Date(Date.now() + 30 * 60_000).toISOString();
     await snoozeReminder(db.asDatabase(), "reminder-snooze", until);
     expect(notificationMocks.cancelScheduledNotificationAsync).toHaveBeenCalledWith("old-id");
@@ -218,6 +219,7 @@ describe("local reminder lifecycle recovery", () => {
   it("dismisses a reminder idempotently and cancels native delivery", async () => {
     const db = new ReminderDatabase();
     db.rows = [{ id: "reminder-dismiss", occurrence_id: "occurrence-1", fire_at: new Date(Date.now() + 60_000).toISOString(), status: "scheduled", delivery_channel: "expo:native-dismiss", title: "Read a paper" }];
+    notificationMocks.getAllScheduledNotificationsAsync.mockResolvedValue([{ identifier: "native-dismiss" }]);
     await dismissReminder(db.asDatabase(), "reminder-dismiss");
     await dismissReminder(db.asDatabase(), "reminder-dismiss");
     expect(notificationMocks.cancelScheduledNotificationAsync).toHaveBeenCalledWith("native-dismiss");
@@ -247,6 +249,7 @@ describe("local reminder lifecycle recovery", () => {
   it("cancels a one-off schedule reminder idempotently", async () => {
     const db = new ReminderDatabase();
     db.rows = [{ id: "schedule-reminder", occurrence_id: null, idempotency_key: "schedule:schedule-1", fire_at: new Date(Date.now() + 60_000).toISOString(), status: "scheduled", delivery_channel: "expo:schedule-native", title: "Deadline" }];
+    notificationMocks.getAllScheduledNotificationsAsync.mockResolvedValue([{ identifier: "schedule-native" }]);
     await cancelScheduleReminder(db.asDatabase(), "schedule-1");
     expect(notificationMocks.cancelScheduledNotificationAsync).toHaveBeenCalledWith("schedule-native");
     expect(db.statements.some((item) => item.sql.includes("cancelled"))).toBe(true);
@@ -259,6 +262,7 @@ describe("local reminder lifecycle recovery", () => {
       idempotency_key: "schedule:schedule-3", fire_at: new Date(Date.now() + 60_000).toISOString(),
       status: "scheduled", delivery_channel: "expo:schedule-actions", title: "Project period",
     }];
+    notificationMocks.getAllScheduledNotificationsAsync.mockResolvedValue([{ identifier: "schedule-actions" }]);
     await snoozeScheduleReminder(db.asDatabase(), "schedule-3", new Date(Date.now() + 20 * 60_000).toISOString());
     expect(notificationMocks.cancelScheduledNotificationAsync).toHaveBeenCalledWith("schedule-actions");
     expect(db.rows[0]?.status).toBe("scheduled");
