@@ -13,7 +13,7 @@ import { importLocalBackup } from "./backup";
 import {
   createNode, createRelationship, listParentCandidates, moveNode, processInboxItem,
   createInboxItem, listInboxItems, updateRelationship, archiveNode, updateNode, setTaskStatus,
-  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes,
+  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5 } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
@@ -335,6 +335,50 @@ describe("hierarchy navigation reads", () => {
     );
     expect(JSON.parse(row!.properties_json)).toMatchObject({ nextStep: "Finish discussion" });
     expect(JSON.parse(row!.properties_json).dueDate).toBeUndefined();
+  });
+
+  it("persists all supported schedule kinds while retaining date-only semantics", async () => {
+    const db = createDatabase();
+    const { expo, area, activity } = await seed(db);
+    const timezone = "Asia/Kolkata";
+    await createLocalSchedule(expo, {
+      nodeId: activity, scheduleKind: "time_block",
+      plannedStartAt: "2027-01-10T09:00:00+05:30",
+      plannedEndAt: "2027-01-10T10:00:00+05:30", timezone,
+    });
+    await createLocalSchedule(expo, {
+      nodeId: area, scheduleKind: "period",
+      plannedStartDate: "2027-01-01", plannedEndDate: "2027-01-31",
+      targetDurationSeconds: 7200, timezone,
+    });
+    await createLocalSchedule(expo, {
+      nodeId: activity, scheduleKind: "deadline",
+      deadlineAt: "2027-02-01T17:00:00+05:30", timezone,
+    });
+    await createLocalSchedule(expo, {
+      nodeId: null, scheduleKind: "availability",
+      plannedStartDate: "2027-01-01", plannedEndDate: "2027-01-07", timezone,
+    });
+    const schedules = await listLocalSchedules(expo);
+    expect(schedules.map((item) => item.scheduleKind).sort()).toEqual([
+      "availability", "deadline", "period", "time_block",
+    ]);
+    const period = schedules.find((item) => item.scheduleKind === "period");
+    expect(period).toMatchObject({
+      plannedStartDate: "2027-01-01", plannedEndDate: "2027-01-31",
+      targetDurationSeconds: 7200, timezone,
+    });
+    expect(period?.plannedStartAt).toBeNull();
+    const availability = schedules.find((item) => item.scheduleKind === "availability");
+    expect(availability?.nodeId).toBeNull();
+    expect(availability?.plannedStartDate).toBe("2027-01-01");
+    await expect(createLocalSchedule(expo, {
+      nodeId: activity, scheduleKind: "availability",
+      plannedStartDate: "2027-01-01", plannedEndDate: "2027-01-07", timezone,
+    })).rejects.toThrow(/user-level/);
+    await expect(createLocalSchedule(expo, {
+      nodeId: activity, scheduleKind: "deadline", timezone,
+    })).rejects.toThrow(/require deadlineAt/);
   });
 
   it("searches locally within a hierarchy branch without leaking sibling areas", async () => {
