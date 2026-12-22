@@ -49,7 +49,6 @@ def main() -> None:
 
     required_tables = {
         "memory_nodes",
-        "node_attachments",
         "memory_relationships",
         "tracking_sessions",
         "tracking_session_segments",
@@ -251,6 +250,7 @@ def main() -> None:
     db.executescript(migration_6)
     assert db.execute("PRAGMA user_version").fetchone()[0] == 6
     assert "context_note" in {row[1] for row in db.execute("PRAGMA table_info(tracking_sessions)")}
+    assert "node_attachments" in {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert db.execute("SELECT COUNT(*) FROM memory_relationships").fetchone()[0] == links_before
     expect_integrity_error(
         db,
