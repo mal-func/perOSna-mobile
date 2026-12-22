@@ -12,7 +12,7 @@ vi.mock("expo-crypto", () => ({
 import { importLocalBackup } from "./backup";
 import {
   createNode, createRelationship, listParentCandidates, moveNode, processInboxItem,
-  createInboxItem, listInboxItems, updateRelationship, archiveNode,
+  createInboxItem, listInboxItems, updateRelationship, archiveNode, updateNode, setTaskStatus,
   getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5 } from "./schema";
@@ -210,6 +210,64 @@ describe("hierarchy navigation reads", () => {
     db.raw.exec("DROP TRIGGER memory_hierarchy_guard_insert");
     rawEdge(db, "legacy-second-parent", second, subject);
     expect(await getBreadcrumbs(expo, subject)).toEqual([]);
+  });
+
+  it("persists task lifecycle and resumption fields separately from archival", async () => {
+    const db = createDatabase();
+    const { expo, activity } = await seed(db);
+    const task = await createNode(expo, { title: "Prepare analysis", nodeType: "task", parentId: activity });
+    await db.runAsync(
+      "UPDATE memory_nodes SET properties_json = ? WHERE id = ?",
+      JSON.stringify({ reentryNote: "Continue from model comparison", customField: "preserve me" }), task,
+    );
+
+    await setTaskStatus(expo, task, "in_progress");
+    let row = await db.getFirstAsync<{ properties_json: string; status: string }>(
+      "SELECT properties_json, status FROM memory_nodes WHERE id = ?", task,
+    );
+    let properties = JSON.parse(row!.properties_json) as Record<string, unknown>;
+    expect(properties.taskStatus).toBe("in_progress");
+    expect(properties.reentryNote).toBe("Continue from model comparison");
+    expect(properties.customField).toBe("preserve me");
+    expect(row!.status).toBe("active");
+
+    await updateNode(expo, task, {
+      title: "Prepare analysis", description: "Compare model fits",
+      reentryNote: "Resume at the robustness checks",
+      nextStep: "Run posterior predictive checks",
+      checkpoint: "All candidate models compared",
+    });
+    row = await db.getFirstAsync<{ properties_json: string; status: string }>(
+      "SELECT properties_json, status FROM memory_nodes WHERE id = ?", task,
+    );
+    properties = JSON.parse(row!.properties_json) as Record<string, unknown>;
+    expect(properties.nextStep).toBe("Run posterior predictive checks");
+    expect(properties.checkpoint).toBe("All candidate models compared");
+    expect(properties.taskStatus).toBe("in_progress");
+    expect(properties.customField).toBe("preserve me");
+
+    await setTaskStatus(expo, task, "completed");
+    row = await db.getFirstAsync<{ properties_json: string; status: string }>(
+      "SELECT properties_json, status FROM memory_nodes WHERE id = ?", task,
+    );
+    properties = JSON.parse(row!.properties_json) as Record<string, unknown>;
+    expect(properties.taskStatus).toBe("completed");
+    expect(typeof properties.completedAt).toBe("string");
+    expect(row!.status).toBe("active");
+
+    await setTaskStatus(expo, task, "todo");
+    row = await db.getFirstAsync<{ properties_json: string }>(
+      "SELECT properties_json FROM memory_nodes WHERE id = ?", task,
+    );
+    properties = JSON.parse(row!.properties_json) as Record<string, unknown>;
+    expect(properties.taskStatus).toBe("todo");
+    expect(properties.completedAt).toBeUndefined();
+    await expect(setTaskStatus(expo, activity, "completed")).rejects.toThrow(/only tasks and actions/i);
+    expect((await db.getAllAsync<{ event_type: string }>(
+      "SELECT event_type FROM domain_events WHERE node_id = ? ORDER BY occurred_at", task,
+    )).map((event) => event.event_type)).toEqual([
+      "task_status_changed", "node_updated", "task_status_changed", "task_status_changed",
+    ]);
   });
 
   it("searches locally within a hierarchy branch without leaking sibling areas", async () => {
