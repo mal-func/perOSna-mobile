@@ -251,6 +251,12 @@ def main() -> None:
     assert db.execute("PRAGMA user_version").fetchone()[0] == 6
     assert "context_note" in {row[1] for row in db.execute("PRAGMA table_info(tracking_sessions)")}
     assert "node_attachments" in {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert db.execute("SELECT context_note FROM tracking_sessions WHERE id = 'session-1'").fetchone() == (None,)
+    db.execute(
+        "INSERT INTO node_attachments (id, node_id, file_name, mime_type, size_bytes, content_base64, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ("attachment-schema-check", "nested-task", "reference.txt", "text/plain", 5, "aGVsbG8=", now),
+    )
+    assert db.execute("SELECT content_base64 FROM node_attachments WHERE id = 'attachment-schema-check'").fetchone() == ("aGVsbG8=",)
     assert db.execute("SELECT COUNT(*) FROM memory_relationships").fetchone()[0] == links_before
     expect_integrity_error(
         db,
