@@ -156,6 +156,45 @@ export async function cancelOccurrenceReminder(db: SQLiteDatabase, occurrenceId:
   });
 }
 
+export async function snoozeReminder(db: SQLiteDatabase, reminderId: string, snoozedUntil: string): Promise<void> {
+  const until = new Date(snoozedUntil);
+  if (!Number.isFinite(until.getTime()) || until.getTime() <= Date.now()) throw new Error("Snooze time must be in the future.");
+  const row = await db.getFirstAsync<{ occurrence_id: string | null; delivery_channel: string; status: string }>(
+    "SELECT occurrence_id, delivery_channel, status FROM reminders WHERE id = ?", reminderId,
+  );
+  if (!row || ["cancelled", "dismissed", "delivered"].includes(row.status)) throw new Error("This reminder can no longer be snoozed.");
+  if (row.delivery_channel.startsWith("expo:")) await cancelIfScheduled(row.delivery_channel.slice(5));
+  const timestamp = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("UPDATE reminders SET fire_at = ?, snoozed_until = ?, status = 'scheduled', delivery_channel = 'local_notification', delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?", snoozedUntil, snoozedUntil, timestamp, reminderId);
+  });
+  await recordReminderEvent(db, { reminderId, occurrenceId: row.occurrence_id, eventType: "reminder_snoozed", status: "scheduled", metadata: { snoozedUntil } });
+  await reconcileScheduledReminders(db);
+}
+
+export async function dismissReminder(db: SQLiteDatabase, reminderId: string): Promise<void> {
+  const row = await db.getFirstAsync<{ occurrence_id: string | null; delivery_channel: string; status: string }>(
+    "SELECT occurrence_id, delivery_channel, status FROM reminders WHERE id = ?", reminderId,
+  );
+  if (!row || ["cancelled", "dismissed", "delivered"].includes(row.status)) return;
+  if (row.delivery_channel.startsWith("expo:")) await cancelIfScheduled(row.delivery_channel.slice(5));
+  const timestamp = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("UPDATE reminders SET status = 'dismissed', updated_at = ? WHERE id = ?", timestamp, reminderId);
+  });
+  await recordReminderEvent(db, { reminderId, occurrenceId: row.occurrence_id, eventType: "reminder_dismissed", status: "dismissed" });
+}
+
+export async function snoozeOccurrenceReminder(db: SQLiteDatabase, occurrenceId: string, snoozedUntil: string): Promise<void> {
+  const row = await db.getFirstAsync<{ id: string }>("SELECT id FROM reminders WHERE idempotency_key = ?", "occurrence:" + occurrenceId);
+  if (!row) throw new Error("No reminder exists for this occurrence.");
+  await snoozeReminder(db, row.id, snoozedUntil);
+}
+
+export async function dismissOccurrenceReminder(db: SQLiteDatabase, occurrenceId: string): Promise<void> {
+  const row = await db.getFirstAsync<{ id: string }>("SELECT id FROM reminders WHERE idempotency_key = ?", "occurrence:" + occurrenceId);
+  if (row) await dismissReminder(db, row.id);
+}
 export async function markReminderOpened(db: SQLiteDatabase, reminderId: string): Promise<void> {
   const row = await db.getFirstAsync<{ occurrence_id: string | null; status: string }>(
     "SELECT occurrence_id, status FROM reminders WHERE id = ?",
