@@ -240,6 +240,21 @@ export async function dismissOccurrenceReminder(db: SQLiteDatabase, occurrenceId
   const row = await db.getFirstAsync<{ id: string }>("SELECT id FROM reminders WHERE idempotency_key = ?", "occurrence:" + occurrenceId);
   if (row) await dismissReminder(db, row.id);
 }
+export async function snoozeScheduleReminder(db: SQLiteDatabase, scheduleId: string, snoozedUntil: string): Promise<void> {
+  const row = await db.getFirstAsync<{ id: string }>(
+    "SELECT id FROM reminders WHERE idempotency_key = ?", "schedule:" + scheduleId,
+  );
+  if (!row) throw new Error("No reminder exists for this schedule.");
+  await snoozeReminder(db, row.id, snoozedUntil);
+}
+
+export async function dismissScheduleReminder(db: SQLiteDatabase, scheduleId: string): Promise<void> {
+  const row = await db.getFirstAsync<{ id: string }>(
+    "SELECT id FROM reminders WHERE idempotency_key = ?", "schedule:" + scheduleId,
+  );
+  if (row) await dismissReminder(db, row.id);
+}
+
 export async function markReminderOpened(db: SQLiteDatabase, reminderId: string): Promise<void> {
   const row = await db.getFirstAsync<{ occurrence_id: string | null; schedule_id: string | null; status: string }>(
     "SELECT occurrence_id, schedule_id, status FROM reminders WHERE id = ?",
