@@ -259,7 +259,7 @@ export default function PlanScreen() {
     try {
       const reminderAnchor = item.plannedStartAt ?? item.deadlineAt;
       if (!reminderAnchor) throw new Error("This schedule has no explicit time for a reminder.");
-      const fireAt = new Date(Date.parse(reminderAnchor) - 10 * 60 * 1000).toISOString();
+      const fireAt = new Date(Math.max(Date.now() + 1000, Date.parse(reminderAnchor) - 10 * 60 * 1000)).toISOString();
       const delivery = await scheduleLocalScheduleReminder(
         db, item.id, nodes.find((node) => node.id === item.nodeId)?.title ?? "PerOSna reminder", fireAt,
       );
@@ -313,7 +313,7 @@ export default function PlanScreen() {
   const remindOccurrence = async (item: TaskOccurrence) => {
     try {
       if (!item.scheduledStartAt) throw new Error("This occurrence has no scheduled time for a reminder.");
-      const fireAt = new Date(Date.parse(item.scheduledStartAt) - 10 * 60 * 1000).toISOString();
+      const fireAt = new Date(Math.max(Date.now() + 1000, Date.parse(item.scheduledStartAt) - 10 * 60 * 1000)).toISOString();
       const delivery = await scheduleOccurrenceReminder(db, item, nodes.find((node) => node.id === item.nodeId)?.title ?? "PerOSna reminder", fireAt);
       setMessage(delivery === "scheduled"
         ? "Local reminder scheduled for 10 minutes before this occurrence."
