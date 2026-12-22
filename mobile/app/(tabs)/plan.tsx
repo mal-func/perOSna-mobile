@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { cancelOccurrenceReminder, cancelScheduleReminder, dismissOccurrenceReminder, scheduleLocalScheduleReminder, scheduleOccurrenceReminder, snoozeOccurrenceReminder } from "../../src/notifications";
+import { cancelOccurrenceReminder, cancelScheduleReminder, dismissOccurrenceReminder, dismissScheduleReminder, scheduleLocalScheduleReminder, scheduleOccurrenceReminder, snoozeOccurrenceReminder, snoozeScheduleReminder } from "../../src/notifications";
 import type { RecurrenceFrequency, ScheduleKind, TaskOccurrence } from "@perosna/domain";
 import {
   createLocalRecurrenceRule,
@@ -262,6 +262,26 @@ export default function PlanScreen() {
     }
   };
 
+  const snoozeSchedule = async (item: LocalSchedule) => {
+    try {
+      await snoozeScheduleReminder(db, item.id, new Date(Date.now() + 10 * 60 * 1000).toISOString());
+      setMessage("Schedule reminder snoozed for 10 minutes.");
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not snooze schedule reminder.");
+    }
+  };
+
+  const dismissSchedule = async (item: LocalSchedule) => {
+    try {
+      await dismissScheduleReminder(db, item.id);
+      setMessage("Schedule reminder dismissed.");
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not dismiss schedule reminder.");
+    }
+  };
+
   const cancelSchedule = async (item: LocalSchedule) => {
     try {
             await cancelScheduleReminder(db, item.id);
@@ -472,7 +492,7 @@ export default function PlanScreen() {
           ) : (
             <View style={styles.occurrenceRow}>
               <Action label="Edit" quiet onPress={() => beginScheduleEdit(item)} />
-              <Action label="Cancel schedule" quiet onPress={() => void cancelSchedule(item)} />
+              <Action label="Snooze 10m" quiet onPress={() => void snoozeSchedule(item)} />\n              <Action label="Dismiss reminder" quiet onPress={() => void dismissSchedule(item)} />\n              <Action label="Cancel schedule" quiet onPress={() => void cancelSchedule(item)} />
             </View>
           )}
         </View>
