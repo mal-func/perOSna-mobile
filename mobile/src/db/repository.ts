@@ -696,6 +696,7 @@ export async function updateNode(
     dueDate?: string | null;
     taskPriority?: "low" | "normal" | "high" | "urgent" | null;
     estimatedMinutes?: number | null;
+    assignedPersonId?: string | null;
     milestoneStatus?: "planned" | "achieved" | "celebrated" | "cancelled" | null;
     milestoneReflection?: string | null;
     eventLocation?: string | null;
@@ -754,6 +755,13 @@ export async function updateNode(
     } catch {
       throw new Error("This item's stored properties are invalid; refusing to overwrite them.");
     }
+    if (changes.assignedPersonId?.trim()) {
+      const assignee = await transaction.getFirstAsync<{ id: string }>(
+        "SELECT id FROM memory_nodes WHERE id = ? AND node_type = 'person' AND status = 'active'",
+        changes.assignedPersonId.trim(),
+      );
+      if (!assignee) throw new Error("Choose an active person for task assignment.");
+    }
     const description = changes.description === undefined ? current.description : changes.description?.trim() || null;
     const optionalProperties: Record<string, string | null | undefined> = {
       reentryNote: changes.reentryNote, nextStep: changes.nextStep, checkpoint: changes.checkpoint,
@@ -769,7 +777,8 @@ export async function updateNode(
       personRole: changes.personRole, personContext: changes.personContext, preferredContact: changes.preferredContact,
       lastContactDate: changes.lastContactDate, followUpDate: changes.followUpDate,
       eventDate: changes.eventDate, dueDate: changes.dueDate, taskPriority: changes.taskPriority,
-      estimatedMinutes: changes.estimatedMinutes === undefined ? undefined : changes.estimatedMinutes === null ? null : String(changes.estimatedMinutes), milestoneStatus: changes.milestoneStatus, milestoneReflection: changes.milestoneReflection, eventLocation: changes.eventLocation, placeAddress: changes.placeAddress,
+      estimatedMinutes: changes.estimatedMinutes === undefined ? undefined : changes.estimatedMinutes === null ? null : String(changes.estimatedMinutes),
+      assignedPersonId: changes.assignedPersonId, milestoneStatus: changes.milestoneStatus, milestoneReflection: changes.milestoneReflection, eventLocation: changes.eventLocation, placeAddress: changes.placeAddress,
     };
     for (const [key, value] of Object.entries(metadata)) {
       if (value === undefined) continue;
