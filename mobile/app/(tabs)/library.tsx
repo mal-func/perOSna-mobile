@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { createNode, listLibraryNodes, listParentCandidates, startLocalSession } from "../../src/db/repository";
+import { createNode, listLibraryNodes, listParentCandidates, startLocalSession, setTaskStatusBulk, type TaskStatus } from "../../src/db/repository";
 
 type NodeItem = Awaited<ReturnType<typeof listLibraryNodes>>["items"][number];
 const TYPES = ["life_area", "activity", "subject", "pursuit", "action", "task", "resource", "note", "idea", "person", "place", "event", "artifact", "moment", "topic", "chapter", "project", "thing"];
@@ -25,6 +25,7 @@ export default function LibraryScreen() {
   const [filter, setFilter] = useState("all");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
 
   const refresh = useCallback(async () => {
     const result = await listLibraryNodes(db, {
@@ -51,6 +52,24 @@ export default function LibraryScreen() {
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not create item.");
+    }
+  };
+
+  const toggleTaskSelection = (id: string) => {
+    setSelectedTaskIds((current) => current.includes(id)
+      ? current.filter((item) => item !== id)
+      : [...current, id]);
+  };
+
+  const bulkUpdateStatus = async (status: TaskStatus) => {
+    try {
+      const changed = await setTaskStatusBulk(db, selectedTaskIds, status);
+      setMessage(`${changed} task${changed === 1 ? "" : "s"} updated.`);
+      setSelectedTaskIds([]);
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update selected tasks.");
     }
   };
 
@@ -98,16 +117,31 @@ export default function LibraryScreen() {
 
       <View style={styles.listHeader}>
         <Text style={styles.section}>{showArchived ? "Archived items" : "Items"}</Text>
-        <Pressable hitSlop={8} onPress={() => setShowArchived((value) => !value)}><Text style={styles.success}>{showArchived ? "Show active" : "Show archived"}</Text></Pressable>
+        <Pressable hitSlop={8} onPress={() => { setSelectedTaskIds([]); setShowArchived((value) => !value); }}><Text style={styles.success}>{showArchived ? "Show active" : "Show archived"}</Text></Pressable>
         <Text style={styles.count}>{nodes.length}{hasMore ? "+" : ""}</Text>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-        <Pressable onPress={() => setFilter("all")} style={[styles.filter, filter === "all" && styles.filterActive]}><Text style={[styles.filterText, filter === "all" && styles.filterTextActive]}>All</Text></Pressable>
-        {TYPES.map((item) => <Pressable key={item} onPress={() => setFilter(item)} style={[styles.filter, filter === item && styles.filterActive]}><Text style={[styles.filterText, filter === item && styles.filterTextActive]}>{label(item)}</Text></Pressable>)}
+        <Pressable onPress={() => { setSelectedTaskIds([]); setFilter("all"); }} style={[styles.filter, filter === "all" && styles.filterActive]}><Text style={[styles.filterText, filter === "all" && styles.filterTextActive]}>All</Text></Pressable>
+        {TYPES.map((item) => <Pressable key={item} onPress={() => { setSelectedTaskIds([]); setFilter(item); }} style={[styles.filter, filter === item && styles.filterActive]}><Text style={[styles.filterText, filter === item && styles.filterTextActive]}>{label(item)}</Text></Pressable>)}
       </ScrollView>
       <TextInput value={query} onChangeText={setQuery} placeholder="Filter by title" placeholderTextColor="#77757D" style={styles.input} />
+      {selectedTaskIds.length ? <View style={styles.bulkPanel}>
+        <View style={styles.bulkHeader}>
+          <Text style={styles.bulkTitle}>{selectedTaskIds.length} task{selectedTaskIds.length === 1 ? "" : "s"} selected</Text>
+          <Pressable onPress={() => setSelectedTaskIds([])}><Text style={styles.success}>Clear</Text></Pressable>
+        </View>
+        <View style={styles.bulkActions}>
+          {([{ status: "todo", label: "To do" }, { status: "in_progress", label: "In progress" }, { status: "completed", label: "Completed" }] as const).map((action) => (
+            <Pressable key={action.status} onPress={() => void bulkUpdateStatus(action.status)} style={styles.bulkButton}>
+              <Text style={styles.bulkButtonText}>{action.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View> : null}
+
       {nodes.map((item) => (
         <View key={item.id} style={styles.nodeCard}>
+          {!showArchived && (item.node_type === "task" || item.node_type === "action") ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedTaskIds.includes(item.id) }} onPress={() => toggleTaskSelection(item.id)} style={[styles.taskSelect, selectedTaskIds.includes(item.id) && styles.taskSelectActive]}><Text style={styles.taskSelectText}>{selectedTaskIds.includes(item.id) ? "✓" : ""}</Text></Pressable> : null}
           <Pressable accessibilityRole="button" onPress={() => router.push(`/node/${item.id}`)} style={{ flex: 1, gap: 4 }}>
             <Text style={styles.nodeTitle}>{item.title} ›</Text>
             <Text style={styles.nodeMeta}>{label(item.node_type)}{item.parent_title ? ` · in ${item.parent_title}` : ""}</Text>
@@ -159,6 +193,15 @@ const styles = StyleSheet.create({
   filterActive: { backgroundColor: "#3A352D", borderColor: "#A78B5C" },
   filterText: { color: "#89858F", fontSize: 9 },
   filterTextActive: { color: "#E5C995", fontWeight: "700" },
+  bulkPanel: { backgroundColor: "#242329", borderWidth: 1, borderColor: "#514B40", borderRadius: 12, padding: 11, gap: 9 },
+  bulkHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  bulkTitle: { color: "#EAE5DC", fontSize: 11, fontWeight: "700" },
+  bulkActions: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
+  bulkButton: { backgroundColor: "#3A352D", borderRadius: 7, paddingHorizontal: 10, paddingVertical: 8 },
+  bulkButtonText: { color: "#E5C995", fontSize: 9, fontWeight: "700" },
+  taskSelect: { width: 22, height: 22, borderWidth: 1, borderColor: "#625B51", borderRadius: 6, alignItems: "center", justifyContent: "center" },
+  taskSelectActive: { backgroundColor: "#D9B77E", borderColor: "#D9B77E" },
+  taskSelectText: { color: "#17161A", fontSize: 12, fontWeight: "700" },
   nodeCard: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#1C1B21", borderColor: "#34323A", borderWidth: 1, borderRadius: 12, padding: 12 },
   nodeTitle: { color: "#F4F1EA", fontSize: 12, fontWeight: "600" },
   nodeMeta: { color: "#D9B77E", fontSize: 8, textTransform: "uppercase", letterSpacing: 0.6 },
