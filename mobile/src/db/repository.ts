@@ -791,7 +791,7 @@ export async function addNodeAttachment(
   db: SQLiteDatabase,
   input: { nodeId: string; fileName: string; mimeType?: string | null; sizeBytes: number; contentBase64: string },
 ): Promise<string> {
-  const fileName = input.fileName.replace(/[\\/\\u0000-\\u001f]/g, "").trim().slice(0, 255);
+  const fileName = input.fileName.replace(/[\/\\\x00-\x1F]/g, "").trim().slice(0, 255);
   if (!fileName) throw new Error("Choose a file with a valid name.");
   if (!Number.isInteger(input.sizeBytes) || input.sizeBytes < 0 || input.sizeBytes > MAX_ATTACHMENT_BYTES) {
     throw new Error("Attachments must be 5 MB or smaller.");
