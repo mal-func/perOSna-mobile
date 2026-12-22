@@ -42,7 +42,7 @@ jobs:
       - name: Typecheck mobile app
         run: npm --workspace @perosna/mobile run typecheck
       - name: Test mobile persistence
-        run: npx vitest run --config mobile/vitest.config.ts
+        run: npm run mobile:test
       - name: Check Expo dependency compatibility
         working-directory: mobile
         run: npx expo install --check
