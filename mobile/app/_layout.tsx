@@ -34,6 +34,7 @@ function NotificationNavigation() {
         nodeId = occurrence?.node_id ?? null;
       }
       if (nodeId) router.push(`/node/${nodeId}`);
+      else if (typeof data.scheduleId === "string") router.push({ pathname: "/(tabs)/plan", params: { scheduleId: data.scheduleId } });
       else router.push("/(tabs)/plan");
       await Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
     };
