@@ -658,6 +658,8 @@ export async function updateNode(
     followUpDate?: string | null;
     eventDate?: string | null;
     dueDate?: string | null;
+    taskPriority?: "low" | "normal" | "high" | "urgent" | null;
+    estimatedMinutes?: number | null;
     milestoneStatus?: "planned" | "achieved" | "celebrated" | "cancelled" | null;
     milestoneReflection?: string | null;
     eventLocation?: string | null;
@@ -680,6 +682,14 @@ export async function updateNode(
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
       throw new Error(`${label} must be a valid calendar date in YYYY-MM-DD format.`);
     }
+  }
+  if (changes.taskPriority !== undefined && changes.taskPriority !== null
+    && !["low", "normal", "high", "urgent"].includes(changes.taskPriority)) {
+    throw new Error("Task priority must be low, normal, high, or urgent.");
+  }
+  if (changes.estimatedMinutes !== undefined && changes.estimatedMinutes !== null
+    && (!Number.isInteger(changes.estimatedMinutes) || changes.estimatedMinutes < 0 || changes.estimatedMinutes > 10080)) {
+    throw new Error("Estimated duration must be a whole number between 0 and 10,080 minutes.");
   }
   if (changes.milestoneStatus !== undefined && changes.milestoneStatus !== null
     && !["planned", "achieved", "celebrated", "cancelled"].includes(changes.milestoneStatus)) {
@@ -722,7 +732,8 @@ export async function updateNode(
       resourceUrl: changes.resourceUrl, source: changes.source, creator: changes.creator,
       personRole: changes.personRole, personContext: changes.personContext, preferredContact: changes.preferredContact,
       lastContactDate: changes.lastContactDate, followUpDate: changes.followUpDate,
-      eventDate: changes.eventDate, dueDate: changes.dueDate, milestoneStatus: changes.milestoneStatus, milestoneReflection: changes.milestoneReflection, eventLocation: changes.eventLocation, placeAddress: changes.placeAddress,
+      eventDate: changes.eventDate, dueDate: changes.dueDate, taskPriority: changes.taskPriority,
+      estimatedMinutes: changes.estimatedMinutes === undefined ? undefined : changes.estimatedMinutes === null ? null : String(changes.estimatedMinutes), milestoneStatus: changes.milestoneStatus, milestoneReflection: changes.milestoneReflection, eventLocation: changes.eventLocation, placeAddress: changes.placeAddress,
     };
     for (const [key, value] of Object.entries(metadata)) {
       if (value === undefined) continue;
