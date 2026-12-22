@@ -348,7 +348,7 @@ It shall expose:
 - Relevant resources and cross-links.
 - Useful chronology and time totals.
 
-**Reviewed status (updated 2026-12-22):** Partial. Item details expose description, re-entry note, next step, checkpoint/success criterion, last session metadata, recent events, child creation, relationships, hierarchy navigation, task status, and task due date. Session-specific context/notes, resource attachments, and a fuller resumption summary remain unimplemented.
+**Reviewed status (updated 2026-12-22):** Partial. Item details expose description, re-entry note, next step, checkpoint/success criterion, last session metadata and an editable per-session context note, recent events, child creation, relationships, hierarchy navigation, task status, task due date, and local resource attachments. A fuller resumption summary and more comprehensive chronological aggregation remain incomplete.
 
 ### FR-019 — Activity and task management (P1)
 
@@ -370,7 +370,7 @@ The app shall provide dedicated workspaces for:
 
 Records shall be linkable to activities, subjects, projects, and life areas without duplication.
 
-**Reviewed status (updated 2026-12-22):** Generic node workspaces and typed relationships exist. Item details now expose locally persisted type-specific metadata for resources/artifacts (URL, source, creator), people (role and social context), events/moments (date and location), and places (address). Native file attachments, richer person/contact fields, and milestone-specific workflows remain unimplemented.
+**Reviewed status (updated 2026-12-22):** Workspaces and typed relationships exist. Resources/artifacts support local file attachments stored in SQLite, included in encrypted backups, and opened/shared through Android. People support role, social context, preferred contact channel, last-contact date and follow-up date. Events/moments support date, location, planned/achieved/celebrated/cancelled status and reflection. Places support address. More extensive contact management and calendar-integrated milestone workflows remain incomplete.
 
 ### FR-021 — Graph exploration (P2)
 
@@ -381,7 +381,7 @@ The user shall be able to inspect the graph as an alternate view of the same rec
 - The graph shall support progressive detail and remain usable as the graph grows.
 - The graph shall not replace chronological navigation as the default.
 
-**Reviewed status:** Partial. The current UI displays a small spatial overview of up to eight direct relationships and a complete direct-relationship list. Pan/zoom, clustering, and large-graph navigation are not implemented.
+**Reviewed status (updated 2026-12-22):** Partial. The graph now supports the full named relationship vocabulary, type filtering, node search, zoom controls and horizontal panning of the enlarged canvas. It still shows a bounded direct-neighbour overview; multi-hop exploration, clustering and a scalable whole-graph layout remain unimplemented.
 
 ### FR-022 — Encrypted backup export (P0)
 
@@ -449,7 +449,7 @@ The live SQLite database is stored in the Android app's private storage. The rev
 - Large result sets shall use explicit limits with pagination or continuation rather than silently hiding older records.
 - Graph and timeline queries shall be scoped where practical.
 
-The reviewed UI has fixed result limits in some workspaces/search surfaces; pagination and large-dataset usability require further work.
+Search and the reusable node workspaces now use local query-aware pagination. Graph node selection and full-graph exploration remain bounded and require additional scale testing.
 
 ### NFR-006 — Reliability (P0)
 
@@ -547,10 +547,10 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 | Recurrence engine and local materialization | Implemented; domain tests pass | Native timezone/reschedule tests pending |
 | Local reminders | Partial | One-off schedule reminders, snooze/dismiss/cancel controls, and local recovery tests added; physical reboot/delivery verification pending |
 | Hierarchy model and Explore navigation | Implemented; data layer tested | Screens not UI- or device-tested |
-| Tasks and activity detail fields | Partial | Task/action status, due dates, checkpoint and next-step exist; bulk task operations and session-specific notes remain missing |
-| Search | Partial | Contextual branch scope and incremental 100-result pagination exist; type filters and richer contextual filters remain missing |
-| Resources/people/milestones | Partial | Type-specific metadata exists; native file attachments, richer contact fields, and milestone-specific workflows remain missing |
-| Graph exploration | Partial | Direct-link overview only; pan/zoom and clustering missing |
+| Tasks and activity detail fields | Partial | Task/action status, due dates, checkpoint, next-step and per-session context notes exist; bulk task operations remain missing |
+| Search | Partial | Contextual branch scope, type filters and incremental 100-result pagination exist; richer contextual filters remain missing |
+| Resources/people/milestones | Partial | Local backup-aware attachments, contact follow-ups and milestone status/reflection exist; richer contact workflows remain missing |
+| Graph exploration | Partial | Direct-link overview, type filters, zoom and horizontal pan exist; clustering and multi-hop exploration remain missing |
 | Encrypted backup/restore logic | Implemented; SQLite integration tests pass | Native share/document picker and device recovery pending |
 | Physical-device validation | Not verified | Required before production use |
 | Signed release and install/update | Not completed | Release signing key is not in the repository |
