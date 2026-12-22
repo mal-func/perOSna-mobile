@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { archiveNode, createNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, transitionLocalSession, updateNode, type LocalRelationship } from "../../src/db/repository";
+import { archiveNode, createNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, setTaskStatus, transitionLocalSession, updateNode, type LocalRelationship, type TaskStatus } from "../../src/db/repository";
 import { canContain, type TrackingSession } from "@perosna/domain";
 import { Breadcrumbs, ChildList, MoveControl } from "../../src/components/Hierarchy";
 
@@ -11,17 +11,21 @@ type RecentEvent = { id: string; event_type: string; occurred_at: string };
 const CHILD_TYPES = ["subject", "pursuit", "project", "activity", "task", "action", "topic", "chapter", "note", "idea", "resource"];
 const childTypesFor = (parentType: string) => CHILD_TYPES.filter((type) => canContain(parentType, type));
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
-function readReentryNote(propertiesJson: string): string {
+function readNodeProperty(propertiesJson: string, key: string): string {
   try {
     const value: unknown = JSON.parse(propertiesJson || "{}");
     if (value && typeof value === "object" && !Array.isArray(value)) {
-      const note = (value as Record<string, unknown>).reentryNote;
-      return typeof note === "string" ? note : "";
+      const property = (value as Record<string, unknown>)[key];
+      return typeof property === "string" ? property : "";
     }
   } catch {
     // Keep the rest of the node usable even if legacy properties are malformed.
   }
   return "";
+}
+function readTaskStatus(propertiesJson: string): TaskStatus {
+  const value = readNodeProperty(propertiesJson, "taskStatus");
+  return value === "in_progress" || value === "completed" ? value : "todo";
 }
 function formatSessionDuration(session: TrackingSession, nowMs: number): string {
   const seconds = session.segments.reduce((total, segment) => {
@@ -42,6 +46,9 @@ export default function NodeDetailScreen() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [reentryNote, setReentryNote] = useState("");
+  const [nextStep, setNextStep] = useState("");
+  const [checkpoint, setCheckpoint] = useState("");
+  const [taskStatusValue, setTaskStatusValue] = useState<TaskStatus>("todo");
   const [relationships, setRelationships] = useState<LocalRelationship[]>([]);
   const [latestSession, setLatestSession] = useState<TrackingSession | null>(null);
   const [recentEvents, setRecentEvents] = useState<RecentEvent[]>([]);
@@ -75,7 +82,10 @@ export default function NodeDetailScreen() {
     if (record) {
       setTitle(record.title);
       setDescription(record.description ?? "");
-      setReentryNote(readReentryNote(record.properties_json));
+      setReentryNote(readNodeProperty(record.properties_json, "reentryNote"));
+      setNextStep(readNodeProperty(record.properties_json, "nextStep"));
+      setCheckpoint(readNodeProperty(record.properties_json, "checkpoint"));
+      setTaskStatusValue(readTaskStatus(record.properties_json));
       setRelationships(await listNodeRelationships(db, record.id));
       setLatestSession(sessions.find((session) => session.nodeId === record.id) ?? null);
       setRecentEvents(events);
@@ -85,7 +95,7 @@ export default function NodeDetailScreen() {
 
   const save = async () => {
     try {
-      await updateNode(db, id, { title, description, reentryNote });
+      await updateNode(db, id, { title, description, reentryNote, nextStep, checkpoint });
       setEditing(false);
       setMessage("Changes saved locally.");
       setError(null);
@@ -102,6 +112,18 @@ export default function NodeDetailScreen() {
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not start a focus session.");
+    }
+  };
+
+  const changeTaskStatus = async (status: TaskStatus) => {
+    try {
+      await setTaskStatus(db, id, status);
+      setTaskStatusValue(status);
+      setMessage(`Task marked ${status.replace("_", " ")}.`);
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update task status.");
     }
   };
 
@@ -172,9 +194,13 @@ export default function NodeDetailScreen() {
         <TextInput value={description} onChangeText={setDescription} multiline style={styles.bodyInput} placeholder="Add context, notes or details…" placeholderTextColor="#77757D" />
         <Text style={styles.label}>WHERE YOU LEFT OFF · RE-ENTRY NOTE</Text>
         <TextInput value={reentryNote} onChangeText={setReentryNote} multiline style={styles.bodyInput} placeholder="What were you exploring? What should you do or read next?" placeholderTextColor="#77757D" />
+        <Text style={styles.label}>NEXT STEP</Text>
+        <TextInput value={nextStep} onChangeText={setNextStep} multiline style={styles.bodyInput} placeholder="The next concrete action…" placeholderTextColor="#77757D" />
+        <Text style={styles.label}>CHECKPOINT / SUCCESS CRITERION</Text>
+        <TextInput value={checkpoint} onChangeText={setCheckpoint} multiline style={styles.bodyInput} placeholder="What should be true when this is done?" placeholderTextColor="#77757D" />
         <View style={styles.actions}>
           <Pressable onPress={() => void save()} style={styles.primary}><Text style={styles.primaryText}>Save changes</Text></Pressable>
-          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); setReentryNote(readReentryNote(node.properties_json)); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
+          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); setReentryNote(readNodeProperty(node.properties_json, "reentryNote")); setNextStep(readNodeProperty(node.properties_json, "nextStep")); setCheckpoint(readNodeProperty(node.properties_json, "checkpoint")); setTaskStatusValue(readTaskStatus(node.properties_json)); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
         </View>
       </> : <>
         <Text style={styles.heading}>{node.title}</Text>
@@ -185,9 +211,27 @@ export default function NodeDetailScreen() {
             <Text style={styles.secondaryText}>Search within this branch</Text>
           </Pressable>
         </View> : null}
+        {["task", "action"].includes(node.node_type) ? (
+          <View style={styles.contextCard}>
+            <Text style={styles.sectionTitle}>Task status</Text>
+            <View style={styles.taskStatusRow}>
+              {(["todo", "in_progress", "completed"] as TaskStatus[]).map((status) => (
+                <Pressable key={status} accessibilityRole="button" accessibilityState={{ selected: taskStatusValue === status }}
+                  onPress={() => void changeTaskStatus(status)}
+                  style={[styles.taskStatusChip, taskStatusValue === status && styles.taskStatusChipActive]}>
+                  <Text style={[styles.taskStatusText, taskStatusValue === status && styles.taskStatusTextActive]}>
+                    {status === "todo" ? "To do" : status === "in_progress" ? "In progress" : "Completed"}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
         <View style={styles.contextCard}>
           <Text style={styles.sectionTitle}>Where you left off</Text>
           {reentryNote ? <Text style={styles.body}>{reentryNote}</Text> : <Text style={styles.muted}>Add a short re-entry note while editing to remember the next step.</Text>}
+          {nextStep ? <><Text style={styles.contextMeta}>NEXT STEP</Text><Text style={styles.body}>{nextStep}</Text></> : null}
+          {checkpoint ? <><Text style={styles.contextMeta}>CHECKPOINT</Text><Text style={styles.body}>{checkpoint}</Text></> : null}
           {latestSession ? <>
             <Text style={styles.contextMeta}>Last session · {latestSession.status.toUpperCase()} · {new Date(latestSession.startedAt).toLocaleString()}</Text>
             <Text style={styles.contextMeta}>{formatSessionDuration(latestSession, nowMs)} recorded</Text>
@@ -264,6 +308,11 @@ const styles = StyleSheet.create({
   secondaryText: { color: "#D9B77E", fontSize: 10, fontWeight: "700" },
   archiveText: { color: "#C98D83", fontSize: 10, fontWeight: "700" },
   metaCard: { backgroundColor: "#1C1B21", borderRadius: 11, padding: 12, gap: 5, borderWidth: 1, borderColor: "#34323A" },
+  taskStatusRow: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  taskStatusChip: { borderWidth: 1, borderColor: "#514B40", borderRadius: 20, paddingHorizontal: 11, paddingVertical: 8, backgroundColor: "#302F36" },
+  taskStatusChipActive: { backgroundColor: "#4A3E2D", borderColor: "#D9B77E" },
+  taskStatusText: { color: "#A7A3AB", fontSize: 10 },
+  taskStatusTextActive: { color: "#F0D4A5", fontWeight: "700" },
   contextCard: { backgroundColor: "#242329", borderRadius: 13, padding: 14, gap: 8, borderWidth: 1, borderColor: "#4A4238" },
   contextMeta: { color: "#A7A1A9", fontSize: 10, lineHeight: 15 },
   childTypes: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
