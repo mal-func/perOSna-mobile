@@ -540,6 +540,7 @@ export interface LocalWorkspaceNode {
   description: string | null;
   status: string;
   updated_at: string;
+  properties_json: string;
 }
 
 export async function listWorkspaceNodes(
@@ -554,7 +555,7 @@ export async function listWorkspaceNodes(
   const term = (options.query ?? "").trim().toLocaleLowerCase();
   const placeholders = types.map(() => "?").join(", ");
   const rows = await withLocalDatabaseLock(() => db.getAllAsync<LocalWorkspaceNode>(
-    `SELECT id, node_type, title, description, status, updated_at
+    `SELECT id, node_type, title, description, status, updated_at, properties_json
        FROM memory_nodes
       WHERE node_type IN (${placeholders})
         AND (? = '' OR instr(lower(title), ?) > 0
