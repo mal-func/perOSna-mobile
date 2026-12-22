@@ -535,23 +535,23 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 
 ## 11. Implementation traceability at reviewed commit
 
-| Requirement area | Status at reviewed commit | Notes |
+| Requirement area | Status at latest branch review | Notes |
 |---|---|---|
-| Offline startup and local SQLite | Implemented; automated checks pass | Physical lifecycle test pending |
-| Schema migrations and transaction checks | Implemented; automated checks pass | Native device upgrade test pending |
+| Offline startup and local SQLite | Implemented; earlier baseline checks passed | Latest branch workflows could not allocate a runner; physical lifecycle test pending |
+| Schema migrations and transaction checks | Implemented; v6 migration tests added but unverified | GitHub Actions runner allocation is blocking execution; native device upgrade test pending |
 | Inbox capture/conversion | Implemented | Native end-to-end test pending |
 | Concurrent Focus/Background tracking | Implemented; domain tests pass | Physical lifecycle test pending |
 | Focus groups and inactivity review | Implemented | Device verification pending |
 | Historical corrections and metrics | Implemented; domain tests pass | Usability verification pending |
 | Actual/Planned timeline and calendar | Implemented | Verify date/time edge cases |
 | Recurrence engine and local materialization | Implemented; domain tests pass | Native timezone/reschedule tests pending |
-| Local reminders | Partial | One-off schedule reminders, snooze/dismiss/cancel controls, and local recovery tests added; physical reboot/delivery verification pending |
+| Local reminders | Partial | One-off schedule reminders, snooze/dismiss/cancel controls, and local recovery tests added; latest tests unverified because no runner was allocated; physical reboot/delivery pending |
 | Hierarchy model and Explore navigation | Implemented; data layer tested | Screens not UI- or device-tested |
-| Tasks and activity detail fields | Partial | Task/action status, due dates, priority, effort estimates, person assignment, checkpoint, next-step, per-session context notes and atomic bulk status changes exist; bulk reassignment and dependency-aware prioritization remain missing |
-| Search | Partial | Contextual branch scope, type filters and incremental 100-result pagination exist; property-specific filters remain missing |
-| Resources/people/milestones | Partial | Local backup-aware attachments, contact follow-ups and milestone status/reflection exist; richer contact workflows remain missing |
+| Tasks and activity detail fields | Partial | Task/action status, due dates, priority, effort estimates, person assignment, checkpoint, next-step, per-session context notes and atomic bulk status changes exist; latest SQLite tests unverified because no runner was allocated |
+| Search | Partial | Contextual branch scope, type filters and incremental 100-result pagination exist; type-filter and pagination tests added but latest run unverified; property-specific filters remain missing |
+| Resources/people/milestones | Partial | Local backup-aware attachments, contact follow-ups and milestone status/reflection exist; attachment backup and typed metadata tests added but latest run unverified |
 | Graph exploration | Partial | Direct-link overview, type filters, zoom and horizontal pan exist; clustering and multi-hop exploration remain missing |
-| Encrypted backup/restore logic | Implemented; SQLite integration tests pass | Native share/document picker and device recovery pending |
+| Encrypted backup/restore logic | Implemented; SQLite integration tests extended but latest run unverified | Native share/document picker and device recovery pending |
 | Physical-device validation | Not verified | Required before production use |
 | Signed release and install/update | Not completed | Release signing key is not in the repository |
 | Cross-device sync | Intentionally deferred | Must not be enabled for the offline-only milestone |
