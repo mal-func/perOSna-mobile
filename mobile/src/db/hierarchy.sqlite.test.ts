@@ -262,6 +262,9 @@ describe("hierarchy navigation reads", () => {
     properties = JSON.parse(row!.properties_json) as Record<string, unknown>;
     expect(properties.taskStatus).toBe("todo");
     expect(properties.completedAt).toBeUndefined();
+    const eventCountBeforeNoop = db.count("domain_events");
+    await setTaskStatus(expo, task, "todo");
+    expect(db.count("domain_events")).toBe(eventCountBeforeNoop);
     await expect(setTaskStatus(expo, activity, "completed")).rejects.toThrow(/only tasks and actions/i);
     expect((await db.getAllAsync<{ event_type: string }>(
       "SELECT event_type FROM domain_events WHERE node_id = ? ORDER BY occurred_at", task,
