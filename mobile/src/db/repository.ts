@@ -676,7 +676,7 @@ export async function updateNode(
     if (!value || !value.trim()) continue;
     const date = value.trim();
     const parsed = new Date(`${date}T00:00:00.000Z`);
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
       throw new Error(`${label} must be a valid calendar date in YYYY-MM-DD format.`);
     }
   }
