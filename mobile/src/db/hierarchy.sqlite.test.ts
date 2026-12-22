@@ -13,7 +13,7 @@ import { importLocalBackup } from "./backup";
 import {
   createNode, createRelationship, listParentCandidates, moveNode, processInboxItem,
   createInboxItem, listInboxItems, updateRelationship, archiveNode, updateNode, setTaskStatus,
-  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules, updateLocalSchedule, listWorkspaceNodes, startLocalSession, updateLocalSessionContextNote,
+  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules, updateLocalSchedule, listWorkspaceNodes, startLocalSession, updateLocalSessionContextNote, addNodeAttachment, listNodeAttachments, getNodeAttachmentData, deleteNodeAttachment,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6 } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
@@ -314,6 +314,36 @@ describe("hierarchy navigation reads", () => {
     await expect(updateNode(expo, event, { title: "Conference", eventDate: "2027-02-30" }))
       .rejects.toThrow(/YYYY-MM-DD/);
     expect(await properties(place)).toMatchObject({ placeAddress: "Campus central library" });
+  });
+
+  it("stores resource attachments locally and records add/remove history", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    const resource = await createNode(expo, { title: "Reference paper", nodeType: "resource" });
+    const attachmentId = await addNodeAttachment(expo, {
+      nodeId: resource, fileName: "../paper.pdf", mimeType: "application/pdf",
+      sizeBytes: 5, contentBase64: "aGVsbG8=",
+    });
+    expect(await listNodeAttachments(expo, resource)).toMatchObject([{
+      id: attachmentId, nodeId: resource, fileName: "paper.pdf",
+      mimeType: "application/pdf", sizeBytes: 5,
+    }]);
+    expect(await getNodeAttachmentData(expo, attachmentId)).toEqual({
+      fileName: "paper.pdf", mimeType: "application/pdf", contentBase64: "aGVsbG8=",
+    });
+    const task = await createNode(expo, { title: "Not a resource", nodeType: "task" });
+    await expect(addNodeAttachment(expo, {
+      nodeId: task, fileName: "notes.txt", sizeBytes: 5, contentBase64: "aGVsbG8=",
+    })).rejects.toThrow(/only be attached to resources/);
+    await expect(addNodeAttachment(expo, {
+      nodeId: resource, fileName: "large.pdf", sizeBytes: 5 * 1024 * 1024 + 1, contentBase64: "aGVsbG8=",
+    })).rejects.toThrow(/5 MB or smaller/);
+    await deleteNodeAttachment(expo, attachmentId);
+    expect(await listNodeAttachments(expo, resource)).toEqual([]);
+    expect(await getNodeAttachmentData(expo, attachmentId)).toBeNull();
+    expect((await db.getAllAsync<{ event_type: string }>(
+      "SELECT event_type FROM domain_events WHERE entity_id = ? ORDER BY occurred_at, id", attachmentId,
+    )).map((event) => event.event_type)).toEqual(["node_attachment_added", "node_attachment_deleted"]);
   });
 
   it("persists session-specific context notes as append-only history", async () => {
