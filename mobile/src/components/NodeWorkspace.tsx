@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
@@ -22,11 +22,21 @@ export function NodeWorkspace({ eyebrow, title, description, nodeTypes, createTy
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const requestRevision = useRef(0);
 
   const refresh = useCallback(async () => {
-    const page = await listWorkspaceNodes(db, nodeTypes, { query, limit: 100, offset: 0 });
-    setItems(page.items);
-    setHasMore(page.hasMore);
+    const requestId = ++requestRevision.current;
+    try {
+      const page = await listWorkspaceNodes(db, nodeTypes, { query, limit: 100, offset: 0 });
+      if (requestId !== requestRevision.current) return;
+      setItems(page.items);
+      setHasMore(page.hasMore);
+      setError(null);
+    } catch (cause) {
+      if (requestId === requestRevision.current) {
+        setError(cause instanceof Error ? cause.message : "Could not load this workspace.");
+      }
+    }
   }, [db, nodeTypes.join("|"), query]);
 
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
@@ -36,14 +46,16 @@ export function NodeWorkspace({ eyebrow, title, description, nodeTypes, createTy
   const loadMore = async () => {
     if (!hasMore || loadingMore) return;
     setLoadingMore(true);
+    const requestId = requestRevision.current;
     try {
       const page = await listWorkspaceNodes(db, nodeTypes, { query, limit: 100, offset: items.length });
+      if (requestId !== requestRevision.current) return;
       setItems((current) => [...current, ...page.items]);
       setHasMore(page.hasMore);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load more items.");
+      if (requestId === requestRevision.current) setError(cause instanceof Error ? cause.message : "Could not load more items.");
     } finally {
-      setLoadingMore(false);
+      if (requestId === requestRevision.current) setLoadingMore(false);
     }
   };
 
@@ -71,9 +83,9 @@ export function NodeWorkspace({ eyebrow, title, description, nodeTypes, createTy
       <Text style={styles.description}>{description}</Text>
 
       <View style={styles.stats}>
-        <View style={styles.stat}><Text style={styles.statValue}>{activeCount}</Text><Text style={styles.statLabel}>ACTIVE</Text></View>
-        <View style={styles.stat}><Text style={styles.statValue}>{archivedCount}</Text><Text style={styles.statLabel}>ARCHIVED</Text></View>
-        <View style={styles.stat}><Text style={styles.statValue}>{items.length}</Text><Text style={styles.statLabel}>TOTAL</Text></View>
+        <View style={styles.stat}><Text style={styles.statValue}>{activeCount}</Text><Text style={styles.statLabel}>ACTIVE SHOWN</Text></View>
+        <View style={styles.stat}><Text style={styles.statValue}>{archivedCount}</Text><Text style={styles.statLabel}>ARCHIVED SHOWN</Text></View>
+        <View style={styles.stat}><Text style={styles.statValue}>{items.length}</Text><Text style={styles.statLabel}>LOADED</Text></View>
       </View>
 
       <Pressable onPress={() => { setCreating((value) => !value); setError(null); }} style={styles.createButton}>
