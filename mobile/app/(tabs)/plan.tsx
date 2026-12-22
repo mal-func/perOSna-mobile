@@ -508,7 +508,8 @@ export default function PlanScreen() {
           ) : (
             <View style={styles.occurrenceRow}>
               <Action label="Edit" quiet onPress={() => beginScheduleEdit(item)} />
-                            <Action label="Snooze 10m" quiet onPress={() => void snoozeSchedule(item)} />
+              {item.plannedStartAt || item.deadlineAt ? <Action label="Remind me" quiet onPress={() => void remindSchedule(item)} /> : null}
+              <Action label="Snooze 10m" quiet onPress={() => void snoozeSchedule(item)} />
               <Action label="Dismiss reminder" quiet onPress={() => void dismissSchedule(item)} />
               <Action label="Cancel schedule" quiet onPress={() => void cancelSchedule(item)} />
             </View>
