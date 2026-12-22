@@ -17,7 +17,7 @@ concurrency:
 jobs:
   frontend:
     name: Frontend lint, tests and production build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     defaults:
       run:
         working-directory: front-end/react
@@ -40,7 +40,7 @@ jobs:
 
   backend:
     name: FastAPI tests and MySQL integration
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     services:
       mysql:
         image: mysql:8.0
@@ -116,7 +116,7 @@ jobs:
     name: React + FastAPI + MySQL browser integration
     if: github.ref == 'refs/heads/integration/perosna-release-candidate' || github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     needs: [frontend, backend]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -195,7 +195,7 @@ jobs:
     name: Publish PerOSna production images to GHCR
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [frontend, backend, integrated-e2e]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     permissions:
       contents: read
       packages: write
