@@ -259,7 +259,8 @@ export default function NodeDetailScreen() {
         </View> : null}
         {["task", "action"].includes(node.node_type) ? (
           <View style={styles.contextCard}>
-            <Text style={styles.sectionTitle}>Task status</Text>\n            {dueDate ? <Text style={styles.contextMeta}>Due {dueDate}</Text> : <Text style={styles.contextMeta}>No due date set.</Text>}
+            <Text style={styles.sectionTitle}>Task status</Text>
+            {dueDate ? <Text style={styles.contextMeta}>Due {dueDate}</Text> : <Text style={styles.contextMeta}>No due date set.</Text>}
             <View style={styles.taskStatusRow}>
               {(["todo", "in_progress", "completed"] as TaskStatus[]).map((status) => (
                 <Pressable key={status} accessibilityRole="button" disabled={node.status !== "active"}
