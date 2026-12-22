@@ -21,7 +21,7 @@ npm run mobile:android
 
 - **Home:** concurrent Focus and Background sessions, focus groups, inactivity review, duration metrics, today's schedule, and active life areas.
 - **Explore:** life-area and activity hierarchy with tracking entry points and drill-down to full node details.
-- **Library:** create and browse the full node vocabulary, with optional parent containment and direct item details.
+- **Library:** create and browse the full node vocabulary, with optional parent containment, direct item details, and atomic bulk task/action status changes.
 - **People:** dedicated person workspace for social context, preferred contact channel, last-contact date and follow-up date.
 - **Milestones:** dedicated events and moments workspace with planned/achieved/celebrated/cancelled status and reflection.
 - **Resources:** dedicated resources, artifacts, topics and chapters workspace, with local file attachments stored in SQLite, opened/shared through Android, and included in encrypted backups.
@@ -32,7 +32,7 @@ npm run mobile:android
 - **Timeline:** horizontally scrollable day/week Actual and Planned views, concurrent session lanes, hierarchy-scoped filtering over primary descendants, event history, and append-only historical corrections. Metrics are explicitly account-wide while a context filter is selected.
 - **Inbox:** offline capture and transactional conversion into Notes, Ideas, or Tasks.
 - **Data:** passphrase-encrypted backup export and non-destructive merge restore.
-- **Node details:** edit, archive, restore, inspect connected relationships, retain re-entry notes/checkpoints/next steps and per-session context notes, set task status and date-only due dates, and edit type-specific resource/person/event/place metadata.
+- **Node details:** edit, archive, restore, inspect connected relationships, retain re-entry notes/checkpoints/next steps and per-session context notes, set task status and date-only due dates, bulk-update selected task/action statuses, and edit type-specific resource/person/event/place metadata.
 
 All records are stored locally in SQLite. The database is the source of truth; screens read from local repositories and domain logic does not require a network request. Home does not automatically attempt authentication or synchronization. The sign-in and sync adapters are retained as dormant future integration points, not prerequisites for using the phone app.
 
