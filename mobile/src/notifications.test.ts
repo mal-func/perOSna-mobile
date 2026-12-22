@@ -26,7 +26,7 @@ import { cancelScheduleReminder, dismissReminder, markReminderOpened, reconcileS
 
 type ReminderRow = {
   id: string;
-  occurrence_id: string | null;
+  occurrence_id: string | null;\n  schedule_id?: string | null;
   fire_at: string;
   status: string;
   delivery_channel: string;
@@ -102,7 +102,7 @@ describe("local reminder lifecycle recovery", () => {
     await reconcileScheduledReminders(db.asDatabase());
 
     expect(notificationMocks.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({
-      content: expect.objectContaining({ title: "Read a paper", data: { occurrenceId: "occurrence-1", reminderId: "reminder-1", nodeId: null } }),
+      content: expect.objectContaining({ title: "Read a paper", data: { occurrenceId: "occurrence-1", scheduleId: null, reminderId: "reminder-1", nodeId: null } }),
       trigger: expect.objectContaining({ type: "date" }),
     }));
     expect(db.statements.some((item) => item.sql.includes("delivery_channel = ?") && item.values.includes("expo:native-reminder-1"))).toBe(true);
