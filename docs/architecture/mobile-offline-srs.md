@@ -279,7 +279,7 @@ Requirements:
 - Timezone shall be retained for local interpretation.
 - Schedule edits and cancellation shall be recorded in history.
 
-**Reviewed status:** Partial. The repository/domain supports the schedule model, but the current Plan UI creates time blocks only and does not expose the complete schedule-kind workflow.
+**Reviewed status (updated 2026-12-22):** The Plan UI now creates, inspects, edits, and cancels time blocks, date-only periods, deadlines, and user-level availability windows. Date-only boundaries remain date-only; availability has no node target. SQLite repository tests cover all four kinds and period/deadline edits. Physical Android date/time usability remains unverified.
 
 ### FR-014 — Recurrence (P1)
 
@@ -309,7 +309,7 @@ The app shall support local reminders for one-off schedules and recurrence occur
 - Delivery failures shall be retryable and shall not block app startup.
 - A date-only occurrence shall require an explicit reminder instant; the app shall not infer midnight.
 
-**Reviewed status:** Partial. Local occurrence reminders, permission-denied persistence, reconciliation, and notification navigation exist. The current UI uses a fixed 10-minute-before reminder for timed occurrences; one-off schedule reminders and snooze/dismiss workflows are not present in the reviewed implementation. Physical notification delivery and reboot behaviour are unverified.
+**Reviewed status (updated 2026-12-22):** Local reminders now cover recurrence occurrences and one-off timed schedules. The user can snooze or dismiss occurrence and schedule reminders; snoozing updates the persisted fire time and reconciles native delivery. Permission-denied intent remains stored, and schedule notification taps route back to the schedule editor. Automated lifecycle tests cover snooze, dismissal, one-off creation/cancellation, and permission denial. Physical notification delivery, permission re-enable, and reboot/rescheduling remain unverified.
 
 ### FR-016 — Calendar (P1)
 
@@ -348,7 +348,7 @@ It shall expose:
 - Relevant resources and cross-links.
 - Useful chronology and time totals.
 
-**Reviewed status (updated 2026-12-22):** Partial. Item details expose description, re-entry note, next step, checkpoint/success criterion, last session metadata, recent events, child creation, relationships, and hierarchy navigation. Task/action status (to do, in progress, completed) is persisted separately from archival with append-only event/change-log history. Session-specific context/notes, resource attachments, and a fuller resumption summary remain unimplemented.
+**Reviewed status (updated 2026-12-22):** Partial. Item details expose description, re-entry note, next step, checkpoint/success criterion, last session metadata, recent events, child creation, relationships, hierarchy navigation, task status, and task due date. Session-specific context/notes, resource attachments, and a fuller resumption summary remain unimplemented.
 
 ### FR-019 — Activity and task management (P1)
 
@@ -359,7 +359,7 @@ Activities shall support optional tasks/actions without forcing every activity i
 - Task status shall be distinct from node archival.
 - Activities shall expose notes, checkpoints, next steps, sessions, time totals, and linked resources.
 
-**Reviewed status (updated 2026-12-22):** Partial. Task/action nodes can be created, tracked, reparented through the hierarchy Move control, and assigned a separate to-do/in-progress/completed status. Task status is stored in node properties and recorded in the local event/change log. Bulk task management, due-date fields, and richer task-specific metadata remain unimplemented.
+**Reviewed status (updated 2026-12-22):** Task/action nodes can be created, tracked, reparented, and assigned a separate to-do/in-progress/completed status. Task due dates are now editable and persisted in node properties with strict date-only validation; tests cover preservation of other task metadata and invalid dates. Bulk task management and richer task-specific metadata remain unimplemented.
 
 ### FR-020 — Resources, people, and milestones (P1)
 
