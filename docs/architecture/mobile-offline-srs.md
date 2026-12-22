@@ -370,7 +370,7 @@ The app shall provide dedicated workspaces for:
 
 Records shall be linkable to activities, subjects, projects, and life areas without duplication.
 
-**Reviewed status:** Basic generic node workspaces and relationships exist. Type-specific fields (such as resource URL/file reference, event date, and person-specific context) are not yet provided by the reviewed forms.
+**Reviewed status (updated 2026-12-22):** Generic node workspaces and typed relationships exist. Item details now expose locally persisted type-specific metadata for resources/artifacts (URL, source, creator), people (role and social context), events/moments (date and location), and places (address). Native file attachments, richer person/contact fields, and milestone-specific workflows remain unimplemented.
 
 ### FR-021 — Graph exploration (P2)
 
