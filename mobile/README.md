@@ -50,7 +50,7 @@ python mobile/scripts/verify_schema.py
 cd mobile && npx expo install --check && npx expo-doctor
 ```
 
-GitHub Actions additionally checks SQLite migrations and the offline boundary, runs real-SQLite repository and reminder tests (including all schedule kinds, due-date validation, paginated search, one-off reminders, snooze/dismiss, and notification recovery), generates an Android native project, builds a standalone test APK, and attempts an airplane-mode emulator smoke test. A green workflow result and a physical-device verification are still required before release readiness.
+GitHub Actions additionally checks SQLite migrations and the offline boundary, runs real-SQLite repository and reminder tests (including all schedule kinds, due-date validation, paginated search, one-off reminders, snooze/dismiss, and notification recovery), generates an Android native project, builds a standalone test APK, and attempts an airplane-mode emulator smoke test. A green workflow result and a physical-device verification are still required before release readiness. If a job completes in seconds with `runner_id: 0`, an empty runner name and `steps: []`, no test command ran; this is a GitHub-hosted runner/account configuration issue, not a test result. Check private-repository Actions minutes/spending limits and hosted-runner permissions, or configure a self-hosted runner.
 
 ## Offline-only release gates
 
