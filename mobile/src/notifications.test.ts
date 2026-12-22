@@ -22,7 +22,7 @@ vi.mock("expo-notifications", () => ({
   SchedulableTriggerInputTypes: { DATE: "date" },
 }));
 
-import { markReminderOpened, reconcileScheduledReminders, scheduleOccurrenceReminder } from "./notifications";
+import { dismissReminder, markReminderOpened, reconcileScheduledReminders, scheduleOccurrenceReminder, snoozeReminder } from "./notifications";
 
 type ReminderRow = {
   id: string;
@@ -42,8 +42,11 @@ class ReminderDatabase {
     return this.rows as T[];
   }
 
-  async getFirstAsync<T>(_sql: string, ...values: unknown[]): Promise<T | null> {
-    return (this.rows.find((row) => row.id === values[0]) as T | undefined) ?? null;
+  async getFirstAsync<T>(sql: string, ...values: unknown[]): Promise<T | null> {
+    const row = sql.includes("idempotency_key")
+      ? this.rows.find((item) => (item as ReminderRow & { idempotency_key?: string }).idempotency_key === values[0])
+      : this.rows.find((item) => item.id === values[0]);
+    return (row as T | undefined) ?? null;
   }
 
   async runAsync(sql: string, ...values: unknown[]): Promise<{ changes: number }> {
@@ -186,6 +189,31 @@ describe("local reminder lifecycle recovery", () => {
     expect(db.statements.some((item) => item.values.includes("reminder_became_due"))).toBe(true);
   });
 
+  it("snoozes a reminder by moving its local due time and rescheduling it", async () => {
+    const db = new ReminderDatabase();
+    db.rows = [{ id: "reminder-snooze", occurrence_id: "occurrence-1", fire_at: new Date(Date.now() + 60_000).toISOString(), status: "scheduled", delivery_channel: "expo:old-id", title: "Read a paper", node_id: "node-1" }];
+    const until = new Date(Date.now() + 30 * 60_000).toISOString();
+    await snoozeReminder(db.asDatabase(), "reminder-snooze", until);
+    expect(notificationMocks.cancelScheduledNotificationAsync).toHaveBeenCalledWith("old-id");
+    expect(db.rows[0]?.fire_at).toBe(until);
+    expect(db.statements.some((item) => item.values.includes("reminder_snoozed"))).toBe(true);
+    expect(notificationMocks.scheduleNotificationAsync).toHaveBeenCalled();
+  });
+
+  it("rejects a snooze time in the past", async () => {
+    const db = new ReminderDatabase();
+    await expect(snoozeReminder(db.asDatabase(), "missing", new Date(Date.now() - 1).toISOString())).rejects.toThrow(/future/);
+  });
+
+  it("dismisses a reminder idempotently and cancels native delivery", async () => {
+    const db = new ReminderDatabase();
+    db.rows = [{ id: "reminder-dismiss", occurrence_id: "occurrence-1", fire_at: new Date(Date.now() + 60_000).toISOString(), status: "scheduled", delivery_channel: "expo:native-dismiss", title: "Read a paper" }];
+    await dismissReminder(db.asDatabase(), "reminder-dismiss");
+    await dismissReminder(db.asDatabase(), "reminder-dismiss");
+    expect(notificationMocks.cancelScheduledNotificationAsync).toHaveBeenCalledWith("native-dismiss");
+    expect(db.rows[0]?.status).toBe("dismissed");
+    expect(db.statements.filter((item) => item.values.includes("reminder_dismissed"))).toHaveLength(1);
+  });
   it("records notification opens in local history exactly once", async () => {
     const db = new ReminderDatabase();
     db.rows = [{
