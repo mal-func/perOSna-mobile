@@ -555,7 +555,8 @@ export async function listLocalMilestones(db: SQLiteDatabase): Promise<LocalMile
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) properties = parsed as Record<string, unknown>;
     } catch { continue; }
     const eventDate = typeof properties.eventDate === "string" ? properties.eventDate : "";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) continue;
+    const parsedDate = new Date(`${eventDate}T00:00:00.000Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate) || !Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== eventDate) continue;
     const storedStatus = properties.milestoneStatus;
     const status = storedStatus === "achieved" || storedStatus === "celebrated" || storedStatus === "cancelled"
       ? storedStatus : "planned";
