@@ -216,9 +216,10 @@ export default function NodeDetailScreen() {
             <Text style={styles.sectionTitle}>Task status</Text>
             <View style={styles.taskStatusRow}>
               {(["todo", "in_progress", "completed"] as TaskStatus[]).map((status) => (
-                <Pressable key={status} accessibilityRole="button" accessibilityState={{ selected: taskStatusValue === status }}
+                <Pressable key={status} accessibilityRole="button" disabled={node.status !== "active"}
+                  accessibilityState={{ selected: taskStatusValue === status, disabled: node.status !== "active" }}
                   onPress={() => void changeTaskStatus(status)}
-                  style={[styles.taskStatusChip, taskStatusValue === status && styles.taskStatusChipActive]}>
+                  style={[styles.taskStatusChip, taskStatusValue === status && styles.taskStatusChipActive, node.status !== "active" && styles.disabled]}>
                   <Text style={[styles.taskStatusText, taskStatusValue === status && styles.taskStatusTextActive]}>
                     {status === "todo" ? "To do" : status === "in_progress" ? "In progress" : "Completed"}
                   </Text>
