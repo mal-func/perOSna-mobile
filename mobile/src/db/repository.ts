@@ -627,14 +627,14 @@ export async function updateNode(
   if (changes.dueDate && changes.dueDate.trim()) {
     const date = changes.dueDate.trim();
     const parsed = new Date(`${date}T00:00:00.000Z`);
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
       throw new Error("Due date must be a valid calendar date in YYYY-MM-DD format.");
     }
   }
   if (changes.eventDate && changes.eventDate.trim()) {
     const date = changes.eventDate.trim();
     const parsed = new Date(`${date}T00:00:00.000Z`);
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
       throw new Error("Event date must be a valid calendar date in YYYY-MM-DD format.");
     }
   }
