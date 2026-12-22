@@ -332,7 +332,7 @@ The user shall be able to search locally across node titles, descriptions, and s
 - Search shall not require a server or network.
 - Contextual search shall support narrowing results to a selected life area, subject/pursuit, or activity.
 
-**Reviewed status (updated 2026-12-22):** Global local search covers titles, descriptions and properties with archived filtering and a 100-result cap. Contextual search now accepts a hierarchy node and searches that node plus its primary descendants; item details provide a "Search within this branch" entry point. Result pagination beyond the 100-result cap and richer contextual filters remain unimplemented.
+**Reviewed status (updated 2026-12-22):** Global local search covers titles, descriptions and properties with archived filtering, hierarchy scoping, and incremental 100-result pages. Item details provide a "Search within this branch" entry point. SQLite integration tests verify pagination beyond the first 100 results without duplicates. Dedicated type-filter controls and richer contextual filters remain unimplemented.
 
 ### FR-018 — Item detail and contextual resumption (P0)
 
