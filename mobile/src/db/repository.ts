@@ -533,6 +533,41 @@ export async function searchLocalNodes(
   ));
 }
 
+export interface LocalMilestone {
+  id: string;
+  title: string;
+  eventDate: string;
+  eventLocation: string | null;
+  status: "planned" | "achieved" | "celebrated" | "cancelled";
+}
+
+export async function listLocalMilestones(db: SQLiteDatabase): Promise<LocalMilestone[]> {
+  const rows = await withLocalDatabaseLock(() => db.getAllAsync<{
+    id: string; title: string; properties_json: string;
+  }>(
+    "SELECT id, title, properties_json FROM memory_nodes WHERE status = 'active' AND node_type IN ('event', 'moment')",
+  ));
+  const milestones: LocalMilestone[] = [];
+  for (const row of rows) {
+    let properties: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(row.properties_json || "{}");
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) properties = parsed as Record<string, unknown>;
+    } catch { continue; }
+    const eventDate = typeof properties.eventDate === "string" ? properties.eventDate : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) continue;
+    const storedStatus = properties.milestoneStatus;
+    const status = storedStatus === "achieved" || storedStatus === "celebrated" || storedStatus === "cancelled"
+      ? storedStatus : "planned";
+    milestones.push({
+      id: row.id, title: row.title, eventDate,
+      eventLocation: typeof properties.eventLocation === "string" ? properties.eventLocation : null,
+      status,
+    });
+  }
+  return milestones.sort((a, b) => a.eventDate.localeCompare(b.eventDate) || a.title.localeCompare(b.title));
+}
+
 export interface LocalWorkspaceNode {
   id: string;
   node_type: string;
