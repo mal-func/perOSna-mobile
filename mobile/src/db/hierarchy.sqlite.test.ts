@@ -285,7 +285,7 @@ describe("hierarchy navigation reads", () => {
       title: "Paper", resourceUrl: "https://example.org/paper", source: "Journal", creator: "A. Author",
     });
     await updateNode(expo, person, { title: "Collaborator", personRole: "Co-author", personContext: "Discuss the draft" });
-    await updateNode(expo, event, { title: "Conference", eventDate: "2027-03-14", eventLocation: "Delhi" });
+    await updateNode(expo, event, { title: "Conference", eventDate: "2027-03-14", eventLocation: "Delhi", milestoneStatus: "achieved", milestoneReflection: "Presented the work and received useful feedback." });
     await updateNode(expo, place, { title: "Library", placeAddress: "Campus central library" });
 
     const properties = async (id: string) => {
@@ -305,7 +305,11 @@ describe("hierarchy navigation reads", () => {
     expect(await properties(resource)).toMatchObject({ source: "Journal", creator: "A. Author" });
     expect((await properties(resource)).resourceUrl).toBeUndefined();
     expect(await properties(person)).toMatchObject({ personRole: "Co-author", personContext: "Discuss the draft" });
-    expect(await properties(event)).toMatchObject({ eventDate: "2027-03-14", eventLocation: "Delhi" });
+    expect(await properties(event)).toMatchObject({ eventDate: "2027-03-14", eventLocation: "Delhi", milestoneStatus: "achieved", milestoneReflection: "Presented the work and received useful feedback." });
+    await updateNode(expo, event, { title: "Conference", milestoneStatus: "celebrated" });
+    expect(await properties(event)).toMatchObject({ milestoneStatus: "celebrated", milestoneReflection: "Presented the work and received useful feedback." });
+    await expect(updateNode(expo, event, { title: "Conference", milestoneStatus: "unknown" as never }))
+      .rejects.toThrow(/Milestone status must be/);
     await expect(updateNode(expo, event, { title: "Conference", eventDate: "2027-02-30" }))
       .rejects.toThrow(/YYYY-MM-DD/);
     expect(await properties(place)).toMatchObject({ placeAddress: "Campus central library" });
