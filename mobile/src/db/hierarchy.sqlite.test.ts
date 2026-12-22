@@ -13,7 +13,7 @@ import { importLocalBackup } from "./backup";
 import {
   createNode, createRelationship, listParentCandidates, moveNode, processInboxItem,
   createInboxItem, listInboxItems, updateRelationship, archiveNode,
-  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes,
+  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5 } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
@@ -210,5 +210,35 @@ describe("hierarchy navigation reads", () => {
     db.raw.exec("DROP TRIGGER memory_hierarchy_guard_insert");
     rawEdge(db, "legacy-second-parent", second, subject);
     expect(await getBreadcrumbs(expo, subject)).toEqual([]);
+  });
+
+  it("searches locally within a hierarchy branch without leaking sibling areas", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    const research = await createNode(expo, { title: "Research", nodeType: "life_area" });
+    const subject = await createNode(expo, { title: "Emotion regulation", nodeType: "subject", parentId: research });
+    const activity = await createNode(expo, {
+      title: "Literature review", nodeType: "activity", parentId: subject,
+      description: "Read empirical papers about regulation strategies",
+    });
+    const otherArea = await createNode(expo, { title: "Personal", nodeType: "life_area" });
+    const unrelated = await createNode(expo, {
+      title: "Regulation notes", nodeType: "note", parentId: otherArea,
+    });
+    const archived = await createNode(expo, {
+      title: "Archived regulation", nodeType: "note", parentId: research,
+    });
+    await archiveNode(expo, archived);
+
+    expect((await searchLocalNodes(expo, "regulation")).map((item) => item.id)).toEqual([subject, activity]);
+    expect((await searchLocalNodes(expo, "regulation", { scopeNodeId: research })).map((item) => item.id))
+      .toEqual([subject, activity]);
+    expect((await searchLocalNodes(expo, "regulation", { scopeNodeId: subject })).map((item) => item.id))
+      .toEqual([subject, activity]);
+    expect((await searchLocalNodes(expo, "regulation", { scopeNodeId: research, includeArchived: true })).map((item) => item.id))
+      .toContain(archived);
+    expect((await searchLocalNodes(expo, "regulation", { scopeNodeId: otherArea })).map((item) => item.id))
+      .toEqual([unrelated]);
+    expect(await searchLocalNodes(expo, "   ")).toEqual([]);
   });
 });
