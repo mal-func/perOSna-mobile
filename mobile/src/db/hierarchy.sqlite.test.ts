@@ -13,7 +13,7 @@ import { importLocalBackup } from "./backup";
 import {
   createNode, createRelationship, listParentCandidates, moveNode, processInboxItem,
   createInboxItem, listInboxItems, updateRelationship, archiveNode, updateNode, setTaskStatus,
-  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules,
+  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules, updateLocalSchedule,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5 } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
@@ -372,6 +372,15 @@ describe("hierarchy navigation reads", () => {
     const availability = schedules.find((item) => item.scheduleKind === "availability");
     expect(availability?.nodeId).toBeNull();
     expect(availability?.plannedStartDate).toBe("2027-01-01");
+    await updateLocalSchedule(expo, period!.id, {
+      plannedStartDate: "2027-01-02", plannedEndDate: "2027-02-01",
+    });
+    const updatedPeriod = (await listLocalSchedules(expo)).find((item) => item.id === period!.id);
+    expect(updatedPeriod).toMatchObject({ plannedStartDate: "2027-01-02", plannedEndDate: "2027-02-01" });
+    const deadline = schedules.find((item) => item.scheduleKind === "deadline")!;
+    await updateLocalSchedule(expo, deadline.id, { deadlineAt: "2027-02-02T17:00:00+05:30" });
+    expect((await listLocalSchedules(expo)).find((item) => item.id === deadline.id)?.deadlineAt)
+      .toBe("2027-02-02T11:30:00.000Z");
     await expect(createLocalSchedule(expo, {
       nodeId: activity, scheduleKind: "availability",
       plannedStartDate: "2027-01-01", plannedEndDate: "2027-01-07", timezone,
