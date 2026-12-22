@@ -42,10 +42,10 @@ export async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
       await transaction.execAsync(MIGRATION_5);
     });
   }
-}
 
   if (currentVersion < 6) {
     await db.withExclusiveTransactionAsync(async (transaction) => {
       await transaction.execAsync(MIGRATION_6);
     });
   }
+}
