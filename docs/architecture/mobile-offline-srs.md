@@ -332,7 +332,7 @@ The user shall be able to search locally across node titles, descriptions, and s
 - Search shall not require a server or network.
 - Contextual search shall support narrowing results to a selected life area, subject/pursuit, or activity.
 
-**Reviewed status:** Global local search exists, including properties and archived filtering, with a 100-result cap. Dedicated contextual scope/filter controls are not present in the reviewed screen.
+**Reviewed status (updated 2026-12-22):** Global local search covers titles, descriptions and properties with archived filtering and a 100-result cap. Contextual search now accepts a hierarchy node and searches that node plus its primary descendants; item details provide a "Search within this branch" entry point. Result pagination beyond the 100-result cap and richer contextual filters remain unimplemented.
 
 ### FR-018 — Item detail and contextual resumption (P0)
 
@@ -348,7 +348,7 @@ It shall expose:
 - Relevant resources and cross-links.
 - Useful chronology and time totals.
 
-**Reviewed status:** Partial. Item details expose description, one re-entry note, last session metadata, recent events, child creation, and relationships. Structured checkpoints, next-step fields, session context/notes, task status, resource attachments, and a fuller resumption summary are not implemented in the reviewed UI.
+**Reviewed status (updated 2026-12-22):** Partial. Item details expose description, re-entry note, next step, checkpoint/success criterion, last session metadata, recent events, child creation, relationships, and hierarchy navigation. Task/action status (to do, in progress, completed) is persisted separately from archival with append-only event/change-log history. Session-specific context/notes, resource attachments, and a fuller resumption summary remain unimplemented.
 
 ### FR-019 — Activity and task management (P1)
 
@@ -359,7 +359,7 @@ Activities shall support optional tasks/actions without forcing every activity i
 - Task status shall be distinct from node archival.
 - Activities shall expose notes, checkpoints, next steps, sessions, time totals, and linked resources.
 
-**Reviewed status:** Partial. Task/action nodes can be created and tracked, but ordinary task completion/status and task reparenting are not exposed in the reviewed mobile UI.
+**Reviewed status (updated 2026-12-22):** Partial. Task/action nodes can be created, tracked, reparented through the hierarchy Move control, and assigned a separate to-do/in-progress/completed status. Task status is stored in node properties and recorded in the local event/change log. Bulk task management, due-date fields, and richer task-specific metadata remain unimplemented.
 
 ### FR-020 — Resources, people, and milestones (P1)
 
