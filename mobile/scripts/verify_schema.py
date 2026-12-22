@@ -33,6 +33,7 @@ def main() -> None:
     migration_3 = extract_template(source, "MIGRATION_3")
     migration_4 = extract_template(source, "MIGRATION_4")
     migration_5 = extract_template(source, "MIGRATION_5")
+    migration_6 = extract_template(source, "MIGRATION_6")
 
     db = sqlite3.connect(":memory:")
     db.execute("PRAGMA foreign_keys = ON")
@@ -246,6 +247,9 @@ def main() -> None:
     links_before = db.execute("SELECT COUNT(*) FROM memory_relationships").fetchone()[0]
     db.executescript(migration_5)
     assert db.execute("PRAGMA user_version").fetchone()[0] == 5
+    db.executescript(migration_6)
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+    assert "context_note" in {row[1] for row in db.execute("PRAGMA table_info(tracking_sessions)")}
     assert db.execute("SELECT COUNT(*) FROM memory_relationships").fetchone()[0] == links_before
     expect_integrity_error(
         db,
@@ -268,6 +272,7 @@ def main() -> None:
         persistent.executescript(migration_3)
         persistent.executescript(migration_4)
         persistent.executescript(migration_5)
+        persistent.executescript(migration_6)
         persistent.execute(
             "INSERT INTO memory_nodes(id, node_type, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
             ("persisted-node", "subject", "Memory", now, now),
@@ -299,14 +304,14 @@ def main() -> None:
 
         reopened = sqlite3.connect(handle.name)
         reopened.execute("PRAGMA foreign_keys = ON")
-        assert reopened.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert reopened.execute("PRAGMA user_version").fetchone()[0] == 6
         assert reopened.execute(
             "SELECT title FROM memory_nodes WHERE id = 'persisted-node'"
         ).fetchone()[0] == "Memory"
         assert reopened.execute("PRAGMA foreign_key_check").fetchall() == []
         reopened.close()
 
-    print("SQLite schema v1-v5, foreign keys, concurrency indexes, append-only guards, transaction rollback, and close/reopen persistence: OK")
+    print("SQLite schema v1-v6, foreign keys, concurrency indexes, append-only guards, transaction rollback, and close/reopen persistence: OK")
 
 
 if __name__ == "__main__":
