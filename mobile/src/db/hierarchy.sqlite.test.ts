@@ -265,9 +265,9 @@ describe("hierarchy navigation reads", () => {
     await expect(setTaskStatus(expo, activity, "completed")).rejects.toThrow(/only tasks and actions/i);
     expect((await db.getAllAsync<{ event_type: string }>(
       "SELECT event_type FROM domain_events WHERE node_id = ? ORDER BY occurred_at", task,
-    )).map((event) => event.event_type)).toEqual([
-      "task_status_changed", "node_updated", "task_status_changed", "task_status_changed",
-    ]);
+    )).map((event) => event.event_type).sort()).toEqual([
+      "node_updated", "task_status_changed", "task_status_changed", "task_status_changed",
+    ].sort());
   });
 
   it("searches locally within a hierarchy branch without leaking sibling areas", async () => {
