@@ -533,6 +533,40 @@ export async function searchLocalNodes(
   ));
 }
 
+export interface LocalWorkspaceNode {
+  id: string;
+  node_type: string;
+  title: string;
+  description: string | null;
+  status: string;
+  updated_at: string;
+}
+
+export async function listWorkspaceNodes(
+  db: SQLiteDatabase,
+  nodeTypes: string[],
+  options: { query?: string; limit?: number; offset?: number } = {},
+): Promise<{ items: LocalWorkspaceNode[]; hasMore: boolean }> {
+  const types = [...new Set(nodeTypes.filter((type) => typeof type === "string" && type.trim()))];
+  if (!types.length) return { items: [], hasMore: false };
+  const limit = Math.max(1, Math.min(Math.floor(options.limit ?? 100), 300));
+  const offset = Math.max(0, Math.floor(options.offset ?? 0));
+  const term = (options.query ?? "").trim().toLocaleLowerCase();
+  const placeholders = types.map(() => "?").join(", ");
+  const rows = await withLocalDatabaseLock(() => db.getAllAsync<LocalWorkspaceNode>(
+    `SELECT id, node_type, title, description, status, updated_at
+       FROM memory_nodes
+      WHERE node_type IN (${placeholders})
+        AND (? = '' OR instr(lower(title), ?) > 0
+             OR instr(lower(COALESCE(description, '')), ?) > 0
+             OR instr(lower(properties_json), ?) > 0)
+      ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, updated_at DESC, title COLLATE NOCASE
+      LIMIT ? OFFSET ?`,
+    ...types, term, term, term, term, limit + 1, offset,
+  ));
+  return { items: rows.slice(0, limit), hasMore: rows.length > limit };
+}
+
 /** Library listing with each item's parent, filtered and continued on demand. */
 export async function listLibraryNodes(
   db: SQLiteDatabase,
