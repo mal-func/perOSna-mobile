@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { cancelOccurrenceReminder, cancelScheduleReminder, dismissOccurrenceReminder, scheduleLocalScheduleReminder, scheduleOccurrenceReminder, snoozeOccurrenceReminder } from "../../src/notifications";
-import type { RecurrenceFrequency, TaskOccurrence } from "@perosna/domain";
+import type { RecurrenceFrequency, ScheduleKind, TaskOccurrence } from "@perosna/domain";
 import {
   createLocalRecurrenceRule,
   createLocalSchedule,
@@ -85,7 +85,7 @@ export default function PlanScreen() {
   const [endDate, setEndDate] = useState("");
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [startAt, setStartAt] = useState(tomorrowAtNine());
-  const [endAt, setEndAt] = useState(tomorrowAtTen());
+  const [endAt, setEndAt] = useState(tomorrowAtTen());\n  const [scheduleKind, setScheduleKind] = useState<ScheduleKind>("time_block");\n  const [periodStartDate, setPeriodStartDate] = useState(today());\n  const [periodEndDate, setPeriodEndDate] = useState(inThirtyDays());\n  const [deadlineAt, setDeadlineAt] = useState(tomorrowAtNine());\n  const [targetMinutes, setTargetMinutes] = useState("");
   const [startDate, setStartDate] = useState(today());
   const [weekdays, setWeekdays] = useState<number[]>([0, 2, 4]);
   const [localTime, setLocalTime] = useState("09:00");
@@ -117,14 +117,20 @@ export default function PlanScreen() {
 
   const saveSchedule = async () => {
     try {
-      if (!selectedNode) throw new Error("Create a schedulable activity or task in Explore first.");
-      await createLocalSchedule(db, {
-        nodeId: selectedNode,
-        scheduleKind: "time_block",
-        plannedStartAt: localIso(startAt),
-        plannedEndAt: localIso(endAt),
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata",
-      });
+      if (scheduleKind !== "availability" && !selectedNode) throw new Error("Choose a target item for this schedule.");
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata";
+      const targetDurationSeconds = targetMinutes.trim() ? Number(targetMinutes) * 60 : null;
+      if (targetDurationSeconds !== null && (!Number.isInteger(Number(targetMinutes)) || targetDurationSeconds < 0)) {
+        throw new Error("Target duration must be a non-negative whole number of minutes.");
+      }
+      const input = scheduleKind === "time_block"
+        ? { nodeId: selectedNode, scheduleKind, plannedStartAt: localIso(startAt), plannedEndAt: localIso(endAt), targetDurationSeconds, timezone }
+        : scheduleKind === "period"
+          ? { nodeId: selectedNode, scheduleKind, plannedStartDate: periodStartDate, plannedEndDate: periodEndDate, targetDurationSeconds, timezone }
+          : scheduleKind === "deadline"
+            ? { nodeId: selectedNode, scheduleKind, deadlineAt: localIso(deadlineAt), timezone }
+            : { nodeId: null, scheduleKind, plannedStartDate: periodStartDate, plannedEndDate: periodEndDate, timezone };
+      await createLocalSchedule(db, input);
       setMessage("Schedule saved locally.");
       setError(null);
       await refresh();
@@ -326,7 +332,7 @@ export default function PlanScreen() {
     return { date: localDate(date), label: date.toLocaleDateString([], { weekday: "short" }), day: date.getDate() };
   });
   const daySchedules = schedules.filter((item) => {
-    const key = item.plannedStartAt ? localDate(new Date(item.plannedStartAt)) : item.plannedStartDate;
+    const key = item.plannedStartAt ? localDate(new Date(item.plannedStartAt)) : item.plannedStartDate ?? (item.deadlineAt ? localDate(new Date(item.deadlineAt)) : null);
     return key === selectedDate;
   });
   const dayOccurrences = occurrences.filter((item) => {
@@ -356,9 +362,24 @@ export default function PlanScreen() {
 
       <View style={styles.panel}>
         <Text style={styles.sectionTitle}>One-time schedule</Text>
-        <Field label="START (LOCAL TIME)" value={startAt} onChangeText={setStartAt} placeholder="YYYY-MM-DDTHH:mm" />
-        <Field label="END (LOCAL TIME)" value={endAt} onChangeText={setEndAt} placeholder="YYYY-MM-DDTHH:mm" />
-        <Action label="Save time block" onPress={() => void saveSchedule()} />
+        <View style={styles.chips}>
+          {(["time_block", "period", "deadline", "availability"] as ScheduleKind[]).map((kind) => (
+            <Pressable key={kind} onPress={() => setScheduleKind(kind)} style={[styles.chip, scheduleKind === kind && styles.selectedChip]}>
+              <Text style={[styles.chipText, scheduleKind === kind && styles.selectedChipText]}>{kind.replace("_", " ")}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {scheduleKind === "time_block" ? <>
+          <Field label="START (LOCAL TIME)" value={startAt} onChangeText={setStartAt} placeholder="YYYY-MM-DDTHH:mm" />
+          <Field label="END (LOCAL TIME)" value={endAt} onChangeText={setEndAt} placeholder="YYYY-MM-DDTHH:mm" />
+        </> : null}
+        {scheduleKind === "period" || scheduleKind === "availability" ? <>
+          <Field label="START DATE (DATE ONLY)" value={periodStartDate} onChangeText={setPeriodStartDate} placeholder="YYYY-MM-DD" />
+          <Field label="END DATE (DATE ONLY)" value={periodEndDate} onChangeText={setPeriodEndDate} placeholder="YYYY-MM-DD" />
+        </> : null}
+        {scheduleKind === "deadline" ? <Field label="DEADLINE (LOCAL TIME)" value={deadlineAt} onChangeText={setDeadlineAt} placeholder="YYYY-MM-DDTHH:mm" /> : null}
+        {scheduleKind === "period" ? <Field label="TARGET DURATION (MINUTES, OPTIONAL)" value={targetMinutes} onChangeText={setTargetMinutes} placeholder="e.g. 180" /> : null}
+        <Action label={"Save " + scheduleKind.replace("_", " ")} onPress={() => void saveSchedule()} />
       </View>
 
       <View style={styles.panel}>
@@ -431,7 +452,7 @@ export default function PlanScreen() {
       {daySchedules.map((item) => (
         <View key={item.id} style={styles.listCard}>
           <Text style={styles.cardTitle}>{nodes.find((node) => node.id === item.nodeId)?.title ?? "Availability"}</Text>
-          <Text style={styles.cardMeta}>{item.scheduleKind.replace("_", " ")} · {item.plannedStartAt ? new Date(item.plannedStartAt).toLocaleString() : item.plannedStartDate}</Text>
+          <Text style={styles.cardMeta}>{item.scheduleKind.replace("_", " ")} · {item.plannedStartAt ? new Date(item.plannedStartAt).toLocaleString() : item.deadlineAt ? "Deadline · " + new Date(item.deadlineAt).toLocaleString() : item.plannedStartDate}</Text>
           {item.plannedEndAt ? <Text style={styles.cardMeta}>Until {new Date(item.plannedEndAt).toLocaleString()}</Text> : null}
           {editingScheduleId === item.id ? (
             <>
