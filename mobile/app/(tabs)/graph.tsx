@@ -27,9 +27,12 @@ export default function GraphScreen() {
   const [error, setError] = useState<string | null>(null);
   const root = nodes.find((node) => node.id === rootId) ?? null;
   const target = nodes.find((node) => node.id === targetId) ?? null;
+  const crossLinks = relationships.filter((item) =>
+    !["contains", "part of"].includes(item.relationshipType.toLocaleLowerCase()),
+  );
   const visibleRelationships = relationshipFilter
-    ? relationships.filter((item) => item.relationshipType === relationshipFilter)
-    : relationships;
+    ? crossLinks.filter((item) => item.relationshipType === relationshipFilter)
+    : crossLinks;
   const visibleNodes = nodes.filter((node) => !nodeQuery.trim()
     || node.title.toLocaleLowerCase().includes(nodeQuery.trim().toLocaleLowerCase()));
 
