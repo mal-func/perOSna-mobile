@@ -28,11 +28,11 @@ npm run mobile:android
 - **Graph:** spatial overview of direct relationships, search nodes, filter relationship types, zoom/pan the canvas, inspect incoming/outgoing links, create links, and remove links with append-only event/change-log records.
 - **Search:** offline global and hierarchy-scoped search across node titles, descriptions, and properties, grouped by node type, with archived filtering, node-type filters, relationship inspection, and incremental result pagination.
 - **Plan:** time blocks, date-only periods, deadlines, user-level availability windows, recurrence creation/materialization and definition editing, occurrence completion, schedule-kind editing/cancellation, recurrence pause/resume/end lifecycle, seven-day planning, one-off and occurrence reminders, snooze/dismiss/cancel actions, and Android local delivery reconciliation.
-- **Calendar:** month grid and selected-day agenda for schedules and recurrence occurrences.
+- **Calendar:** month grid and selected-day agenda for schedules, recurrence occurrences and dated milestones, with milestone detail navigation.
 - **Timeline:** horizontally scrollable day/week Actual and Planned views, concurrent session lanes, hierarchy-scoped filtering over primary descendants, event history, and append-only historical corrections. Metrics are explicitly account-wide while a context filter is selected.
 - **Inbox:** offline capture and transactional conversion into Notes, Ideas, or Tasks.
 - **Data:** passphrase-encrypted backup export and non-destructive merge restore.
-- **Node details:** edit, archive, restore, inspect connected relationships, retain re-entry notes/checkpoints/next steps and per-session context notes, set task status and date-only due dates, bulk-update selected task/action statuses, and edit type-specific resource/person/event/place metadata.
+- **Node details:** edit, archive, restore, inspect connected relationships, retain re-entry notes/checkpoints/next steps and per-session context notes, set task status, date-only due dates, priority and effort estimates, bulk-update selected task/action statuses, and edit type-specific resource/person/event/place metadata.
 
 All records are stored locally in SQLite. The database is the source of truth; screens read from local repositories and domain logic does not require a network request. Home does not automatically attempt authentication or synchronization. The sign-in and sync adapters are retained as dormant future integration points, not prerequisites for using the phone app.
 
