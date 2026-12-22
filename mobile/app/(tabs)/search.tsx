@@ -33,7 +33,7 @@ export default function SearchScreen() {
   const [selected, setSelected] = useState<SearchResult | null>(null);
   const [related, setRelated] = useState<RelatedNode[]>([]);
   const [includeArchived, setIncludeArchived] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(false);\n  const [loadingMore, setLoadingMore] = useState(false);\n  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchRevision = useRef(0);
   const relationshipRevision = useRef(0);
@@ -89,6 +89,27 @@ export default function SearchScreen() {
       if (requestId === searchRevision.current) setLoading(false);
     }
   }, [db, selected, scopeNodeId]);
+
+  const loadMore = useCallback(async () => {
+    if (!hasMore || loadingMore || !query.trim()) return;
+    const requestId = searchRevision.current;
+    setLoadingMore(true);
+    try {
+      const rows = await searchLocalNodes(db, query, {
+        includeArchived, scopeNodeId, limit: 101, offset: results.length,
+      });
+      if (requestId !== searchRevision.current) return;
+      setResults((current) => [...current, ...rows.slice(0, 100)]);
+      setHasMore(rows.length > 100);
+      setError(null);
+    } catch (cause) {
+      if (requestId === searchRevision.current) {
+        setError(cause instanceof Error ? cause.message : "Could not load more search results.");
+      }
+    } finally {
+      if (requestId === searchRevision.current) setLoadingMore(false);
+    }
+  }, [db, hasMore, loadingMore, query, includeArchived, scopeNodeId, results.length]);
 
   useFocusEffect(useCallback(() => {
     void runSearch(query, includeArchived);
@@ -147,7 +168,7 @@ export default function SearchScreen() {
         <TextInput value={query} onChangeText={(value) => { setQuery(value); void runSearch(value, includeArchived); }}
           placeholder="Search your memory…" placeholderTextColor="#77757D" style={styles.searchInput}
           autoCapitalize="none" returnKeyType="search" />
-        {query.length > 0 ? <Pressable onPress={() => { searchRevision.current += 1; relationshipRevision.current += 1; setQuery(""); setResults([]); setSelected(null); setRelated([]); setLoading(false); }}><Text style={styles.clear}>Clear</Text></Pressable> : null}
+        {query.length > 0 ? <Pressable onPress={() => { searchRevision.current += 1; relationshipRevision.current += 1; setQuery(""); setResults([]); setHasMore(false); setSelected(null); setRelated([]); setLoading(false); setLoadingMore(false); }}><Text style={styles.clear}>Clear</Text></Pressable> : null}
       </View>
       <Pressable onPress={() => { const next = !includeArchived; setIncludeArchived(next); void runSearch(query, next); }} style={styles.filterRow}>
         <View style={[styles.checkbox, includeArchived && styles.checkboxOn]} />
@@ -155,7 +176,7 @@ export default function SearchScreen() {
       </Pressable>
       {loading ? <Text style={styles.meta}>Searching…</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      {query.trim() ? <Text style={styles.resultCount}>{results.length} result{results.length === 1 ? "" : "s"}{results.length === 100 ? " · limit reached" : ""}</Text> : null}
+      {query.trim() ? <Text style={styles.resultCount}>{results.length} result{results.length === 1 ? "" : "s"}</Text> : null}
       {grouped.map(([type, items]) => (
         <View key={type} style={styles.group}>
           <Text style={styles.groupTitle}>{TYPE_LABELS[type] ?? type.replace(/_/g, " ")} <Text style={styles.groupCount}>{items.length}</Text></Text>
@@ -171,6 +192,11 @@ export default function SearchScreen() {
           ))}
         </View>
       ))}
+      {hasMore ? (
+        <Pressable onPress={() => void loadMore()} disabled={loadingMore} style={styles.loadMore}>
+          <Text style={styles.loadMoreText}>{loadingMore ? "Loading more…" : "Load more results"}</Text>
+        </Pressable>
+      ) : null}
       {query.trim() && !loading && results.length === 0 && !error ? <View style={styles.empty}><Text style={styles.emptyTitle}>No matching items</Text><Text style={styles.meta}>Try a broader term or include archived items.</Text></View> : null}
       {!query.trim() ? <View style={styles.empty}><Text style={styles.emptyTitle}>Search your whole memory</Text><Text style={styles.meta}>Life areas, activities, tasks, notes, ideas, resources, people, places, events, projects and their descriptions.</Text></View> : null}
 
@@ -219,7 +245,7 @@ const styles = StyleSheet.create({
   checkbox: { width: 15, height: 15, borderRadius: 4, borderWidth: 1, borderColor: "#625B51" },
   checkboxOn: { backgroundColor: "#D9B77E", borderColor: "#D9B77E" },
   filterText: { color: "#96939B", fontSize: 10 },
-  resultCount: { color: "#A7A3AB", fontSize: 10 },
+  resultCount: { color: "#A7A3AB", fontSize: 10 },\n  loadMore: { alignSelf: "center", backgroundColor: "#302F36", borderWidth: 1, borderColor: "#514B40", borderRadius: 9, paddingHorizontal: 16, paddingVertical: 10 },\n  loadMoreText: { color: "#D9B77E", fontSize: 11, fontWeight: "700" },
   group: { gap: 7, marginTop: 5 },
   groupTitle: { color: "#D9B77E", fontSize: 10, letterSpacing: 1.2, fontWeight: "700", textTransform: "uppercase" },
   groupCount: { color: "#77757D", fontWeight: "500" },
