@@ -12,7 +12,8 @@ vi.mock("expo-crypto", () => ({
 import { importLocalBackup } from "./backup";
 import {
   createNode, createRelationship, listParentCandidates, moveNode, processInboxItem,
-  createInboxItem, listInboxItems, updateRelationship,
+  createInboxItem, listInboxItems, updateRelationship, archiveNode,
+  getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5 } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
@@ -133,5 +134,30 @@ describe("hierarchy integrity", () => {
     expect(await db.getFirstAsync<{ relationship_type: string }>("SELECT relationship_type FROM memory_relationships WHERE id = 'incoming'"))
       .toEqual({ relationship_type: "related to" });
     expect(await importLocalBackup(db.asExpoDatabase(), backup)).toEqual({ inserted: 0, skipped: 2 });
+  });
+});
+
+describe("hierarchy navigation reads", () => {
+  it("returns breadcrumbs, direct children and unfiled items", async () => {
+    const db = createDatabase();
+    const { expo, area, subject, topic, activity, task } = await seed(db);
+    expect((await getBreadcrumbs(expo, task)).map((item) => item.id)).toEqual([area, subject, topic, activity]);
+    expect((await listChildren(expo, area)).items.map((item) => [item.id, item.child_count])).toEqual([[subject, 1]]);
+    const loose = await createNode(expo, { title: "100% loose", nodeType: "task" });
+    expect((await listUnfiled(expo)).items.map((item) => item.id)).toEqual([loose]);
+    expect((await listLibraryNodes(expo, { query: "100%" })).items.map((item) => item.id)).toEqual([loose]);
+    expect((await listChildren(expo, area, { query: "%" })).items).toEqual([]);
+  });
+
+  it("continues past the page size and hides archived items unless asked", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    const area = await createNode(expo, { title: "Area", nodeType: "life_area" });
+    const ids: string[] = [];
+    for (const title of ["a", "b", "c"]) ids.push(await createNode(expo, { title, nodeType: "subject", parentId: area }));
+    expect(await listChildren(expo, area, { limit: 2 })).toMatchObject({ hasMore: true });
+    await archiveNode(expo, ids[0]!);
+    expect((await listChildren(expo, area)).items).toHaveLength(2);
+    expect((await listChildren(expo, area, { includeArchived: true })).items).toHaveLength(3);
   });
 });

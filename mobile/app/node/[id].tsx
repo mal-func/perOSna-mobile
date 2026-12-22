@@ -4,6 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { archiveNode, createNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, transitionLocalSession, updateNode, type LocalRelationship } from "../../src/db/repository";
 import { canContain, type TrackingSession } from "@perosna/domain";
+import { Breadcrumbs, ChildList, MoveControl } from "../../src/components/Hierarchy";
 
 type NodeRecord = { id: string; node_type: string; title: string; description: string | null; properties_json: string; status: string; created_at: string; updated_at: string };
 type RecentEvent = { id: string; event_type: string; occurred_at: string };
@@ -163,6 +164,7 @@ export default function NodeDetailScreen() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Pressable onPress={() => router.back()}><Text style={styles.back}>‹ Back</Text></Pressable>
+      <Breadcrumbs nodeId={node.id} refreshKey={relationships} />
       <Text style={styles.eyebrow}>{titleCase(node.node_type)} · {node.status}</Text>
       {editing ? <>
         <TextInput value={title} onChangeText={setTitle} style={styles.titleInput} placeholder="Title" placeholderTextColor="#77757D" />
@@ -198,6 +200,8 @@ export default function NodeDetailScreen() {
       </>}
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      <ChildList nodeId={node.id} refreshKey={relationships} />
+      {node.status !== "archived" ? <MoveControl key={node.id} nodeId={node.id} nodeType={node.node_type} onMoved={() => void refresh()} /> : null}
       <View style={styles.metaCard}>
         <Text style={styles.metaText}>Created {new Date(node.created_at).toLocaleString()}</Text>
         <Text style={styles.metaText}>Updated {new Date(node.updated_at).toLocaleString()}</Text>

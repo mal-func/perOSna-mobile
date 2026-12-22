@@ -2,7 +2,8 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { createNode, listExploreAreas, startLocalSession, type ExploreArea } from "../../src/db/repository";
+import { createNode, listExploreAreas, listUnfiled, startLocalSession, type ExploreArea, type HierarchyItem } from "../../src/db/repository";
+import { HierarchyRow, typeLabel } from "../../src/components/Hierarchy";
 
 export default function ExploreScreen() {
   const db = useSQLiteContext();
@@ -11,10 +12,13 @@ export default function ExploreScreen() {
   const [newArea, setNewArea] = useState("");
   const [activityDrafts, setActivityDrafts] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
+  const [unfiled, setUnfiled] = useState<{ items: HierarchyItem[]; hasMore: boolean }>({ items: [], hasMore: false });
+  const [unfiledLimit, setUnfiledLimit] = useState(20);
 
   const refresh = useCallback(async () => {
     setAreas(await listExploreAreas(db));
-  }, [db]);
+    setUnfiled(await listUnfiled(db, unfiledLimit));
+  }, [db, unfiledLimit]);
 
   useFocusEffect(useCallback(() => {
     void refresh();
@@ -56,7 +60,8 @@ export default function ExploreScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.eyebrow}>YOUR STRUCTURE</Text>
       <Text style={styles.heading}>Explore</Text>
-      <Text style={styles.description}>Organize life into areas, then track activities within them.</Text>
+      <Text style={styles.description}>Open an area or item to see what is inside it.</Text>
+      <Pressable accessibilityRole="button" onPress={() => router.push("/(tabs)/library")}><Text style={styles.message}>All items in Library ›</Text></Pressable>
 
       <View style={styles.addCard}>
         <TextInput
@@ -82,19 +87,21 @@ export default function ExploreScreen() {
         </View>
       ) : areas.map((area) => (
         <View key={area.id} style={styles.areaCard}>
-          <Pressable onPress={() => router.push(`/node/${area.id}`)}><Text style={styles.areaTitle}>{area.title}</Text></Pressable>
+          <Pressable onPress={() => router.push(`/node/${area.id}`)}><Text style={styles.areaTitle}>{area.title} ›</Text></Pressable>
           {area.activities.map((activity) => (
             <View key={activity.id} style={styles.activityRow}>
               <View style={{ flex: 1 }}>
                 <Pressable onPress={() => router.push(`/node/${activity.id}`)}><Text style={styles.activityTitle}>{activity.title}</Text></Pressable>
-                <Text style={styles.activityType}>ACTIVITY</Text>
+                <Text style={styles.activityType}>{typeLabel(activity.node_type).toUpperCase()}</Text>
               </View>
-              <Pressable style={styles.smallButton} onPress={() => void start(activity, "focus")}>
-                <Text style={styles.smallButtonText}>Focus</Text>
-              </Pressable>
-              <Pressable style={styles.smallButtonMuted} onPress={() => void start(activity, "background")}>
-                <Text style={styles.smallButtonMutedText}>Background</Text>
-              </Pressable>
+              {activity.node_type === "activity" ? <>
+                <Pressable style={styles.smallButton} onPress={() => void start(activity, "focus")}>
+                  <Text style={styles.smallButtonText}>Focus</Text>
+                </Pressable>
+                <Pressable style={styles.smallButtonMuted} onPress={() => void start(activity, "background")}>
+                  <Text style={styles.smallButtonMutedText}>Background</Text>
+                </Pressable>
+              </> : null}
             </View>
           ))}
           <View style={styles.addActivityRow}>
@@ -113,6 +120,12 @@ export default function ExploreScreen() {
           </View>
         </View>
       ))}
+
+      {unfiled.items.length ? <>
+        <Text style={styles.areaTitle}>Not filed yet</Text>
+        {unfiled.items.map((item) => <HierarchyRow key={item.id} item={item} onPress={() => router.push(`/node/${item.id}`)} />)}
+        {unfiled.hasMore ? <Pressable onPress={() => setUnfiledLimit((value) => value + 20)}><Text style={styles.message}>Show more</Text></Pressable> : null}
+      </> : null}
     </ScrollView>
   );
 }

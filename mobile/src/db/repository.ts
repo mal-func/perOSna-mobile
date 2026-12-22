@@ -441,6 +441,81 @@ export async function listParentCandidates(
   ));
 }
 
+export interface HierarchyItem { id: string; title: string; node_type: string; status: string; child_count: number; }
+
+const HIERARCHY_ITEM_COLUMNS = `n.id, n.title, n.node_type, n.status,
+  (SELECT COUNT(*) FROM memory_hierarchy_edges c WHERE c.parent_id = n.id) AS child_count`;
+const escapeLike = (value: string) => `%${value.trim().replace(/[\\%_]/g, "\\$&")}%`;
+
+/** Ancestors from the root down. Stops rather than guessing if legacy data has several parents or a loop. */
+export async function getBreadcrumbs(db: SQLiteDatabase, nodeId: string): Promise<Array<{ id: string; title: string }>> {
+  return withLocalDatabaseLock(async () => {
+    const trail: Array<{ id: string; title: string }> = [];
+    const seen = new Set([nodeId]);
+    let current = nodeId;
+    for (;;) {
+      const parents = await db.getAllAsync<{ id: string; title: string }>(
+        `SELECT n.id, n.title FROM memory_hierarchy_edges e
+           JOIN memory_nodes n ON n.id = e.parent_id WHERE e.child_id = ?`,
+        current,
+      );
+      const parent = parents.length === 1 ? parents[0]! : null;
+      if (!parent || seen.has(parent.id)) return trail;
+      seen.add(parent.id);
+      trail.unshift({ id: parent.id, title: parent.title });
+      current = parent.id;
+    }
+  });
+}
+
+export async function listChildren(
+  db: SQLiteDatabase,
+  parentId: string,
+  options: { includeArchived?: boolean; query?: string; limit?: number } = {},
+): Promise<{ items: HierarchyItem[]; hasMore: boolean }> {
+  const limit = options.limit ?? 50;
+  const rows = await withLocalDatabaseLock(async () => db.getAllAsync<HierarchyItem>(
+    `SELECT ${HIERARCHY_ITEM_COLUMNS} FROM memory_hierarchy_edges e
+       JOIN memory_nodes n ON n.id = e.child_id
+      WHERE e.parent_id = ? AND (? = 1 OR n.status <> 'archived') AND n.title LIKE ? ESCAPE '\\'
+      ORDER BY n.status = 'archived', n.title COLLATE NOCASE, n.id LIMIT ?`,
+    parentId, options.includeArchived ? 1 : 0, escapeLike(options.query ?? ""), limit + 1,
+  ));
+  return { items: rows.slice(0, limit), hasMore: rows.length > limit };
+}
+
+/** Subjects, activities, tasks and similar that have not been placed anywhere yet. */
+export async function listUnfiled(db: SQLiteDatabase, limit = 50): Promise<{ items: HierarchyItem[]; hasMore: boolean }> {
+  const rows = await withLocalDatabaseLock(async () => db.getAllAsync<HierarchyItem>(
+    `SELECT ${HIERARCHY_ITEM_COLUMNS} FROM memory_nodes n
+      WHERE n.status <> 'archived'
+        AND n.node_type IN ('subject', 'pursuit', 'project', 'activity', 'task', 'action', 'topic', 'chapter')
+        AND NOT EXISTS (SELECT 1 FROM memory_hierarchy_edges e WHERE e.child_id = n.id)
+      ORDER BY n.title COLLATE NOCASE, n.id LIMIT ?`,
+    limit + 1,
+  ));
+  return { items: rows.slice(0, limit), hasMore: rows.length > limit };
+}
+
+/** Library listing with each item's parent, filtered and continued on demand. */
+export async function listLibraryNodes(
+  db: SQLiteDatabase,
+  options: { nodeType?: string; status?: "active" | "archived"; query?: string; limit?: number } = {},
+): Promise<{ items: Array<HierarchyItem & { description: string | null; parent_title: string | null }>; hasMore: boolean }> {
+  const limit = options.limit ?? 50;
+  const type = options.nodeType ?? null;
+  const rows = await withLocalDatabaseLock(async () => db.getAllAsync<HierarchyItem & { description: string | null; parent_title: string | null }>(
+    `SELECT ${HIERARCHY_ITEM_COLUMNS}, n.description,
+        (SELECT p.title FROM memory_hierarchy_edges e JOIN memory_nodes p ON p.id = e.parent_id
+          WHERE e.child_id = n.id LIMIT 1) AS parent_title
+       FROM memory_nodes n
+      WHERE (? IS NULL OR n.node_type = ?) AND (n.status = 'archived') = ? AND n.title LIKE ? ESCAPE '\\'
+      ORDER BY n.updated_at DESC, n.title COLLATE NOCASE, n.id LIMIT ?`,
+    type, type, options.status === "archived" ? 1 : 0, escapeLike(options.query ?? ""), limit + 1,
+  ));
+  return { items: rows.slice(0, limit), hasMore: rows.length > limit };
+}
+
 export async function createNode(
   db: SQLiteDatabase,
   input: { title: string; nodeType: string; parentId?: string; description?: string | null },

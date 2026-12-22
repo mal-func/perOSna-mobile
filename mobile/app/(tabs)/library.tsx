@@ -2,10 +2,9 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { canContain } from "@perosna/domain";
-import { createNode, startLocalSession } from "../../src/db/repository";
+import { createNode, listLibraryNodes, listParentCandidates, startLocalSession } from "../../src/db/repository";
 
-type NodeItem = { id: string; node_type: string; title: string; description: string | null; status: string; updated_at: string };
+type NodeItem = Awaited<ReturnType<typeof listLibraryNodes>>["items"][number];
 const TYPES = ["life_area", "activity", "subject", "pursuit", "action", "task", "resource", "note", "idea", "person", "place", "event", "artifact", "moment", "topic", "chapter", "project", "thing"];
 const label = (value: string) => value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
@@ -13,6 +12,11 @@ export default function LibraryScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const [nodes, setNodes] = useState<NodeItem[]>([]);
+  const [parents, setParents] = useState<Awaited<ReturnType<typeof listParentCandidates>>>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [limit, setLimit] = useState(50);
+  const [query, setQuery] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
   const [type, setType] = useState("life_area");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -23,16 +27,18 @@ export default function LibraryScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const rows = await db.getAllAsync<NodeItem>(
-      "SELECT id, node_type, title, description, status, updated_at FROM memory_nodes ORDER BY updated_at DESC, title COLLATE NOCASE LIMIT 500",
-    );
-    setNodes(rows);
-  }, [db]);
+    const result = await listLibraryNodes(db, {
+      nodeType: filter === "all" ? undefined : filter,
+      status: showArchived ? "archived" : "active",
+      query, limit,
+    });
+    setNodes(result.items);
+    setHasMore(result.hasMore);
+    setParents(await listParentCandidates(db, type));
+  }, [db, filter, showArchived, query, limit, type]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
-  const parents = nodes.filter((item) => item.status === "active" && canContain(item.node_type, type));
-  const visible = filter === "all" ? nodes : nodes.filter((item) => item.node_type === filter);
-  const selectedParent = nodes.find((item) => item.id === parentId);
+  const selectedParent = parents.find((item) => item.id === parentId);
 
   const save = async () => {
     try {
@@ -91,28 +97,31 @@ export default function LibraryScreen() {
       </View>
 
       <View style={styles.listHeader}>
-        <Text style={styles.section}>All items</Text>
-        <Text style={styles.count}>{visible.length} / {nodes.length}</Text>
+        <Text style={styles.section}>{showArchived ? "Archived items" : "Items"}</Text>
+        <Pressable hitSlop={8} onPress={() => setShowArchived((value) => !value)}><Text style={styles.success}>{showArchived ? "Show active" : "Show archived"}</Text></Pressable>
+        <Text style={styles.count}>{nodes.length}{hasMore ? "+" : ""}</Text>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
         <Pressable onPress={() => setFilter("all")} style={[styles.filter, filter === "all" && styles.filterActive]}><Text style={[styles.filterText, filter === "all" && styles.filterTextActive]}>All</Text></Pressable>
         {TYPES.map((item) => <Pressable key={item} onPress={() => setFilter(item)} style={[styles.filter, filter === item && styles.filterActive]}><Text style={[styles.filterText, filter === item && styles.filterTextActive]}>{label(item)}</Text></Pressable>)}
       </ScrollView>
-      {visible.map((item) => (
+      <TextInput value={query} onChangeText={setQuery} placeholder="Filter by title" placeholderTextColor="#77757D" style={styles.input} />
+      {nodes.map((item) => (
         <View key={item.id} style={styles.nodeCard}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={styles.nodeTitle}>{item.title}</Text>
-            <Text style={styles.nodeMeta}>{label(item.node_type)} · {item.status}</Text>
-            {item.description ? <Text style={styles.nodeDescription}>{item.description}</Text> : null}
-          </View>
-          {item.node_type === "activity" || item.node_type === "task" || item.node_type === "action" || item.node_type === "project" ?
+          <Pressable accessibilityRole="button" onPress={() => router.push(`/node/${item.id}`)} style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.nodeTitle}>{item.title} ›</Text>
+            <Text style={styles.nodeMeta}>{label(item.node_type)}{item.parent_title ? ` · in ${item.parent_title}` : ""}</Text>
+            {item.description ? <Text numberOfLines={2} style={styles.nodeDescription}>{item.description}</Text> : null}
+          </Pressable>
+          {!showArchived && ["activity", "task", "action", "project"].includes(item.node_type) ?
             <View style={styles.trackActions}>
               <Pressable onPress={() => void start(item, "focus")} style={styles.trackButton}><Text style={styles.trackText}>Focus</Text></Pressable>
               <Pressable onPress={() => void start(item, "background")} style={styles.trackButtonMuted}><Text style={styles.trackMutedText}>BG</Text></Pressable>
             </View> : null}
         </View>
       ))}
-      {!visible.length ? <Text style={styles.empty}>No items in this category yet.</Text> : null}
+      {!nodes.length ? <Text style={styles.empty}>No matching items.</Text> : null}
+      {hasMore ? <Pressable onPress={() => setLimit((value) => value + 50)} style={styles.parentButton}><Text style={styles.parentText}>Show more</Text></Pressable> : null}
     </ScrollView>
   );
 }
