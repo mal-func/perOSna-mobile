@@ -62,6 +62,8 @@ export default function SearchScreen() {
     const normalized = term.trim();
     if (!normalized) {
       setResults([]);
+      setHasMore(false);
+      setLoadingMore(false);
       setSelected(null);
       setRelated([]);
       setError(null);
@@ -74,10 +76,12 @@ export default function SearchScreen() {
       const rows = await searchLocalNodes(db, normalized, {
         includeArchived: archived,
         scopeNodeId,
-        limit: 101,\n        offset: 0,
+        limit: 101,
+        offset: 0,
       });
       if (requestId !== searchRevision.current) return;
-      setResults(rows);
+      setResults(rows.slice(0, 100));
+      setHasMore(rows.length > 100);
       setError(null);
       if (selected && !rows.some((item) => item.id === selected.id)) {
         setSelected(null);
