@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { createNode } from "../db/repository";
+import { createNode, listWorkspaceNodes } from "../db/repository";
 
 type NodeItem = { id: string; node_type: string; title: string; description: string | null; status: string; updated_at: string };
 type Props = { eyebrow: string; title: string; description: string; nodeTypes: string[]; createType: string };
@@ -24,21 +24,9 @@ export function NodeWorkspace({ eyebrow, title, description, nodeTypes, createTy
   const [message, setMessage] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const placeholders = nodeTypes.map(() => "?").join(", ");
-    const term = query.trim().toLocaleLowerCase();
-    const rows = await db.getAllAsync<NodeItem>(
-      `SELECT id, node_type, title, description, status, updated_at
-         FROM memory_nodes
-        WHERE node_type IN (${placeholders})
-          AND (? = '' OR instr(lower(title), ?) > 0
-               OR instr(lower(COALESCE(description, '')), ?) > 0
-               OR instr(lower(properties_json), ?) > 0)
-        ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, updated_at DESC, title COLLATE NOCASE
-        LIMIT 301 OFFSET 0`,
-      ...nodeTypes, term, term, term, term,
-    );
-    setItems(rows.slice(0, 300));
-    setHasMore(rows.length > 300);
+    const page = await listWorkspaceNodes(db, nodeTypes, { query, limit: 100, offset: 0 });
+    setItems(page.items);
+    setHasMore(page.hasMore);
   }, [db, nodeTypes.join("|"), query]);
 
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
@@ -49,21 +37,9 @@ export function NodeWorkspace({ eyebrow, title, description, nodeTypes, createTy
     if (!hasMore || loadingMore) return;
     setLoadingMore(true);
     try {
-      const placeholders = nodeTypes.map(() => "?").join(", ");
-      const term = query.trim().toLocaleLowerCase();
-      const rows = await db.getAllAsync<NodeItem>(
-        `SELECT id, node_type, title, description, status, updated_at
-           FROM memory_nodes
-          WHERE node_type IN (${placeholders})
-            AND (? = '' OR instr(lower(title), ?) > 0
-                 OR instr(lower(COALESCE(description, '')), ?) > 0
-                 OR instr(lower(properties_json), ?) > 0)
-          ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, updated_at DESC, title COLLATE NOCASE
-          LIMIT 301 OFFSET ?`,
-        ...nodeTypes, term, term, term, term, items.length,
-      );
-      setItems((current) => [...current, ...rows.slice(0, 300)]);
-      setHasMore(rows.length > 300);
+      const page = await listWorkspaceNodes(db, nodeTypes, { query, limit: 100, offset: items.length });
+      setItems((current) => [...current, ...page.items]);
+      setHasMore(page.hasMore);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load more items.");
     } finally {
