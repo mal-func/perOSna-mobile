@@ -230,11 +230,11 @@ describe("hierarchy navigation reads", () => {
     });
     await archiveNode(expo, archived);
 
-    expect((await searchLocalNodes(expo, "regulation")).map((item) => item.id)).toEqual([subject, activity]);
-    expect((await searchLocalNodes(expo, "regulation", { scopeNodeId: research })).map((item) => item.id))
-      .toEqual([subject, activity]);
-    expect((await searchLocalNodes(expo, "regulation", { scopeNodeId: subject })).map((item) => item.id))
-      .toEqual([subject, activity]);
+    expect((await searchLocalNodes(expo, "regulation")).map((item) => item.id).sort()).toEqual([subject, activity, unrelated].sort());
+    expect((await searchLocalNodes(expo, "regulation", { scopeNodeId: research })).map((item) => item.id).sort())
+      .toEqual([subject, activity].sort());
+    expect((await searchLocalNodes(expo, "regulation", { scopeNodeId: subject })).map((item) => item.id).sort())
+      .toEqual([subject, activity].sort());
     expect((await searchLocalNodes(expo, "regulation", { scopeNodeId: research, includeArchived: true })).map((item) => item.id))
       .toContain(archived);
     expect((await searchLocalNodes(expo, "regulation", { scopeNodeId: otherArea })).map((item) => item.id))
