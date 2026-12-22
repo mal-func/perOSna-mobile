@@ -59,7 +59,7 @@ export default function CalendarScreen() {
 
   const refresh = useCallback(async () => {
     const [nextSchedules, nextOccurrences, nextMilestones, nodes] = await Promise.all([
-      listLocalSchedules(db), listLocalOccurrences(db),
+      listLocalSchedules(db), listLocalOccurrences(db), listLocalMilestones(db),
       db.getAllAsync<NodeTitle>("SELECT id, title FROM memory_nodes WHERE status = 'active'"),
     ]);
     setSchedules(nextSchedules);
