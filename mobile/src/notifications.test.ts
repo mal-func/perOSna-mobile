@@ -267,6 +267,18 @@ describe("local reminder lifecycle recovery", () => {
     expect(db.statements.some((item) => item.values.includes("reminder_dismissed"))).toBe(true);
   });
 
+  it("records the schedule reference when a one-off reminder is opened", async () => {
+    const db = new ReminderDatabase();
+    db.rows = [{
+      id: "schedule-opened", occurrence_id: null, schedule_id: "schedule-9",
+      fire_at: new Date(Date.now() - 60_000).toISOString(), status: "due",
+      delivery_channel: "expo:schedule-opened", title: "Deadline",
+    }];
+    await markReminderOpened(db.asDatabase(), "schedule-opened");
+    const event = db.statements.find((item) => item.values.includes("reminder_opened"));
+    expect(event?.values.some((value) => typeof value === "string" && value.includes('"scheduleId":"schedule-9"'))).toBe(true);
+  });
+
   it("records notification opens in local history exactly once", async () => {
     const db = new ReminderDatabase();
     db.rows = [{
