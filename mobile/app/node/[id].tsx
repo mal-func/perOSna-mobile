@@ -53,7 +53,7 @@ export default function NodeDetailScreen() {
   const [creator, setCreator] = useState("");
   const [personRole, setPersonRole] = useState("");
   const [personContext, setPersonContext] = useState("");
-  const [eventDate, setEventDate] =   const [eventDate, setEventDate] = useState("");
+  const [eventDate, setEventDate] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [eventLocation, setEventLocation] = useState("");
   const [placeAddress, setPlaceAddress] = useState("");
@@ -99,7 +99,7 @@ export default function NodeDetailScreen() {
       setCreator(readNodeProperty(record.properties_json, "creator"));
       setPersonRole(readNodeProperty(record.properties_json, "personRole"));
       setPersonContext(readNodeProperty(record.properties_json, "personContext"));
-            setEventDate(readNodeProperty(record.properties_json, "eventDate"));
+      setEventDate(readNodeProperty(record.properties_json, "eventDate"));
       setDueDate(readNodeProperty(record.properties_json, "dueDate"));
       setEventLocation(readNodeProperty(record.properties_json, "eventLocation"));
       setPlaceAddress(readNodeProperty(record.properties_json, "placeAddress"));
