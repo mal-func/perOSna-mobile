@@ -952,7 +952,7 @@ export async function deleteRelationship(db: SQLiteDatabase, relationshipId: str
 
 export async function startLocalSession(
   db: SQLiteDatabase,
-  input: { nodeId: string; title: string; mode: "focus" | "background" },
+  input: { nodeId: string; title: string; mode: "focus" | "background"; contextNote?: string },
 ): Promise<string> {
   const id = uuid();
   const segmentId = uuid();
@@ -983,8 +983,8 @@ export async function startLocalSession(
 
     await transaction.runAsync(
       `INSERT INTO tracking_sessions
-        (id, node_id, title, status, started_at, current_state_since, focus_group_id, revision, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+        (id, node_id, title, status, started_at, current_state_since, focus_group_id, context_note, revision, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
       session.id,
       session.nodeId,
       session.title,
@@ -992,6 +992,7 @@ export async function startLocalSession(
       session.startedAt,
       session.currentStateSince,
       session.focusGroupId,
+      input.contextNote?.trim() || null,
       timestamp,
       timestamp,
     );
@@ -1042,6 +1043,33 @@ export async function startLocalSession(
     });
   });
   return id;
+}
+
+export async function updateLocalSessionContextNote(
+  db: SQLiteDatabase,
+  sessionId: string,
+  contextNote: string | null,
+): Promise<void> {
+  const normalized = contextNote?.trim() || null;
+  if (normalized && normalized.length > 10000) throw new Error("Session context notes must be 10,000 characters or fewer.");
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const session = await transaction.getFirstAsync<{ id: string; node_id: string | null; title: string }>(
+      "SELECT id, node_id, title FROM tracking_sessions WHERE id = ?", sessionId,
+    );
+    if (!session) throw new Error("Tracking session not found.");
+    await transaction.runAsync(
+      "UPDATE tracking_sessions SET context_note = ?, updated_at = ? WHERE id = ?",
+      normalized, timestamp, sessionId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "tracking_session", eventEntityType: "session",
+      entityId: sessionId, operation: "update",
+      payload: { sessionId, nodeId: session.node_id, title: session.title, contextNote: normalized },
+      eventType: "session_context_updated", occurredAt: timestamp,
+      nodeId: session.node_id, sessionId,
+    });
+  });
 }
 
 export async function transitionLocalSession(
