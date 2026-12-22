@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { cancelOccurrenceReminder, scheduleOccurrenceReminder } from "../../src/notifications";
+import { cancelOccurrenceReminder, cancelScheduleReminder, dismissOccurrenceReminder, scheduleLocalScheduleReminder, scheduleOccurrenceReminder, snoozeOccurrenceReminder } from "../../src/notifications";
 import type { RecurrenceFrequency, TaskOccurrence } from "@perosna/domain";
 import {
   createLocalRecurrenceRule,
@@ -233,9 +233,27 @@ export default function PlanScreen() {
     }
   };
 
+  const remindSchedule = async (item: LocalSchedule) => {
+    try {
+      if (!item.plannedStartAt) throw new Error("This schedule has no explicit start time for a reminder.");
+      const fireAt = new Date(Date.parse(item.plannedStartAt) - 10 * 60 * 1000).toISOString();
+      const delivery = await scheduleLocalScheduleReminder(
+        db, item.id, nodes.find((node) => node.id === item.nodeId)?.title ?? "PerOSna reminder", fireAt,
+      );
+      setMessage(delivery === "scheduled"
+        ? "One-off local reminder scheduled for 10 minutes before this schedule."
+        : delivery === "permission_denied"
+          ? "Reminder saved locally, but Android notifications are disabled."
+          : "Reminder saved locally; Android could not schedule delivery and will retry on app launch.");
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not schedule reminder.");
+    }
+  };
+
   const cancelSchedule = async (item: LocalSchedule) => {
     try {
-      await cancelLocalSchedule(db, item.id);
+      await cancelScheduleReminder(db, item.id);\n      await cancelLocalSchedule(db, item.id);
       if (editingScheduleId === item.id) setEditingScheduleId(null);
       setMessage("Schedule cancelled.");
       setError(null);
@@ -278,6 +296,26 @@ export default function PlanScreen() {
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not cancel reminder.");
+    }
+  };
+
+  const snoozeOccurrence = async (item: TaskOccurrence) => {
+    try {
+      await snoozeOccurrenceReminder(db, item.id, new Date(Date.now() + 10 * 60 * 1000).toISOString());
+      setMessage("Reminder snoozed for 10 minutes.");
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not snooze reminder.");
+    }
+  };
+
+  const dismissOccurrence = async (item: TaskOccurrence) => {
+    try {
+      await dismissOccurrenceReminder(db, item.id);
+      setMessage("Reminder dismissed.");
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not dismiss reminder.");
     }
   };
 
