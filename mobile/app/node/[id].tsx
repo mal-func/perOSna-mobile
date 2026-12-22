@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { archiveNode, createNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, setTaskStatus, transitionLocalSession, updateLocalSessionContextNote, updateNode, type LocalRelationship, type TaskStatus } from "../../src/db/repository";
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
+import { archiveNode, createNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, setTaskStatus, transitionLocalSession, updateLocalSessionContextNote, updateNode, addNodeAttachment, listNodeAttachments, getNodeAttachmentData, deleteNodeAttachment, type LocalNodeAttachment, type LocalRelationship, type TaskStatus } from "../../src/db/repository";
 import { canContain, type TrackingSession } from "@perosna/domain";
 import { Breadcrumbs, ChildList, MoveControl } from "../../src/components/Hierarchy";
 
@@ -61,6 +64,7 @@ export default function NodeDetailScreen() {
   const [placeAddress, setPlaceAddress] = useState("");
   const [taskStatusValue, setTaskStatusValue] = useState<TaskStatus>("todo");
   const [relationships, setRelationships] = useState<LocalRelationship[]>([]);
+  const [attachments, setAttachments] = useState<LocalNodeAttachment[]>([]);
   const [latestSession, setLatestSession] = useState<TrackingSession | null>(null);
   const [sessionContextNote, setSessionContextNote] = useState("");
   const [recentEvents, setRecentEvents] = useState<RecentEvent[]>([]);
@@ -116,6 +120,7 @@ export default function NodeDetailScreen() {
       setPlaceAddress(readNodeProperty(record.properties_json, "placeAddress"));
       setTaskStatusValue(readTaskStatus(record.properties_json));
       setRelationships(await listNodeRelationships(db, record.id));
+      setAttachments(await listNodeAttachments(db, record.id));
       setLatestSession(sessions.find((session) => session.nodeId === record.id) ?? null);
       setSessionContextNote(latestSessionRecord?.context_note ?? "");
       setRecentEvents(events);
@@ -144,6 +149,69 @@ export default function NodeDetailScreen() {
       setError(cause instanceof Error ? cause.message : "Could not start a focus session.");
     }
   };
+
+  const addAttachment = async () => {
+    try {
+      const selection = await DocumentPicker.getDocumentAsync({
+        type: "*/*", copyToCacheDirectory: true, multiple: false,
+      });
+      if (selection.canceled) return;
+      const asset = selection.assets[0];
+      if (!asset) throw new Error("No file was selected.");
+      const fileInfo = typeof asset.size === "number" ? asset.size : (await FileSystem.getInfoAsync(asset.uri)).size;
+      if (typeof fileInfo !== "number") throw new Error("Could not determine the selected file size.");
+      if (fileInfo > 5 * 1024 * 1024) throw new Error("Attachments must be 5 MB or smaller.");
+      const contentBase64 = await FileSystem.readAsStringAsync(asset.uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      await addNodeAttachment(db, {
+        nodeId: id, fileName: asset.name, mimeType: asset.mimeType,
+        sizeBytes: fileInfo, contentBase64,
+      });
+      setMessage("File attached and stored offline. It will be included in encrypted backups.");
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not attach this file.");
+    }
+  };
+
+  const shareAttachment = async (attachment: LocalNodeAttachment) => {
+    let temporaryUri: string | null = null;
+    try {
+      const data = await getNodeAttachmentData(db, attachment.id);
+      if (!data) throw new Error("Attachment not found.");
+      if (!FileSystem.cacheDirectory) throw new Error("Temporary file storage is unavailable.");
+      const safeName = data.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+      temporaryUri = FileSystem.cacheDirectory + "perosna-" + attachment.id + "-" + safeName;
+      await FileSystem.writeAsStringAsync(temporaryUri, data.contentBase64, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      await Sharing.shareAsync(temporaryUri, { mimeType: data.mimeType, dialogTitle: data.fileName });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not open this attachment.");
+    } finally {
+      if (temporaryUri) await FileSystem.deleteAsync(temporaryUri, { idempotent: true }).catch(() => undefined);
+    }
+  };
+
+  const removeAttachment = (attachment: LocalNodeAttachment) => Alert.alert(
+    "Remove attachment?",
+    `Delete ${attachment.fileName} from this resource and its local backups?`,
+    [
+      { text: "Keep", style: "cancel" },
+      { text: "Remove", style: "destructive", onPress: () => void (async () => {
+        try {
+          await deleteNodeAttachment(db, attachment.id);
+          setMessage("Attachment removed.");
+          setError(null);
+          await refresh();
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : "Could not remove attachment.");
+        }
+      })() },
+    ],
+  );
 
   const saveSessionContextNote = async () => {
     if (!latestSession) return;
@@ -343,6 +411,26 @@ export default function NodeDetailScreen() {
       </>}
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {["resource", "artifact"].includes(node.node_type) ? <View style={styles.contextCard}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Attachments · {attachments.length}</Text>
+          <Pressable onPress={() => void addAttachment()} style={styles.secondary}>
+            <Text style={styles.secondaryText}>Add file</Text>
+          </Pressable>
+        </View>
+        {attachments.length ? attachments.map((attachment) => (
+          <View key={attachment.id} style={styles.relationship}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={styles.relatedTitle}>{attachment.fileName}</Text>
+              <Text style={styles.metaText}>{attachment.mimeType} · {(attachment.sizeBytes / 1024).toFixed(0)} KB</Text>
+            </View>
+            <Pressable onPress={() => void shareAttachment(attachment)} style={styles.secondary}>
+              <Text style={styles.secondaryText}>Open / share</Text>
+            </Pressable>
+            <Pressable onPress={() => removeAttachment(attachment)}><Text style={styles.archiveText}>Remove</Text></Pressable>
+          </View>
+        )) : <Text style={styles.muted}>No files attached. Files are stored in the local database and included in encrypted backups.</Text>}
+      </View> : null}
       {["resource", "artifact"].includes(node.node_type) ? <View style={styles.contextCard}>
         <Text style={styles.sectionTitle}>Resource details</Text>
         {resourceUrl ? <Text style={styles.body}>URL: {resourceUrl}</Text> : null}
