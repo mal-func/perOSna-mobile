@@ -22,7 +22,7 @@ vi.mock("expo-notifications", () => ({
   SchedulableTriggerInputTypes: { DATE: "date" },
 }));
 
-import { dismissReminder, markReminderOpened, reconcileScheduledReminders, scheduleOccurrenceReminder, snoozeReminder } from "./notifications";
+import { cancelScheduleReminder, dismissReminder, markReminderOpened, reconcileScheduledReminders, scheduleLocalScheduleReminder, scheduleOccurrenceReminder, snoozeReminder } from "./notifications";
 
 type ReminderRow = {
   id: string;
@@ -214,6 +214,34 @@ describe("local reminder lifecycle recovery", () => {
     expect(db.rows[0]?.status).toBe("dismissed");
     expect(db.statements.filter((item) => item.values.includes("reminder_dismissed"))).toHaveLength(1);
   });
+  it("persists and schedules a one-off schedule reminder", async () => {
+    const db = new ReminderDatabase();
+    const result = await scheduleLocalScheduleReminder(db.asDatabase(), "schedule-1", "Project deadline", new Date(Date.now() + 60 * 60_000).toISOString());
+    expect(result).toBe("scheduled");
+    expect(db.statements.some((item) => item.sql.includes("INSERT INTO reminders") && item.sql.includes("schedule_id"))).toBe(true);
+    expect(notificationMocks.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.objectContaining({ title: "Project deadline", data: expect.objectContaining({ scheduleId: "schedule-1" }) }),
+    }));
+  });
+
+  it("keeps a one-off schedule reminder when notification permission is denied", async () => {
+    notificationMocks.getPermissionsAsync.mockResolvedValue({ granted: false });
+    notificationMocks.requestPermissionsAsync.mockResolvedValue({ granted: false });
+    const db = new ReminderDatabase();
+    const result = await scheduleLocalScheduleReminder(db.asDatabase(), "schedule-2", "Deadline", new Date(Date.now() + 60 * 60_000).toISOString());
+    expect(result).toBe("permission_denied");
+    expect(db.statements.some((item) => item.sql.includes("INSERT INTO reminders") && item.sql.includes("schedule_id"))).toBe(true);
+    expect(notificationMocks.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+
+  it("cancels a one-off schedule reminder idempotently", async () => {
+    const db = new ReminderDatabase();
+    db.rows = [{ id: "schedule-reminder", occurrence_id: null, fire_at: new Date(Date.now() + 60_000).toISOString(), status: "scheduled", delivery_channel: "expo:schedule-native", title: "Deadline" }];
+    await cancelScheduleReminder(db.asDatabase(), "schedule-1");
+    expect(notificationMocks.cancelScheduledNotificationAsync).toHaveBeenCalledWith("schedule-native");
+    expect(db.statements.some((item) => item.sql.includes("cancelled"))).toBe(true);
+  });
+
   it("records notification opens in local history exactly once", async () => {
     const db = new ReminderDatabase();
     db.rows = [{
