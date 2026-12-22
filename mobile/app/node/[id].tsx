@@ -11,6 +11,7 @@ import { Breadcrumbs, ChildList, MoveControl } from "../../src/components/Hierar
 
 type NodeRecord = { id: string; node_type: string; title: string; description: string | null; properties_json: string; status: string; created_at: string; updated_at: string };
 type RecentEvent = { id: string; event_type: string; occurred_at: string };
+type PersonOption = { id: string; title: string };
 const CHILD_TYPES = ["subject", "pursuit", "project", "activity", "task", "action", "topic", "chapter", "note", "idea", "resource"];
 const childTypesFor = (parentType: string) => CHILD_TYPES.filter((type) => canContain(parentType, type));
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -65,6 +66,8 @@ export default function NodeDetailScreen() {
   const [dueDate, setDueDate] = useState("");
   const [taskPriority, setTaskPriority] = useState<"low" | "normal" | "high" | "urgent">("normal");
   const [estimatedMinutes, setEstimatedMinutes] = useState("");
+  const [assignedPersonId, setAssignedPersonId] = useState<string | null>(null);
+  const [peopleOptions, setPeopleOptions] = useState<PersonOption[]>([]);
   const [eventLocation, setEventLocation] = useState("");
   const [placeAddress, setPlaceAddress] = useState("");
   const [taskStatusValue, setTaskStatusValue] = useState<TaskStatus>("todo");
@@ -86,7 +89,7 @@ export default function NodeDetailScreen() {
   }, []);
 
   const refresh = useCallback(async () => {
-    const [record, sessions, events, latestSessionRecord] = await Promise.all([
+    const [record, sessions, events, latestSessionRecord, people] = await Promise.all([
       db.getFirstAsync<NodeRecord>(
         "SELECT id, node_type, title, description, properties_json, status, created_at, updated_at FROM memory_nodes WHERE id = ?",
         id,
@@ -102,8 +105,12 @@ export default function NodeDetailScreen() {
         "SELECT context_note FROM tracking_sessions WHERE node_id = ? ORDER BY started_at DESC, id DESC LIMIT 1",
         id,
       ),
+      db.getAllAsync<PersonOption>(
+        "SELECT id, title FROM memory_nodes WHERE node_type = 'person' AND status = 'active' ORDER BY title COLLATE NOCASE",
+      ),
     ]);
     setNode(record);
+    setPeopleOptions(people);
     if (record) {
       setTitle(record.title);
       setDescription(record.description ?? "");
@@ -127,6 +134,7 @@ export default function NodeDetailScreen() {
       const storedPriority = readNodeProperty(record.properties_json, "taskPriority");
       setTaskPriority((["low", "normal", "high", "urgent"].includes(storedPriority) ? storedPriority : "normal") as "low" | "normal" | "high" | "urgent");
       setEstimatedMinutes(readNodeProperty(record.properties_json, "estimatedMinutes"));
+      setAssignedPersonId(readNodeProperty(record.properties_json, "assignedPersonId") || null);
       setEventLocation(readNodeProperty(record.properties_json, "eventLocation"));
       setPlaceAddress(readNodeProperty(record.properties_json, "placeAddress"));
       setTaskStatusValue(readTaskStatus(record.properties_json));
@@ -141,7 +149,7 @@ export default function NodeDetailScreen() {
 
   const save = async () => {
     try {
-      await updateNode(db, id, { title, description, reentryNote, nextStep, checkpoint, resourceUrl, source, creator, personRole, personContext, preferredContact, lastContactDate, followUpDate, eventDate, dueDate, taskPriority, estimatedMinutes: estimatedMinutes.trim() ? Number(estimatedMinutes) : null, milestoneStatus, milestoneReflection, eventLocation, placeAddress });
+      await updateNode(db, id, { title, description, reentryNote, nextStep, checkpoint, resourceUrl, source, creator, personRole, personContext, preferredContact, lastContactDate, followUpDate, eventDate, dueDate, taskPriority, estimatedMinutes: estimatedMinutes.trim() ? Number(estimatedMinutes) : null, assignedPersonId, milestoneStatus, milestoneReflection, eventLocation, placeAddress });
       setEditing(false);
       setMessage("Changes saved locally.");
       setError(null);
@@ -332,6 +340,17 @@ export default function NodeDetailScreen() {
           <Text style={styles.label}>ESTIMATED EFFORT (MINUTES)</Text>
           <TextInput value={estimatedMinutes} onChangeText={setEstimatedMinutes} keyboardType="number-pad"
             style={styles.bodyInput} placeholder="e.g. 45" placeholderTextColor="#77757D" />
+          <Text style={styles.label}>ASSIGNED TO</Text>
+          <View style={styles.taskStatusRow}>
+            <Pressable onPress={() => setAssignedPersonId(null)}
+              style={[styles.taskStatusChip, assignedPersonId === null && styles.taskStatusChipActive]}>
+              <Text style={[styles.taskStatusText, assignedPersonId === null && styles.taskStatusTextActive]}>Unassigned</Text>
+            </Pressable>
+            {peopleOptions.map((person) => <Pressable key={person.id} onPress={() => setAssignedPersonId(person.id)}
+              style={[styles.taskStatusChip, assignedPersonId === person.id && styles.taskStatusChipActive]}>
+              <Text style={[styles.taskStatusText, assignedPersonId === person.id && styles.taskStatusTextActive]}>{person.title}</Text>
+            </Pressable>)}
+          </View>
           <Text style={styles.label}>DUE DATE (YYYY-MM-DD)</Text>
           <TextInput value={dueDate} onChangeText={setDueDate} style={styles.bodyInput} placeholder="YYYY-MM-DD" placeholderTextColor="#77757D" />
         </> : null}
@@ -387,7 +406,7 @@ export default function NodeDetailScreen() {
         </> : null}
         <View style={styles.actions}>
           <Pressable onPress={() => void save()} style={styles.primary}><Text style={styles.primaryText}>Save changes</Text></Pressable>
-          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); setReentryNote(readNodeProperty(node.properties_json, "reentryNote")); setNextStep(readNodeProperty(node.properties_json, "nextStep")); setCheckpoint(readNodeProperty(node.properties_json, "checkpoint")); setResourceUrl(readNodeProperty(node.properties_json, "resourceUrl")); setSource(readNodeProperty(node.properties_json, "source")); setCreator(readNodeProperty(node.properties_json, "creator")); setPersonRole(readNodeProperty(node.properties_json, "personRole")); setPersonContext(readNodeProperty(node.properties_json, "personContext")); setPreferredContact(readNodeProperty(node.properties_json, "preferredContact")); setLastContactDate(readNodeProperty(node.properties_json, "lastContactDate")); setFollowUpDate(readNodeProperty(node.properties_json, "followUpDate")); setEventDate(readNodeProperty(node.properties_json, "eventDate")); setMilestoneStatus((["planned", "achieved", "celebrated", "cancelled"].includes(readNodeProperty(node.properties_json, "milestoneStatus")) ? readNodeProperty(node.properties_json, "milestoneStatus") : "planned") as "planned" | "achieved" | "celebrated" | "cancelled"); setMilestoneReflection(readNodeProperty(node.properties_json, "milestoneReflection")); setDueDate(readNodeProperty(node.properties_json, "dueDate")); setTaskPriority((["low", "normal", "high", "urgent"].includes(readNodeProperty(node.properties_json, "taskPriority")) ? readNodeProperty(node.properties_json, "taskPriority") : "normal") as "low" | "normal" | "high" | "urgent"); setEstimatedMinutes(readNodeProperty(node.properties_json, "estimatedMinutes")); setEventLocation(readNodeProperty(node.properties_json, "eventLocation")); setPlaceAddress(readNodeProperty(node.properties_json, "placeAddress")); setTaskStatusValue(readTaskStatus(node.properties_json)); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
+          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); setReentryNote(readNodeProperty(node.properties_json, "reentryNote")); setNextStep(readNodeProperty(node.properties_json, "nextStep")); setCheckpoint(readNodeProperty(node.properties_json, "checkpoint")); setResourceUrl(readNodeProperty(node.properties_json, "resourceUrl")); setSource(readNodeProperty(node.properties_json, "source")); setCreator(readNodeProperty(node.properties_json, "creator")); setPersonRole(readNodeProperty(node.properties_json, "personRole")); setPersonContext(readNodeProperty(node.properties_json, "personContext")); setPreferredContact(readNodeProperty(node.properties_json, "preferredContact")); setLastContactDate(readNodeProperty(node.properties_json, "lastContactDate")); setFollowUpDate(readNodeProperty(node.properties_json, "followUpDate")); setEventDate(readNodeProperty(node.properties_json, "eventDate")); setMilestoneStatus((["planned", "achieved", "celebrated", "cancelled"].includes(readNodeProperty(node.properties_json, "milestoneStatus")) ? readNodeProperty(node.properties_json, "milestoneStatus") : "planned") as "planned" | "achieved" | "celebrated" | "cancelled"); setMilestoneReflection(readNodeProperty(node.properties_json, "milestoneReflection")); setDueDate(readNodeProperty(node.properties_json, "dueDate")); setTaskPriority((["low", "normal", "high", "urgent"].includes(readNodeProperty(node.properties_json, "taskPriority")) ? readNodeProperty(node.properties_json, "taskPriority") : "normal") as "low" | "normal" | "high" | "urgent"); setEstimatedMinutes(readNodeProperty(node.properties_json, "estimatedMinutes")); setAssignedPersonId(readNodeProperty(node.properties_json, "assignedPersonId") || null); setEventLocation(readNodeProperty(node.properties_json, "eventLocation")); setPlaceAddress(readNodeProperty(node.properties_json, "placeAddress")); setTaskStatusValue(readTaskStatus(node.properties_json)); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
         </View>
       </> : <>
         <Text style={styles.heading}>{node.title}</Text>
@@ -403,6 +422,7 @@ export default function NodeDetailScreen() {
             <Text style={styles.sectionTitle}>Task status</Text>
             {dueDate ? <Text style={styles.contextMeta}>Due {dueDate}</Text> : <Text style={styles.contextMeta}>No due date set.</Text>}
             <Text style={styles.contextMeta}>Priority · {titleCase(taskPriority)}{estimatedMinutes ? ` · ${estimatedMinutes} min estimated` : ""}</Text>
+            {assignedPersonId ? <Text style={styles.contextMeta}>Assigned to · {peopleOptions.find((person) => person.id === assignedPersonId)?.title ?? "Unavailable person"}</Text> : <Text style={styles.contextMeta}>Unassigned</Text>}
             <View style={styles.taskStatusRow}>
               {(["todo", "in_progress", "completed"] as TaskStatus[]).map((status) => (
                 <Pressable key={status} accessibilityRole="button" disabled={node.status !== "active"}
