@@ -29,11 +29,13 @@ class FakeSQLite {
     if (select) return structuredClone(this.tables.get(select[1]) ?? []) as T[];
     const pragma = sql.match(/^PRAGMA table_info\("([^"]+)"\)/i);
     if (pragma) return (this.columns.get(pragma[1]) ?? []).map((name) => ({ name })) as T[];
+    if (sql === "PRAGMA foreign_key_check") return [];
+    if (sql === "SELECT id, status FROM tracking_sessions") return [];
     throw new Error(`Unsupported query: ${sql}`);
   }
 
   async runAsync(sql: string, ...values: (string | number | null)[]): Promise<{ changes: number }> {
-    const insert = sql.match(/^INSERT OR IGNORE INTO "([^"]+)" \(([^)]+)\)/i);
+    const insert = sql.match(/^INSERT INTO "([^"]+)" \(([^)]+)\).*ON CONFLICT DO NOTHING$/i);
     if (!insert) throw new Error(`Unsupported statement: ${sql}`);
     const table = insert[1];
     const columns = insert[2].split(",").map((column) => column.replaceAll('"', "").trim());

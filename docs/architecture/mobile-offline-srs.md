@@ -406,7 +406,7 @@ The user shall be able to restore an encrypted backup into a fresh or existing i
 - Foreign-key consistency shall be preserved.
 - Device-specific notification IDs shall be recreated only by the receiving device's scheduler after permission is granted.
 
-**Reviewed status:** Implemented in code and SQLite-backed tests; native document-picker import and post-restore reminder reconciliation still require device verification.
+**Reviewed status (updated 2026-12-22):** Implemented and automated-tested, including fresh-install tracking boundary, broken-link and invalid-row rejection, duplicate occurrence merging, newer-version rejection and a non-destructive verify step (`restore.sqlite.test.ts`). Native document-picker import and post-restore reminder delivery are not device-tested.
 
 ### FR-024 — Navigation and workspaces (P1)
 

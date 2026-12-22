@@ -70,3 +70,14 @@ Before calling the phone-only app production-ready, complete and verify:
 The existing sync code is not required for this milestone and should not be treated as verified. When synchronization is resumed, it must remain an optional adapter over the local database and append-only operation history. It must never make local reads or writes wait for the server, and a server acknowledgement must never be confused with local persistence. The web client and FastAPI backend remain intact as future integration targets.
 
 The product goal is continuity across pursuits: retain what the user is doing, where they left off, what they discovered, and how activities, subjects, resources and ideas connect. Search, capture, editing, tracking, planning, timeline history and context restoration must remain useful without AI or network access.
+
+## Making and checking a backup
+
+1. Open **Backup & restore**. Enter a passphrase of at least 12 characters, twice.
+2. Tap **Create and share backup file** and save it outside the app.
+3. Tap **Choose backup file**, pick the file you just saved, then **Verify file without restoring**.
+   It decrypts the file and shows item, link, session and capture counts without changing anything.
+4. Keep the passphrase somewhere separate. It cannot be recovered.
+
+Restore merges: records already on the device win. A fresh install is the only
+way to get an exact copy of the file's records.

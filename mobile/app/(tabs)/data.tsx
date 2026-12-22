@@ -4,7 +4,8 @@ import { useSQLiteContext } from "expo-sqlite";
 import { File, Paths } from "expo-file-system";
 import * as DocumentPicker from "expo-document-picker";
 import * as Sharing from "expo-sharing";
-import { exportEncryptedLocalBackup, importEncryptedLocalBackup } from "../../src/db/backup";
+import { exportEncryptedLocalBackup, importEncryptedLocalBackup, verifyEncryptedBackup } from "../../src/db/backup";
+import { reconcileScheduledReminders } from "../../src/notifications";
 
 type SelectedBackup = { uri: string; name: string };
 
@@ -15,6 +16,8 @@ export default function DataScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
+  const canExport = passphrase.trim().length >= 12 && passphrase === confirmation;
 
   const backup = async () => {
     setBusy(true); setError(null); setMessage(null);
@@ -57,19 +60,36 @@ export default function DataScreen() {
     finally { setBusy(false); }
   };
 
+  const readSelected = async () => {
+    if (!selectedFile) throw new Error("Choose a backup file first.");
+    const file = new File(selectedFile.uri);
+    if (!file.exists) throw new Error("The selected backup file is no longer available. Select it again.");
+    if (file.size && file.size > 250 * 1024 * 1024) {
+      throw new Error("This backup is larger than the 250 MB import limit.");
+    }
+    return file.text();
+  };
+
+  const verify = async () => {
+    setBusy(true); setError(null); setMessage(null);
+    try {
+      const { exportedAt, counts } = await verifyEncryptedBackup(await readSelected(), passphrase);
+      const count = (table: string) => counts[table] ?? 0;
+      setMessage(`Backup is readable. Made ${new Date(exportedAt).toLocaleString()}: ${count("memory_nodes")} items, ${count("memory_relationships")} links, ${count("tracking_sessions")} sessions, ${count("inbox_items")} captures. Nothing was changed.`);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not verify backup."); }
+    finally { setBusy(false); }
+  };
+
   const restore = async () => {
     if (!selectedFile) return;
     setBusy(true); setError(null); setMessage(null);
     try {
-      const file = new File(selectedFile.uri);
-      if (!file.exists) throw new Error("The selected backup file is no longer available. Select it again.");
-      if (file.size && file.size > 250 * 1024 * 1024) {
-        throw new Error("This backup is larger than the 250 MB import limit.");
-      }
-      const encrypted = await file.text();
+      const encrypted = await readSelected();
       const result = await importEncryptedLocalBackup(db, encrypted, passphrase);
       setMessage(`Merge complete: ${result.inserted} row(s) added; ${result.skipped} existing/conflicting row(s) skipped.${result.demoted ? ` ${result.demoted} parent link(s) broke hierarchy rules and were kept as "related to".` : ""}`);
       setSelectedFile(null);
+      // Schedule restored reminders on this device. The restore has already succeeded.
+      await reconcileScheduledReminders(db).catch(() => undefined);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not restore backup."); }
     finally { setBusy(false); }
   };
@@ -82,11 +102,12 @@ export default function DataScreen() {
       <Text style={styles.title}>Backup passphrase</Text>
       <Text style={styles.copy}>Use at least 12 characters. The same passphrase is required to restore; PerOSna cannot recover it.</Text>
       <TextInput value={passphrase} onChangeText={setPassphrase} secureTextEntry placeholder="Enter backup passphrase" placeholderTextColor="#77757D" style={styles.password} autoCapitalize="none" autoCorrect={false} />
+      <TextInput value={confirmation} onChangeText={setConfirmation} secureTextEntry placeholder="Repeat passphrase (needed to export)" placeholderTextColor="#77757D" style={styles.password} autoCapitalize="none" autoCorrect={false} />
     </View>
     <View style={styles.panel}>
       <Text style={styles.title}>Export encrypted backup file</Text>
       <Text style={styles.copy}>Creates a .json backup encrypted with PBKDF2-SHA256 and XChaCha20-Poly1305, then opens the system file share sheet so you can save it to Files or another location. Keep the passphrase separate.</Text>
-      <Pressable disabled={busy || passphrase.trim().length < 12} onPress={() => void backup()} style={[styles.button, (busy || passphrase.trim().length < 12) && styles.disabled]}>
+      <Pressable disabled={busy || !canExport} onPress={() => void backup()} style={[styles.button, (busy || !canExport) && styles.disabled]}>
         <Text style={styles.buttonText}>{busy ? "Working…" : "Create and share backup file"}</Text>
       </Pressable>
     </View>
@@ -97,6 +118,9 @@ export default function DataScreen() {
         <Text style={styles.secondaryButtonText}>{busy ? "Working…" : selectedFile ? "Choose a different file" : "Choose backup file"}</Text>
       </Pressable>
       {selectedFile ? <Text style={styles.selectedFile}>Selected: {selectedFile.name}</Text> : <Text style={styles.copy}>No backup file selected.</Text>}
+      <Pressable disabled={busy || !selectedFile || passphrase.trim().length < 12} onPress={() => void verify()} style={[styles.secondaryButton, (busy || !selectedFile || passphrase.trim().length < 12) && styles.disabled]}>
+        <Text style={styles.secondaryButtonText}>{busy ? "Working…" : "Verify file without restoring"}</Text>
+      </Pressable>
       <Pressable disabled={busy || !selectedFile || passphrase.trim().length < 12} onPress={() => void restore()} style={[styles.button, (busy || !selectedFile || passphrase.trim().length < 12) && styles.disabled]}>
         <Text style={styles.buttonText}>{busy ? "Working…" : "Restore / merge selected file"}</Text>
       </Pressable>
