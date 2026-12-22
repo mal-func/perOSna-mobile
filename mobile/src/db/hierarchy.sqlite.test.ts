@@ -160,4 +160,53 @@ describe("hierarchy navigation reads", () => {
     expect((await listChildren(expo, area)).items).toHaveLength(2);
     expect((await listChildren(expo, area, { includeArchived: true })).items).toHaveLength(3);
   });
+
+  it("filters Library by type, title and archive state while continuing beyond each page", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    const area = await createNode(expo, { title: "Research", nodeType: "life_area" });
+    const first = await createNode(expo, { title: "Alpha notes", nodeType: "note" });
+    const second = await createNode(expo, { title: "Beta notes", nodeType: "note" });
+    const subject = await createNode(expo, { title: "Alpha subject", nodeType: "subject", parentId: area });
+    await archiveNode(expo, second);
+
+    const activeNotes = await listLibraryNodes(expo, { nodeType: "note", query: "notes" });
+    expect(activeNotes.items.map((item) => item.id)).toEqual([first]);
+    expect(activeNotes.hasMore).toBe(false);
+
+    const archivedNotes = await listLibraryNodes(expo, { nodeType: "note", status: "archived" });
+    expect(archivedNotes.items.map((item) => item.id)).toEqual([second]);
+
+    const allActive = await listLibraryNodes(expo, { limit: 2 });
+    expect(allActive.items).toHaveLength(2);
+    expect(allActive.hasMore).toBe(true);
+    const nextPage = await listLibraryNodes(expo, { limit: 20 });
+    expect(nextPage.items.map((item) => item.id)).toContain(subject);
+  });
+
+  it("moves optional hierarchy items, updates breadcrumbs and exposes them as unfiled", async () => {
+    const db = createDatabase();
+    const { expo, area, subject, topic, activity, task } = await seed(db);
+
+    await moveNode(expo, topic, area);
+    expect((await getBreadcrumbs(expo, topic)).map((item) => item.id)).toEqual([area]);
+    expect(await parentsOf(db, activity)).toEqual([topic]);
+    expect(await parentsOf(db, task)).toEqual([activity]);
+
+    await moveNode(expo, topic, null);
+    expect(await parentsOf(db, topic)).toEqual([]);
+    expect((await listUnfiled(expo)).items.map((item) => item.id)).toContain(topic);
+    await expect(moveNode(expo, activity, null)).rejects.toThrow(/needs a parent/);
+    await expect(moveNode(expo, subject, topic)).rejects.toThrow(/own descendants/);
+  });
+
+  it("stops breadcrumbs at ambiguous legacy parentage instead of choosing arbitrarily", async () => {
+    const db = createDatabase([INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4]);
+    const expo = db.asExpoDatabase();
+    const first = await createNode(expo, { title: "First area", nodeType: "life_area" });
+    const second = await createNode(expo, { title: "Second area", nodeType: "life_area" });
+    const subject = await createNode(expo, { title: "Subject", nodeType: "subject", parentId: first });
+    rawEdge(db, "legacy-second-parent", second, subject);
+    expect(await getBreadcrumbs(expo, subject)).toEqual([]);
+  });
 });
