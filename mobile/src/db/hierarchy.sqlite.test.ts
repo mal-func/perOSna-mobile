@@ -398,16 +398,17 @@ describe("hierarchy navigation reads", () => {
     const db = createDatabase();
     const { expo, activity } = await seed(db);
     const task = await createNode(expo, { title: "Submit draft", nodeType: "task", parentId: activity });
+    const person = await createNode(expo, { title: "Collaborator", nodeType: "person" });
     await updateNode(expo, task, {
       title: "Submit draft",
       nextStep: "Finish discussion",
-      dueDate: "2027-01-15", taskPriority: "high", estimatedMinutes: 60,
+      dueDate: "2027-01-15", taskPriority: "high", estimatedMinutes: 60, assignedPersonId: person,
     });
     let row = await db.getFirstAsync<{ properties_json: string }>(
       "SELECT properties_json FROM memory_nodes WHERE id = ?", task,
     );
     expect(JSON.parse(row!.properties_json)).toMatchObject({
-      dueDate: "2027-01-15", taskPriority: "high", estimatedMinutes: "60",
+      dueDate: "2027-01-15", taskPriority: "high", estimatedMinutes: "60", assignedPersonId: person,
       nextStep: "Finish discussion",
     });
     await expect(updateNode(expo, task, { title: "Submit draft", dueDate: "2027-02-30" }))
@@ -416,6 +417,8 @@ describe("hierarchy navigation reads", () => {
       .rejects.toThrow(/Task priority must be/);
     await expect(updateNode(expo, task, { title: "Submit draft", estimatedMinutes: 1.5 }))
       .rejects.toThrow(/Estimated duration must be/);
+    await expect(updateNode(expo, task, { title: "Submit draft", assignedPersonId: "missing-person" }))
+      .rejects.toThrow(/Choose an active person/);
     await updateNode(expo, task, { title: "Submit draft", dueDate: null });
     row = await db.getFirstAsync<{ properties_json: string }>(
       "SELECT properties_json FROM memory_nodes WHERE id = ?", task,
