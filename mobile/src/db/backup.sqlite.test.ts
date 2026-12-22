@@ -59,6 +59,7 @@ function seedRepresentativeData(db: RealSQLiteAdapter): void {
       VALUES (?, ?, ?, 'completed', ?, ?, NULL, ?, ?, ?)`,
     ["session-1", "node-task", "Read a paper", now, now, "group-1", now, now],
   );
+  db.raw.run("UPDATE tracking_sessions SET context_note = ? WHERE id = ?", ["Continue from the comparison table.", "session-1"]);
   db.raw.run(
     `INSERT INTO tracking_session_segments
       (id, session_id, mode, started_at, ended_at, created_at)
@@ -154,6 +155,9 @@ describe("encrypted backup against real SQLite", () => {
     expect(target.count("memory_nodes")).toBe(source.count("memory_nodes"));
     expect(target.count("domain_events")).toBe(source.count("domain_events"));
     expect(target.count("tracking_sessions")).toBe(1);
+    expect(await target.getFirstAsync<{ context_note: string | null }>(
+      "SELECT context_note FROM tracking_sessions WHERE id = 'session-1'",
+    )).toEqual({ context_note: "Continue from the comparison table." });
     expect(target.count("tracking_session_segments")).toBe(1);
     expect(target.count("memory_relationships")).toBe(1);
     expect(target.count("task_occurrences")).toBe(1);
