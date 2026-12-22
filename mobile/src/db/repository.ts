@@ -622,8 +622,6 @@ export async function updateNode(
 ): Promise<void> {
   const title = changes.title.trim();
   if (!title) throw new Error("A node title cannot be blank.");
-  const description = changes.description?.trim() || null;
-  const reentryNote = changes.reentryNote?.trim() || null;
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
     const current = await transaction.getFirstAsync<{
@@ -640,20 +638,23 @@ export async function updateNode(
     } catch {
       throw new Error("This item's stored properties are invalid; refusing to overwrite them.");
     }
-    if (reentryNote) properties.reentryNote = reentryNote;
-    else delete properties.reentryNote;
-    const nextStep = changes.nextStep?.trim() || null;
-    const checkpoint = changes.checkpoint?.trim() || null;
-    if (nextStep) properties.nextStep = nextStep;
-    else delete properties.nextStep;
-    if (checkpoint) properties.checkpoint = checkpoint;
-    else delete properties.checkpoint;
+    const description = changes.description === undefined ? current.description : changes.description?.trim() || null;
+    const optionalProperties: Record<string, string | null | undefined> = {
+      reentryNote: changes.reentryNote, nextStep: changes.nextStep, checkpoint: changes.checkpoint,
+    };
+    for (const [key, value] of Object.entries(optionalProperties)) {
+      if (value === undefined) continue;
+      const normalized = value?.trim() || null;
+      if (normalized) properties[key] = normalized;
+      else delete properties[key];
+    }
     const metadata: Record<string, string | null | undefined> = {
       resourceUrl: changes.resourceUrl, source: changes.source, creator: changes.creator,
       personRole: changes.personRole, personContext: changes.personContext,
       eventDate: changes.eventDate, eventLocation: changes.eventLocation, placeAddress: changes.placeAddress,
     };
     for (const [key, value] of Object.entries(metadata)) {
+      if (value === undefined) continue;
       const normalized = value?.trim() || null;
       if (normalized) properties[key] = normalized;
       else delete properties[key];
