@@ -241,8 +241,8 @@ export async function dismissOccurrenceReminder(db: SQLiteDatabase, occurrenceId
   if (row) await dismissReminder(db, row.id);
 }
 export async function markReminderOpened(db: SQLiteDatabase, reminderId: string): Promise<void> {
-  const row = await db.getFirstAsync<{ occurrence_id: string | null; status: string }>(
-    "SELECT occurrence_id, status FROM reminders WHERE id = ?",
+  const row = await db.getFirstAsync<{ occurrence_id: string | null; schedule_id: string | null; status: string }>(
+    "SELECT occurrence_id, schedule_id, status FROM reminders WHERE id = ?",
     reminderId,
   );
   if (!row || row.status === "cancelled" || row.status === "dismissed" || row.status === "delivered") return;
@@ -270,6 +270,7 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
     const rows = await db.getAllAsync<{
       id: string;
       occurrence_id: string | null;
+      schedule_id: string | null;
       fire_at: string;
       status: string;
       delivery_channel: string;
