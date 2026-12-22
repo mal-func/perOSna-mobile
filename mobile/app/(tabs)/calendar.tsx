@@ -3,9 +3,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TaskOccurrence } from "@perosna/domain";
-import { listLocalOccurrences, listLocalSchedules, type LocalSchedule } from "../../src/db/repository";
+import { listLocalOccurrences, listLocalSchedules, listLocalMilestones, type LocalSchedule } from "../../src/db/repository";
 
-type CalendarItem = { id: string; title: string; kind: string; status: string; time: string };
+type CalendarItem = { id: string; title: string; kind: string; status: string; time: string; target: "plan" | "node" };
 type NodeTitle = { id: string; title: string };
 const pad = (value: number) => String(value).padStart(2, "0");
 const keyOf = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -54,15 +54,17 @@ export default function CalendarScreen() {
   const [selectedDate, setSelectedDate] = useState(() => keyOf(new Date()));
   const [schedules, setSchedules] = useState<LocalSchedule[]>([]);
   const [occurrences, setOccurrences] = useState<TaskOccurrence[]>([]);
+  const [milestones, setMilestones] = useState<Awaited<ReturnType<typeof listLocalMilestones>>>([]);
   const [titles, setTitles] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
-    const [nextSchedules, nextOccurrences, nodes] = await Promise.all([
+    const [nextSchedules, nextOccurrences, nextMilestones, nodes] = await Promise.all([
       listLocalSchedules(db), listLocalOccurrences(db),
       db.getAllAsync<NodeTitle>("SELECT id, title FROM memory_nodes WHERE status = 'active'"),
     ]);
     setSchedules(nextSchedules);
     setOccurrences(nextOccurrences);
+    setMilestones(nextMilestones);
     setTitles(Object.fromEntries(nodes.map((node) => [node.id, node.title])));
   }, [db]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
@@ -83,11 +85,15 @@ export default function CalendarScreen() {
       id: item.id, title: titles[item.nodeId] ?? "Recurring item", kind: "recurrence",
       status: item.status, time: item.scheduledStartAt ? formatTime(item.scheduledStartAt) : item.deadlineAt ? `Due ${formatTime(item.deadlineAt)}` : "All day",
     }));
-    return [...planned, ...repeated].sort((a, b) => a.time.localeCompare(b.time));
-  }, [selectedDate, schedules, occurrences, titles]);
+    const datedMilestones = milestones.filter((item) => item.eventDate === selectedDate).map((item) => ({
+      id: item.id, title: item.title, kind: "milestone",
+      status: item.status, time: "All day", target: "node" as const,
+    }));
+    return [...planned, ...repeated, ...datedMilestones].sort((a, b) => a.time.localeCompare(b.time));
+  }, [selectedDate, schedules, occurrences, milestones, titles]);
 
   const itemCount = (day: Date) => schedules.filter((item) => scheduleMatchesDay(item, day)).length
-    + occurrences.filter((item) => occurrenceMatchesDay(item, day)).length;
+    + occurrences.filter((item) => occurrenceMatchesDay(item, day)).length\n    + milestones.filter((item) => item.eventDate === keyOf(day)).length;
   const changeMonth = (delta: number) => {
     const next = new Date(month.getFullYear(), month.getMonth() + delta, 1);
     setMonth(next);
@@ -99,7 +105,7 @@ export default function CalendarScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.eyebrow}>PLANNING OVERVIEW</Text>
       <Text style={styles.heading}>Calendar</Text>
-      <Text style={styles.description}>A month view of planned blocks, deadlines and recurring occurrences. Actual tracking remains on Timeline.</Text>
+      <Text style={styles.description}>A month view of planned blocks, deadlines, recurring occurrences and dated milestones. Actual tracking remains on Timeline.</Text>
       <View style={styles.monthNav}>
         <Pressable onPress={() => changeMonth(-1)} style={styles.navButton}><Text style={styles.navText}>‹</Text></Pressable>
         <Text style={styles.monthTitle}>{month.toLocaleDateString([], { month: "long", year: "numeric" })}</Text>
@@ -125,17 +131,20 @@ export default function CalendarScreen() {
         <View><Text style={styles.agendaEyebrow}>DAY AGENDA</Text><Text style={styles.agendaTitle}>{selected.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</Text></View>
         <Text style={styles.agendaCount}>{selectedItems.length} items</Text>
       </View>
-      {selectedItems.length ? selectedItems.map((item) => <Pressable key={item.id} onPress={() => router.push({
-        pathname: "/(tabs)/plan",
-        params: { scheduleId: item.kind === "recurrence" ? undefined : item.id, date: selectedDate },
-      } as never)} style={styles.itemCard}>
+      {selectedItems.length ? selectedItems.map((item) => <Pressable key={item.id} onPress={() => {
+        if (item.target === "node") router.push(`/node/${item.id}`);
+        else router.push({
+          pathname: "/(tabs)/plan",
+          params: { scheduleId: item.kind === "recurrence" ? undefined : item.id, date: selectedDate },
+        } as never);
+      }} style={styles.itemCard}>
         <Text style={styles.itemTime}>{item.time}</Text>
         <View style={{ flex: 1 }}>
           <Text style={styles.itemTitle}>{item.title}</Text>
           <Text style={styles.itemMeta}>{item.kind} · {item.status.replace(/_/g, " ")}</Text>
           <Text style={styles.itemAction}>Open in Plan</Text>
         </View>
-      </Pressable>) : <View style={styles.empty}><Text style={styles.emptyTitle}>No plans for this day</Text><Text style={styles.emptyText}>Create a schedule or recurrence in Plan.</Text></View>}
+      </Pressable>) : <View style={styles.empty}><Text style={styles.emptyTitle}>No plans for this day</Text><Text style={styles.emptyText}>Create a schedule or recurrence in Plan, or add a dated milestone in Milestones.</Text></View>}
     </ScrollView>
   );
 }
