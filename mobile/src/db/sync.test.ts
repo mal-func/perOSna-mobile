@@ -9,8 +9,22 @@ describe("sync event mapping", () => {
       metadata_json: JSON.stringify({ title: "Reading" }),
     })).toEqual({
       eventType: "node_created", entityType: "node", entityId: "node-1",
-      nodeId: null, sessionId: null, occurredAt: "2026-12-19T10:00:00.000Z",
+      nodeId: "node-1", sessionId: null, occurredAt: "2026-12-19T10:00:00.000Z",
       metadata: { title: "Reading" }, idempotencyKey: "change-1",
+    });
+  });
+
+  it("preserves session identity for per-session context events", () => {
+    expect(toSyncEvent({
+      id: "change-session", event_id: "event-session", event_type: "session_context_updated",
+      entity_type: "tracking_session", entity_id: "session-1",
+      node_id: "node-1", session_id: "session-1",
+      occurred_at: "2026-12-19T11:00:00.000Z",
+      metadata_json: JSON.stringify({ contextNote: "Continue with the comparison." }),
+    })).toMatchObject({
+      eventType: "session_context_updated", entityType: "tracking_session",
+      nodeId: "node-1", sessionId: "session-1",
+      metadata: { contextNote: "Continue with the comparison." },
     });
   });
 
