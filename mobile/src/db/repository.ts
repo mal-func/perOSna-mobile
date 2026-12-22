@@ -615,13 +615,20 @@ export async function updateNode(
     creator?: string | null;
     personRole?: string | null;
     personContext?: string | null;
-    eventDate?: string | null;
+    eventDate?: string | null;\n    dueDate?: string | null;
     eventLocation?: string | null;
     placeAddress?: string | null;
   },
 ): Promise<void> {
   const title = changes.title.trim();
   if (!title) throw new Error("A node title cannot be blank.");
+  if (changes.dueDate && changes.dueDate.trim()) {
+    const date = changes.dueDate.trim();
+    const parsed = new Date(`${date}T00:00:00.000Z`);
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+      throw new Error("Due date must be a valid calendar date in YYYY-MM-DD format.");
+    }
+  }
   if (changes.eventDate && changes.eventDate.trim()) {
     const date = changes.eventDate.trim();
     const parsed = new Date(`${date}T00:00:00.000Z`);
@@ -658,7 +665,7 @@ export async function updateNode(
     const metadata: Record<string, string | null | undefined> = {
       resourceUrl: changes.resourceUrl, source: changes.source, creator: changes.creator,
       personRole: changes.personRole, personContext: changes.personContext,
-      eventDate: changes.eventDate, eventLocation: changes.eventLocation, placeAddress: changes.placeAddress,
+      eventDate: changes.eventDate, dueDate: changes.dueDate, eventLocation: changes.eventLocation, placeAddress: changes.placeAddress,
     };
     for (const [key, value] of Object.entries(metadata)) {
       if (value === undefined) continue;
