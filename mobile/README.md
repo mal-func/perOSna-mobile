@@ -32,7 +32,7 @@ npm run mobile:android
 - **Timeline:** horizontally scrollable day/week Actual and Planned views, concurrent session lanes, hierarchy-scoped filtering over primary descendants, event history, and append-only historical corrections. Metrics are explicitly account-wide while a context filter is selected.
 - **Inbox:** offline capture and transactional conversion into Notes, Ideas, or Tasks.
 - **Data:** passphrase-encrypted backup export and non-destructive merge restore.
-- **Node details:** edit, archive, restore, inspect connected relationships, retain re-entry notes/checkpoints/next steps and per-session context notes, set task status, date-only due dates, priority and effort estimates, bulk-update selected task/action statuses, and edit type-specific resource/person/event/place metadata.
+- **Node details:** edit, archive, restore, inspect connected relationships, retain re-entry notes/checkpoints/next steps and per-session context notes, set task status, date-only due dates, priority and effort estimates, assign tasks to people, bulk-update selected task/action statuses, and edit type-specific resource/person/event/place metadata.
 
 All records are stored locally in SQLite. The database is the source of truth; screens read from local repositories and domain logic does not require a network request. Home does not automatically attempt authentication or synchronization. The sign-in and sync adapters are retained as dormant future integration points, not prerequisites for using the phone app.
 
