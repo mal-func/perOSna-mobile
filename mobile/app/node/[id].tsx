@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { archiveNode, createNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, setTaskStatus, transitionLocalSession, updateNode, type LocalRelationship, type TaskStatus } from "../../src/db/repository";
+import { archiveNode, createNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, setTaskStatus, transitionLocalSession, updateLocalSessionContextNote, updateNode, type LocalRelationship, type TaskStatus } from "../../src/db/repository";
 import { canContain, type TrackingSession } from "@perosna/domain";
 import { Breadcrumbs, ChildList, MoveControl } from "../../src/components/Hierarchy";
 
@@ -62,6 +62,7 @@ export default function NodeDetailScreen() {
   const [taskStatusValue, setTaskStatusValue] = useState<TaskStatus>("todo");
   const [relationships, setRelationships] = useState<LocalRelationship[]>([]);
   const [latestSession, setLatestSession] = useState<TrackingSession | null>(null);
+  const [sessionContextNote, setSessionContextNote] = useState("");
   const [recentEvents, setRecentEvents] = useState<RecentEvent[]>([]);
   const [childTitle, setChildTitle] = useState("");
   const [childType, setChildType] = useState("task");
@@ -76,7 +77,7 @@ export default function NodeDetailScreen() {
   }, []);
 
   const refresh = useCallback(async () => {
-    const [record, sessions, events] = await Promise.all([
+    const [record, sessions, events, latestSessionRecord] = await Promise.all([
       db.getFirstAsync<NodeRecord>(
         "SELECT id, node_type, title, description, properties_json, status, created_at, updated_at FROM memory_nodes WHERE id = ?",
         id,
@@ -87,6 +88,10 @@ export default function NodeDetailScreen() {
           WHERE node_id = ? OR entity_id = ?
           ORDER BY occurred_at DESC, id DESC LIMIT 8`,
         id, id,
+      ),
+      db.getFirstAsync<{ context_note: string | null }>(
+        "SELECT context_note FROM tracking_sessions WHERE node_id = ? ORDER BY started_at DESC, id DESC LIMIT 1",
+        id,
       ),
     ]);
     setNode(record);
@@ -112,6 +117,7 @@ export default function NodeDetailScreen() {
       setTaskStatusValue(readTaskStatus(record.properties_json));
       setRelationships(await listNodeRelationships(db, record.id));
       setLatestSession(sessions.find((session) => session.nodeId === record.id) ?? null);
+      setSessionContextNote(latestSessionRecord?.context_note ?? "");
       setRecentEvents(events);
     }
   }, [db, id]);
@@ -136,6 +142,18 @@ export default function NodeDetailScreen() {
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not start a focus session.");
+    }
+  };
+
+  const saveSessionContextNote = async () => {
+    if (!latestSession) return;
+    try {
+      await updateLocalSessionContextNote(db, latestSession.id, sessionContextNote);
+      setMessage("Session note saved locally.");
+      setError(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save session note.");
     }
   };
 
@@ -306,6 +324,13 @@ export default function NodeDetailScreen() {
           {latestSession ? <>
             <Text style={styles.contextMeta}>Last session · {latestSession.status.toUpperCase()} · {new Date(latestSession.startedAt).toLocaleString()}</Text>
             <Text style={styles.contextMeta}>{formatSessionDuration(latestSession, nowMs)} recorded</Text>
+            <Text style={styles.contextMeta}>SESSION NOTE</Text>
+            <TextInput value={sessionContextNote} onChangeText={setSessionContextNote} multiline
+              style={[styles.bodyInput, { minHeight: 90 }]} placeholder="What happened in this session? What should carry forward?"
+              placeholderTextColor="#77757D" />
+            <Pressable onPress={() => void saveSessionContextNote()} style={styles.secondary}>
+              <Text style={styles.secondaryText}>Save session note</Text>
+            </Pressable>
             {latestSession.status === "paused" ? <Pressable onPress={() => void resumeLastSession()} style={styles.secondary}><Text style={styles.secondaryText}>Resume previous session</Text></Pressable> : null}
           </> : <Text style={styles.contextMeta}>No tracking sessions recorded for this item yet.</Text>}
         </View>
