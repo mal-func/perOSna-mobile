@@ -85,7 +85,12 @@ export default function PlanScreen() {
   const [endDate, setEndDate] = useState("");
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [startAt, setStartAt] = useState(tomorrowAtNine());
-  const [endAt, setEndAt] = useState(tomorrowAtTen());\n  const [scheduleKind, setScheduleKind] = useState<ScheduleKind>("time_block");\n  const [periodStartDate, setPeriodStartDate] = useState(today());\n  const [periodEndDate, setPeriodEndDate] = useState(inThirtyDays());\n  const [deadlineAt, setDeadlineAt] = useState(tomorrowAtNine());\n  const [targetMinutes, setTargetMinutes] = useState("");
+    const [endAt, setEndAt] = useState(tomorrowAtTen());
+  const [scheduleKind, setScheduleKind] = useState<ScheduleKind>("time_block");
+  const [periodStartDate, setPeriodStartDate] = useState(today());
+  const [periodEndDate, setPeriodEndDate] = useState(inThirtyDays());
+  const [deadlineAt, setDeadlineAt] = useState(tomorrowAtNine());
+  const [targetMinutes, setTargetMinutes] = useState("");
   const [startDate, setStartDate] = useState(today());
   const [weekdays, setWeekdays] = useState<number[]>([0, 2, 4]);
   const [localTime, setLocalTime] = useState("09:00");
@@ -259,7 +264,8 @@ export default function PlanScreen() {
 
   const cancelSchedule = async (item: LocalSchedule) => {
     try {
-      await cancelScheduleReminder(db, item.id);\n      await cancelLocalSchedule(db, item.id);
+            await cancelScheduleReminder(db, item.id);
+      await cancelLocalSchedule(db, item.id);
       if (editingScheduleId === item.id) setEditingScheduleId(null);
       setMessage("Schedule cancelled.");
       setError(null);
