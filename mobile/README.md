@@ -27,12 +27,12 @@ npm run mobile:android
 - **Resources:** dedicated resources, artifacts, topics and chapters workspace.
 - **Graph:** spatial overview of direct relationships, inspect incoming/outgoing links, create links, and remove links with append-only event/change-log records.
 - **Search:** offline global search across node titles, descriptions, and properties, grouped by node type, with relationship inspection.
-- **Plan:** time-block schedules, recurrence creation/materialization and definition editing, occurrence completion, schedule editing/cancellation, recurrence pause/resume/end lifecycle, seven-day planning, and Android local reminders.
+- **Plan:** time blocks, date-only periods, deadlines, user-level availability windows, recurrence creation/materialization and definition editing, occurrence completion, schedule-kind editing/cancellation, recurrence pause/resume/end lifecycle, seven-day planning, one-off and occurrence reminders, snooze/dismiss/cancel actions, and Android local delivery reconciliation.
 - **Calendar:** month grid and selected-day agenda for schedules and recurrence occurrences.
 - **Timeline:** horizontally scrollable day/week Actual and Planned views, concurrent session lanes, hierarchy-scoped filtering over primary descendants, event history, and append-only historical corrections. Metrics are explicitly account-wide while a context filter is selected.
 - **Inbox:** offline capture and transactional conversion into Notes, Ideas, or Tasks.
 - **Data:** passphrase-encrypted backup export and non-destructive merge restore.
-- **Node details:** edit, archive, restore, and inspect connected relationships.
+- **Node details:** edit, archive, restore, inspect connected relationships, retain re-entry notes/checkpoints/next steps, set task status and date-only due dates, and edit type-specific resource/person/event/place metadata.
 
 All records are stored locally in SQLite. The database is the source of truth; screens read from local repositories and domain logic does not require a network request. Home does not automatically attempt authentication or synchronization. The sign-in and sync adapters are retained as dormant future integration points, not prerequisites for using the phone app.
 
@@ -50,7 +50,7 @@ python mobile/scripts/verify_schema.py
 cd mobile && npx expo install --check && npx expo-doctor
 ```
 
-GitHub Actions additionally generates an Android native project and builds an ARM64 debug APK.
+GitHub Actions additionally checks SQLite migrations and the offline boundary, runs real-SQLite repository and reminder tests, generates an Android native project, builds a standalone test APK, and attempts an airplane-mode emulator smoke test. A green workflow result and a physical-device verification are still required before release readiness.
 
 ## Offline-only release gates
 
