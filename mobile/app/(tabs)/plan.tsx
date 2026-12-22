@@ -213,8 +213,12 @@ export default function PlanScreen() {
 
   const beginScheduleEdit = (item: LocalSchedule) => {
     setEditingScheduleId(item.id);
+    setScheduleKind(item.scheduleKind);
     setStartAt(item.plannedStartAt ? toLocalInput(item.plannedStartAt) : "");
     setEndAt(item.plannedEndAt ? toLocalInput(item.plannedEndAt) : "");
+    setPeriodStartDate(item.plannedStartDate ?? today());
+    setPeriodEndDate(item.plannedEndDate ?? inThirtyDays());
+    setDeadlineAt(item.deadlineAt ? toLocalInput(item.deadlineAt) : tomorrowAtNine());
     setError(null);
     setMessage(null);
   };
@@ -250,8 +254,9 @@ export default function PlanScreen() {
 
   const remindSchedule = async (item: LocalSchedule) => {
     try {
-      if (!item.plannedStartAt) throw new Error("This schedule has no explicit start time for a reminder.");
-      const fireAt = new Date(Date.parse(item.plannedStartAt) - 10 * 60 * 1000).toISOString();
+      const reminderAnchor = item.plannedStartAt ?? item.deadlineAt;
+      if (!reminderAnchor) throw new Error("This schedule has no explicit time for a reminder.");
+      const fireAt = new Date(Date.parse(reminderAnchor) - 10 * 60 * 1000).toISOString();
       const delivery = await scheduleLocalScheduleReminder(
         db, item.id, nodes.find((node) => node.id === item.nodeId)?.title ?? "PerOSna reminder", fireAt,
       );
@@ -288,7 +293,7 @@ export default function PlanScreen() {
 
   const cancelSchedule = async (item: LocalSchedule) => {
     try {
-            await cancelScheduleReminder(db, item.id);
+      await cancelScheduleReminder(db, item.id);
       await cancelLocalSchedule(db, item.id);
       if (editingScheduleId === item.id) setEditingScheduleId(null);
       setMessage("Schedule cancelled.");
