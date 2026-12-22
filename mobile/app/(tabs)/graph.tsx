@@ -137,7 +137,7 @@ export default function GraphScreen() {
           <Text style={styles.sectionTitle}>Spatial overview</Text>
           <Text style={styles.spatialMeta}>{visibleRelationships.length} links · showing {Math.min(8, visibleRelationships.length)}</Text>
         </View>
-        <View style={[styles.graphViewport, { width: 300 * zoom, height: 300 * zoom }]}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={zoom > 1} contentContainerStyle={styles.graphScrollContent}><View style={[styles.graphViewport, { width: 300 * zoom, height: 300 * zoom }]}>
           <View style={[styles.graphCanvas, { transform: [{ scale: zoom }] }]}>
           {visibleRelationships.slice(0, 8).map((item, index) => {
             const angle = (Math.PI * 2 * index) / Math.max(relationships.slice(0, 8).length, 1) - Math.PI / 2;
@@ -163,7 +163,7 @@ export default function GraphScreen() {
             </Pressable>;
           })}
           </View>
-        </View>
+        </View></ScrollView>
         <View style={styles.zoomControls}>
           <Pressable onPress={() => setZoom((value) => Math.max(0.75, Math.round((value - 0.15) * 100) / 100))} style={styles.zoomButton}><Text style={styles.zoomText}>−</Text></Pressable>
           <Text style={styles.zoomLabel}>{Math.round(zoom * 100)}%</Text>
@@ -264,7 +264,8 @@ const styles = StyleSheet.create({
   spatialSection: { backgroundColor: "#1C1B21", borderWidth: 1, borderColor: "#34323A", borderRadius: 15, padding: 12, gap: 8 },
   spatialHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   spatialMeta: { color: "#85828B", fontSize: 9 },
-  graphViewport: { alignSelf: "center", alignItems: "center", justifyContent: "center" },
+  graphScrollContent: { flexGrow: 1, justifyContent: "center" },
+  graphViewport: { alignItems: "center", justifyContent: "center" },
   graphCanvas: { width: 300, height: 300, position: "relative" },
   zoomControls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   zoomButton: { minWidth: 30, height: 30, borderRadius: 8, backgroundColor: "#302F36", alignItems: "center", justifyContent: "center" },
