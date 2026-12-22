@@ -320,7 +320,7 @@ The user shall be able to inspect a month grid and a selected-day agenda contain
 - Opening a planned item shall navigate to its edit/detail workflow.
 - Actual tracking shall remain separate from planned calendar entries.
 
-**Reviewed status:** Implemented as a local Calendar screen; verify edge cases around timezone and date-only values.
+**Reviewed status (updated 2026-12-22):** Local Calendar shows time blocks, periods, deadlines, recurrence occurrences and date-only milestones. Milestone entries open their event/moment detail screen. Verify edge cases around timezone and date-only values on Android.
 
 ### FR-017 — Global and contextual search (P1)
 
@@ -359,7 +359,7 @@ Activities shall support optional tasks/actions without forcing every activity i
 - Task status shall be distinct from node archival.
 - Activities shall expose notes, checkpoints, next steps, sessions, time totals, and linked resources.
 
-**Reviewed status (updated 2026-12-22):** Task/action nodes can be created, tracked, reparented, and assigned a separate to-do/in-progress/completed status. Task due dates are editable and persisted in node properties with strict date-only validation. Library supports atomic bulk status changes across selected tasks/actions; SQLite tests cover rollback, idempotency, and metadata preservation. Bulk assignment, prioritization, and richer task-specific metadata remain unimplemented.
+**Reviewed status (updated 2026-12-22):** Task/action nodes can be created, tracked, reparented, and assigned a separate to-do/in-progress/completed status. Task due dates, priority and estimated effort are editable and validated. Library supports atomic bulk status changes across selected tasks/actions; SQLite tests cover rollback, idempotency, date/priority/effort validation and metadata preservation. Bulk assignment and dependency-aware prioritization remain unimplemented.
 
 ### FR-020 — Resources, people, and milestones (P1)
 
@@ -370,7 +370,7 @@ The app shall provide dedicated workspaces for:
 
 Records shall be linkable to activities, subjects, projects, and life areas without duplication.
 
-**Reviewed status (updated 2026-12-22):** Workspaces and typed relationships exist. Resources/artifacts support local file attachments stored in SQLite, included in encrypted backups, and opened/shared through Android. People support role, social context, preferred contact channel, last-contact date and follow-up date. Events/moments support date, location, planned/achieved/celebrated/cancelled status and reflection. Places support address. More extensive contact management and calendar-integrated milestone workflows remain incomplete.
+**Reviewed status (updated 2026-12-22):** Workspaces and typed relationships exist. Resources/artifacts support local file attachments stored in SQLite, included in encrypted backups, and opened/shared through Android. People support role, social context, preferred contact channel, last-contact date and follow-up date. Events/moments support date, location, planned/achieved/celebrated/cancelled status and reflection; dated milestones appear in the local Calendar and open their detail screen. Places support address. More extensive contact management, milestone reminders and recurrence remain incomplete.
 
 ### FR-021 — Graph exploration (P2)
 
