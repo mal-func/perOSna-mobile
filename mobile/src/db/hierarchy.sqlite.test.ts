@@ -12,7 +12,7 @@ vi.mock("expo-crypto", () => ({
 import { importLocalBackup } from "./backup";
 import {
   createNode, createRelationship, listParentCandidates, moveNode, processInboxItem,
-  createInboxItem, listInboxItems, updateRelationship, archiveNode, updateNode, setTaskStatus,
+  createInboxItem, listInboxItems, updateRelationship, archiveNode, updateNode, setTaskStatus, setTaskStatusBulk,
   getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules, updateLocalSchedule, listWorkspaceNodes, startLocalSession, updateLocalSessionContextNote, addNodeAttachment, listNodeAttachments, getNodeAttachmentData, deleteNodeAttachment,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6 } from "./schema";
@@ -375,6 +375,23 @@ describe("hierarchy navigation reads", () => {
     expect(row?.context_note).toBeNull();
     await expect(updateLocalSessionContextNote(expo, "missing-session", "Note")).rejects.toThrow(/not found/);
     await expect(updateLocalSessionContextNote(expo, sessionId, "x".repeat(10001))).rejects.toThrow(/10,000 characters/);
+  });
+
+  it("updates multiple task statuses atomically and skips idempotent transitions", async () => {
+    const db = createDatabase();
+    const { expo, area, activity, task } = await seed(db);
+    const action = await createNode(expo, { title: "Draft abstract", nodeType: "action", parentId: activity });
+    await expect(setTaskStatusBulk(expo, [task, action, area], "completed")).rejects.toThrow(/Only tasks and actions/);
+    const initial = await db.getAllAsync<{ id: string; properties_json: string }>(
+      "SELECT id, properties_json FROM memory_nodes WHERE id IN (?, ?)", task, action,
+    );
+    expect(initial.every((row) => !JSON.parse(row.properties_json).taskStatus)).toBe(true);
+    expect(await setTaskStatusBulk(expo, [task, action], "completed")).toBe(2);
+    expect(await setTaskStatusBulk(expo, [task, action], "completed")).toBe(0);
+    const completed = await db.getAllAsync<{ properties_json: string }>(
+      "SELECT properties_json FROM memory_nodes WHERE id IN (?, ?)", task, action,
+    );
+    expect(completed.every((row) => JSON.parse(row.properties_json).taskStatus === "completed")).toBe(true);
   });
 
   it("persists task due dates without overwriting other task metadata", async () => {
