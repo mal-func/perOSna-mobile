@@ -21,7 +21,7 @@ function NotificationNavigation() {
       const identifier = response.notification.request.identifier;
       if (handledResponse.current === identifier) return;
       handledResponse.current = identifier;
-      const data = response.notification.request.content.data as { nodeId?: unknown; occurrenceId?: unknown; reminderId?: unknown };
+      const data = response.notification.request.content.data as { nodeId?: unknown; occurrenceId?: unknown; scheduleId?: unknown; reminderId?: unknown };
       if (typeof data.reminderId === "string") {
         await markReminderOpened(db, data.reminderId);
       }
