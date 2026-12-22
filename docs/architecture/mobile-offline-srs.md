@@ -149,7 +149,7 @@ The user shall be able to create, inspect, edit, archive, and restore supported 
 - Restoring shall return the item to active views.
 - A task/activity completion state shall be distinct from archival.
 
-**Reviewed status:** Basic create/edit/archive/restore exists. A separate completed lifecycle for ordinary task/activity nodes and a complete structured-property editor are not implemented in the reviewed UI.
+**Reviewed status (updated 2026-12-22):** Create/edit/archive/restore exists. Task/action nodes now have a separate to-do/in-progress/completed lifecycle, distinct from archival, and due dates are editable with date-only validation. The full structured-property editor and a separate completion lifecycle for ordinary activity nodes remain incomplete.
 
 ### FR-004 — Hierarchy navigation and integrity (P0)
 
@@ -545,11 +545,11 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 | Historical corrections and metrics | Implemented; domain tests pass | Usability verification pending |
 | Actual/Planned timeline and calendar | Implemented | Verify date/time edge cases |
 | Recurrence engine and local materialization | Implemented; domain tests pass | Native timezone/reschedule tests pending |
-| Local reminders | Partial | Snooze/dismiss and one-off schedule reminder UX missing; device reboot/delivery unverified |
+| Local reminders | Partial | One-off schedule reminders, snooze/dismiss/cancel controls, and local recovery tests added; physical reboot/delivery verification pending |
 | Hierarchy model and Explore navigation | Implemented; data layer tested | Screens not UI- or device-tested |
-| Tasks and activity detail fields | Partial | Task completion/status, checkpoint, next-step, session notes are missing |
-| Search | Partial | Global search exists; contextual scope/filtering and pagination missing |
-| Resources/people/milestones | Partial | Generic node workspaces; type-specific metadata/attachments missing |
+| Tasks and activity detail fields | Partial | Task/action status, due dates, checkpoint and next-step exist; bulk task operations and session-specific notes remain missing |
+| Search | Partial | Contextual branch scope and incremental 100-result pagination exist; type filters and richer contextual filters remain missing |
+| Resources/people/milestones | Partial | Type-specific metadata exists; native file attachments, richer contact fields, and milestone-specific workflows remain missing |
 | Graph exploration | Partial | Direct-link overview only; pan/zoom and clustering missing |
 | Encrypted backup/restore logic | Implemented; SQLite integration tests pass | Native share/document picker and device recovery pending |
 | Physical-device validation | Not verified | Required before production use |
