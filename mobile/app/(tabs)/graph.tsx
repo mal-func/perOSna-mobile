@@ -192,7 +192,7 @@ export default function GraphScreen() {
           <Text style={styles.selectText}>{target?.title ?? "Choose connected item"}</Text><Text style={styles.selectText}>{selectingTarget ? "−" : "+"}</Text>
         </Pressable>
         {selectingTarget ? <View style={styles.selector}>
-          {nodes.filter((node) => node.id !== root.id).map((node) => <Pressable key={node.id} onPress={() => { setTargetId(node.id); setSelectingTarget(false); }} style={styles.selectorRow}>
+          {visibleNodes.filter((node) => node.id !== root.id).map((node) => <Pressable key={node.id} onPress={() => { setTargetId(node.id); setSelectingTarget(false); }} style={styles.selectorRow}>
             <Text style={styles.selectorTitle}>{node.title}</Text><Text style={styles.selectorType}>{titleCase(node.node_type)}</Text>
           </Pressable>)}
         </View> : null}
