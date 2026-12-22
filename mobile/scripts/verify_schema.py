@@ -49,6 +49,7 @@ def main() -> None:
 
     required_tables = {
         "memory_nodes",
+        "node_attachments",
         "memory_relationships",
         "tracking_sessions",
         "tracking_session_segments",
