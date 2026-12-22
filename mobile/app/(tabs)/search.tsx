@@ -33,7 +33,9 @@ export default function SearchScreen() {
   const [selected, setSelected] = useState<SearchResult | null>(null);
   const [related, setRelated] = useState<RelatedNode[]>([]);
   const [includeArchived, setIncludeArchived] = useState(false);
-  const [loading, setLoading] = useState(false);\n  const [loadingMore, setLoadingMore] = useState(false);\n  const [hasMore, setHasMore] = useState(false);
+    const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchRevision = useRef(0);
   const relationshipRevision = useRef(0);
@@ -245,7 +247,9 @@ const styles = StyleSheet.create({
   checkbox: { width: 15, height: 15, borderRadius: 4, borderWidth: 1, borderColor: "#625B51" },
   checkboxOn: { backgroundColor: "#D9B77E", borderColor: "#D9B77E" },
   filterText: { color: "#96939B", fontSize: 10 },
-  resultCount: { color: "#A7A3AB", fontSize: 10 },\n  loadMore: { alignSelf: "center", backgroundColor: "#302F36", borderWidth: 1, borderColor: "#514B40", borderRadius: 9, paddingHorizontal: 16, paddingVertical: 10 },\n  loadMoreText: { color: "#D9B77E", fontSize: 11, fontWeight: "700" },
+    resultCount: { color: "#A7A3AB", fontSize: 10 },
+  loadMore: { alignSelf: "center", backgroundColor: "#302F36", borderWidth: 1, borderColor: "#514B40", borderRadius: 9, paddingHorizontal: 16, paddingVertical: 10 },
+  loadMoreText: { color: "#D9B77E", fontSize: 11, fontWeight: "700" },
   group: { gap: 7, marginTop: 5 },
   groupTitle: { color: "#D9B77E", fontSize: 10, letterSpacing: 1.2, fontWeight: "700", textTransform: "uppercase" },
   groupCount: { color: "#77757D", fontWeight: "500" },
