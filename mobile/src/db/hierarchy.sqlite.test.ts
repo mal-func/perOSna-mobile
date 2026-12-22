@@ -303,6 +303,8 @@ describe("hierarchy navigation reads", () => {
     expect((await properties(resource)).resourceUrl).toBeUndefined();
     expect(await properties(person)).toMatchObject({ personRole: "Co-author", personContext: "Discuss the draft" });
     expect(await properties(event)).toMatchObject({ eventDate: "2027-03-14", eventLocation: "Delhi" });
+    await expect(updateNode(expo, event, { title: "Conference", eventDate: "2027-02-30" }))
+      .rejects.toThrow(/YYYY-MM-DD/);
     expect(await properties(place)).toMatchObject({ placeAddress: "Campus central library" });
   });
 
