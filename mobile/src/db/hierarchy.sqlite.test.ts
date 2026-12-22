@@ -401,17 +401,21 @@ describe("hierarchy navigation reads", () => {
     await updateNode(expo, task, {
       title: "Submit draft",
       nextStep: "Finish discussion",
-      dueDate: "2027-01-15",
+      dueDate: "2027-01-15", taskPriority: "high", estimatedMinutes: 60,
     });
     let row = await db.getFirstAsync<{ properties_json: string }>(
       "SELECT properties_json FROM memory_nodes WHERE id = ?", task,
     );
     expect(JSON.parse(row!.properties_json)).toMatchObject({
-      dueDate: "2027-01-15",
+      dueDate: "2027-01-15", taskPriority: "high", estimatedMinutes: 60,
       nextStep: "Finish discussion",
     });
     await expect(updateNode(expo, task, { title: "Submit draft", dueDate: "2027-02-30" }))
       .rejects.toThrow(/Due date must be a valid calendar date/);
+    await expect(updateNode(expo, task, { title: "Submit draft", taskPriority: "critical" as never }))
+      .rejects.toThrow(/Task priority must be/);
+    await expect(updateNode(expo, task, { title: "Submit draft", estimatedMinutes: 1.5 }))
+      .rejects.toThrow(/Estimated duration must be/);
     await updateNode(expo, task, { title: "Submit draft", dueDate: null });
     row = await db.getFirstAsync<{ properties_json: string }>(
       "SELECT properties_json FROM memory_nodes WHERE id = ?", task,
