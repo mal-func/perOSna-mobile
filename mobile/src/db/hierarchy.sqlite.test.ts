@@ -201,11 +201,13 @@ describe("hierarchy navigation reads", () => {
   });
 
   it("stops breadcrumbs at ambiguous legacy parentage instead of choosing arbitrarily", async () => {
-    const db = createDatabase([INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4]);
+    const db = createDatabase();
     const expo = db.asExpoDatabase();
     const first = await createNode(expo, { title: "First area", nodeType: "life_area" });
     const second = await createNode(expo, { title: "Second area", nodeType: "life_area" });
     const subject = await createNode(expo, { title: "Subject", nodeType: "subject", parentId: first });
+    // Simulate conflicting pre-migration data by bypassing the schema-5 insert guard.
+    db.raw.exec("DROP TRIGGER memory_hierarchy_guard_insert");
     rawEdge(db, "legacy-second-parent", second, subject);
     expect(await getBreadcrumbs(expo, subject)).toEqual([]);
   });
