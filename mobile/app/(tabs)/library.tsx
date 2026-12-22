@@ -124,7 +124,7 @@ export default function LibraryScreen() {
         <Pressable onPress={() => { setSelectedTaskIds([]); setFilter("all"); }} style={[styles.filter, filter === "all" && styles.filterActive]}><Text style={[styles.filterText, filter === "all" && styles.filterTextActive]}>All</Text></Pressable>
         {TYPES.map((item) => <Pressable key={item} onPress={() => { setSelectedTaskIds([]); setFilter(item); }} style={[styles.filter, filter === item && styles.filterActive]}><Text style={[styles.filterText, filter === item && styles.filterTextActive]}>{label(item)}</Text></Pressable>)}
       </ScrollView>
-      <TextInput value={query} onChangeText={setQuery} placeholder="Filter by title" placeholderTextColor="#77757D" style={styles.input} />
+      <TextInput value={query} onChangeText={(value) => { setSelectedTaskIds([]); setQuery(value); }} placeholder="Filter by title" placeholderTextColor="#77757D" style={styles.input} />
       {selectedTaskIds.length ? <View style={styles.bulkPanel}>
         <View style={styles.bulkHeader}>
           <Text style={styles.bulkTitle}>{selectedTaskIds.length} task{selectedTaskIds.length === 1 ? "" : "s"} selected</Text>
