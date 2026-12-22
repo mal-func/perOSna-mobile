@@ -776,6 +776,109 @@ export async function setTaskStatus(db: SQLiteDatabase, nodeId: string, status: 
   });
 }
 
+export interface LocalNodeAttachment {
+  id: string;
+  nodeId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+
+export async function addNodeAttachment(
+  db: SQLiteDatabase,
+  input: { nodeId: string; fileName: string; mimeType?: string | null; sizeBytes: number; contentBase64: string },
+): Promise<string> {
+  const fileName = input.fileName.replace(/[\\/\\u0000-\\u001f]/g, "").trim().slice(0, 255);
+  if (!fileName) throw new Error("Choose a file with a valid name.");
+  if (!Number.isInteger(input.sizeBytes) || input.sizeBytes < 0 || input.sizeBytes > MAX_ATTACHMENT_BYTES) {
+    throw new Error("Attachments must be 5 MB or smaller.");
+  }
+  if (typeof input.contentBase64 !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64)) {
+    throw new Error("The selected file could not be read.");
+  }
+  if (input.contentBase64.length > Math.ceil(input.sizeBytes / 3) * 4 + 4) {
+    throw new Error("The selected file data does not match its reported size.");
+  }
+  const id = uuid();
+  const timestamp = now();
+  const mimeType = input.mimeType?.trim() || "application/octet-stream";
+  await withLocalTransaction(db, async (transaction) => {
+    const node = await transaction.getFirstAsync<{ node_type: string; status: string }>(
+      "SELECT node_type, status FROM memory_nodes WHERE id = ?", input.nodeId,
+    );
+    if (!node || node.status !== "active") throw new Error("Active resource not found.");
+    if (node.node_type !== "resource" && node.node_type !== "artifact") {
+      throw new Error("Files can only be attached to resources and artifacts.");
+    }
+    const total = await transaction.getFirstAsync<{ total_bytes: number }>(
+      "SELECT COALESCE(SUM(size_bytes), 0) AS total_bytes FROM node_attachments WHERE node_id = ?", input.nodeId,
+    );
+    if ((total?.total_bytes ?? 0) + input.sizeBytes > 25 * 1024 * 1024) {
+      throw new Error("A resource can store up to 25 MB of attachments.");
+    }
+    await transaction.runAsync(
+      `INSERT INTO node_attachments
+        (id, node_id, file_name, mime_type, size_bytes, content_base64, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      id, input.nodeId, fileName, mimeType, input.sizeBytes, input.contentBase64, timestamp,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "node_attachment", eventEntityType: "node_attachment",
+      entityId: id, operation: "create",
+      payload: { id, nodeId: input.nodeId, fileName, mimeType, sizeBytes: input.sizeBytes },
+      eventType: "node_attachment_added", occurredAt: timestamp, nodeId: input.nodeId,
+    });
+  });
+  return id;
+}
+
+export async function listNodeAttachments(db: SQLiteDatabase, nodeId: string): Promise<LocalNodeAttachment[]> {
+  return withLocalDatabaseLock(() => db.getAllAsync<{
+    id: string; node_id: string; file_name: string; mime_type: string; size_bytes: number; created_at: string;
+  }>(
+    "SELECT id, node_id, file_name, mime_type, size_bytes, created_at FROM node_attachments WHERE node_id = ? ORDER BY created_at DESC, id DESC",
+    nodeId,
+  ).then((rows) => rows.map((row) => ({
+    id: row.id, nodeId: row.node_id, fileName: row.file_name,
+    mimeType: row.mime_type, sizeBytes: row.size_bytes, createdAt: row.created_at,
+  }))));
+}
+
+export async function getNodeAttachmentData(
+  db: SQLiteDatabase,
+  attachmentId: string,
+): Promise<{ fileName: string; mimeType: string; contentBase64: string } | null> {
+  return withLocalDatabaseLock(() => db.getFirstAsync<{
+    file_name: string; mime_type: string; content_base64: string;
+  }>(
+    "SELECT file_name, mime_type, content_base64 FROM node_attachments WHERE id = ?",
+    attachmentId,
+  ).then((row) => row ? {
+    fileName: row.file_name, mimeType: row.mime_type, contentBase64: row.content_base64,
+  } : null));
+}
+
+export async function deleteNodeAttachment(db: SQLiteDatabase, attachmentId: string): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const row = await transaction.getFirstAsync<{ id: string; node_id: string; file_name: string; mime_type: string; size_bytes: number }>(
+      "SELECT id, node_id, file_name, mime_type, size_bytes FROM node_attachments WHERE id = ?",
+      attachmentId,
+    );
+    if (!row) return;
+    await transaction.runAsync("DELETE FROM node_attachments WHERE id = ?", attachmentId);
+    await appendChange(transaction, {
+      id: uuid(), entityType: "node_attachment", eventEntityType: "node_attachment",
+      entityId: attachmentId, operation: "delete",
+      payload: { id: attachmentId, nodeId: row.node_id, fileName: row.file_name, mimeType: row.mime_type, sizeBytes: row.size_bytes },
+      eventType: "node_attachment_deleted", occurredAt: timestamp, nodeId: row.node_id,
+    });
+  });
+}
+
 export async function archiveNode(db: SQLiteDatabase, nodeId: string): Promise<void> {
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
