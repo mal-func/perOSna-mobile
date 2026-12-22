@@ -140,7 +140,7 @@ export default function GraphScreen() {
         <ScrollView horizontal showsHorizontalScrollIndicator={zoom > 1} contentContainerStyle={styles.graphScrollContent}><View style={[styles.graphViewport, { width: 300 * zoom, height: 300 * zoom }]}>
           <View style={[styles.graphCanvas, { transform: [{ scale: zoom }] }]}>
           {visibleRelationships.slice(0, 8).map((item, index) => {
-            const angle = (Math.PI * 2 * index) / Math.max(relationships.slice(0, 8).length, 1) - Math.PI / 2;
+            const angle = (Math.PI * 2 * index) / Math.max(visibleRelationships.slice(0, 8).length, 1) - Math.PI / 2;
             const radius = 92;
             return <View key={item.id + "-edge"} style={[styles.graphEdge, {
               left: 150 + (radius / 2) * Math.cos(angle) - radius / 2,
@@ -152,8 +152,8 @@ export default function GraphScreen() {
             <Text numberOfLines={2} style={styles.graphCenterText}>{root.title}</Text>
             <Text style={styles.graphCenterType}>FOCUS</Text>
           </View>
-          {relationships.slice(0, 8).map((item, index) => {
-            const angle = (Math.PI * 2 * index) / Math.max(relationships.slice(0, 8).length, 1) - Math.PI / 2;
+          {visibleRelationships.slice(0, 8).map((item, index) => {
+            const angle = (Math.PI * 2 * index) / Math.max(visibleRelationships.slice(0, 8).length, 1) - Math.PI / 2;
             const radius = 92;
             const x = 150 + radius * Math.cos(angle) - 50;
             const y = 150 + radius * Math.sin(angle) - 25;
