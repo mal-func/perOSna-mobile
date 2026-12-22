@@ -26,6 +26,7 @@ export function NodeWorkspace({ eyebrow, title, description, nodeTypes, createTy
 
   const refresh = useCallback(async () => {
     const requestId = ++requestRevision.current;
+    setLoadingMore(false);
     try {
       const page = await listWorkspaceNodes(db, nodeTypes, { query, limit: 100, offset: 0 });
       if (requestId !== requestRevision.current) return;
