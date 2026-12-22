@@ -1,7 +1,7 @@
 import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
 import initSqlJs, { type SqlJsStatic } from "sql.js";
-import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5 } from "./schema";
+import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6 } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
 
 let randomSeed = 0;
@@ -31,6 +31,7 @@ function createDatabase(): RealSQLiteAdapter {
   raw.exec(MIGRATION_3);
   raw.exec(MIGRATION_4);
   raw.exec(MIGRATION_5);
+    db.raw.exec(MIGRATION_6);
   return new RealSQLiteAdapter(raw);
 }
 
