@@ -620,6 +620,8 @@ export async function updateNode(
     personContext?: string | null;
     eventDate?: string | null;
     dueDate?: string | null;
+    milestoneStatus?: "planned" | "achieved" | "celebrated" | "cancelled" | null;
+    milestoneReflection?: string | null;
     eventLocation?: string | null;
     placeAddress?: string | null;
   },
@@ -632,6 +634,10 @@ export async function updateNode(
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
       throw new Error("Due date must be a valid calendar date in YYYY-MM-DD format.");
     }
+  }
+  if (changes.milestoneStatus !== undefined && changes.milestoneStatus !== null
+    && !["planned", "achieved", "celebrated", "cancelled"].includes(changes.milestoneStatus)) {
+    throw new Error("Milestone status must be planned, achieved, celebrated, or cancelled.");
   }
   if (changes.eventDate && changes.eventDate.trim()) {
     const date = changes.eventDate.trim();
@@ -669,7 +675,7 @@ export async function updateNode(
     const metadata: Record<string, string | null | undefined> = {
       resourceUrl: changes.resourceUrl, source: changes.source, creator: changes.creator,
       personRole: changes.personRole, personContext: changes.personContext,
-      eventDate: changes.eventDate, dueDate: changes.dueDate, eventLocation: changes.eventLocation, placeAddress: changes.placeAddress,
+      eventDate: changes.eventDate, dueDate: changes.dueDate, milestoneStatus: changes.milestoneStatus, milestoneReflection: changes.milestoneReflection, eventLocation: changes.eventLocation, placeAddress: changes.placeAddress,
     };
     for (const [key, value] of Object.entries(metadata)) {
       if (value === undefined) continue;
