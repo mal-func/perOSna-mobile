@@ -4,7 +4,7 @@ Offline-first Android client built with Expo, React Native and on-device SQLite.
 
 ## Current status — 2026-12-23
 
-<badge>CI passing</badge>
+**CI status: passing**
 
 **Branch:** `mobile/offline-first`  
 **Reviewed commit:** [39ce7bbc](https://github.com/mal-func/perOSna-mobile/commit/39ce7bbc376015f921562e85b66960d8884bda20)  
@@ -30,7 +30,7 @@ The mobile workflow passed all of the following on the reviewed commit:
 
 The emulator smoke test creates a life area and activity, enters a Focus session, captures an Inbox item offline, stops and relaunches the app, and confirms the capture remains available. This is a successful basic smoke test, not the full SRS acceptance suite. The general CI push and PR runs also passed frontend lint/tests/production build and FastAPI/MySQL tests; the PR run additionally passed the React/FastAPI/MySQL browser integration suite.
 
-**Interpretation:** the previous runner-allocation blocker is resolved. A working Android CI runner now builds and launches the app in airplane mode. Physical-device verification, full data-recovery testing and production signing are still outstanding. A passing CI run does not establish that every screen and native workflow is production-ready.
+**Interpretation:** the previous runner-allocation blocker is resolved. A working Android CI runner now builds and launches the app in airplane mode. Physical-device verification, full data-recovery testing and production signing are still outstanding. A passing CI run does not establish that every screen and native workflow is production-ready. The SRS section 11 traceability matrix and the 2026-12-22 audit contain older verification notes and should be reconciled with this verified 2026-12-23 status before they are used as the current release dashboard.
 
 ## Run locally
 
