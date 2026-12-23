@@ -18,13 +18,19 @@ appId: com.malfun.perosna
 - assertVisible: "Writing"
 - tapOn: "Focus"
 - tapOn: "Home"
-- assertVisible: "Writing"
+# Running sessions sit below the summary cards on small screens.
+- scrollUntilVisible:
+    element: "Writing"
 - tapOn: "Inbox"
 - tapOn: "A thought, task, idea or reminder…"
 - inputText: "Offline capture survives restart"
 - tapOn: "Capture"
-- assertVisible: "Offline capture survives restart"
+- assertVisible: "Captured locally."
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Offline capture survives restart"
 - stopApp
 - launchApp
 - tapOn: "Inbox"
-- assertVisible: "Offline capture survives restart"
+- scrollUntilVisible:
+    element: "Offline capture survives restart"

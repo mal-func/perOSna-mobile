@@ -83,7 +83,7 @@ jobs:
             adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
             adb shell cmd connectivity airplane-mode enable
             curl -Ls "https://get.maestro.mobile.dev" | bash
-            $HOME/.maestro/bin/maestro test mobile/e2e/offline-smoke.yaml
+            $HOME/.maestro/bin/maestro test mobile/e2e/offline-smoke.yaml || { $HOME/.maestro/bin/maestro hierarchy; exit 1; }
       - name: Upload smoke test screenshots and logs
         if: failure()
         uses: actions/upload-artifact@v4
