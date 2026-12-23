@@ -257,8 +257,8 @@ describe("hierarchy navigation reads", () => {
     expect(row!.status).toBe("active");
 
     await setTaskStatus(expo, task, "todo");
-    row = await db.getFirstAsync<{ properties_json: string }>(
-      "SELECT properties_json FROM memory_nodes WHERE id = ?", task,
+    row = await db.getFirstAsync<{ properties_json: string; status: string }>(
+      "SELECT properties_json, status FROM memory_nodes WHERE id = ?", task,
     );
     properties = JSON.parse(row!.properties_json) as Record<string, unknown>;
     expect(properties.taskStatus).toBe("todo");
@@ -270,7 +270,7 @@ describe("hierarchy navigation reads", () => {
     expect((await db.getAllAsync<{ event_type: string }>(
       "SELECT event_type FROM domain_events WHERE node_id = ? ORDER BY occurred_at", task,
     )).map((event) => event.event_type).sort()).toEqual([
-      "node_updated", "task_status_changed", "task_status_changed", "task_status_changed",
+      "node_created", "node_updated", "task_status_changed", "task_status_changed", "task_status_changed",
     ].sort());
   });
 
@@ -420,8 +420,8 @@ describe("hierarchy navigation reads", () => {
     await expect(updateNode(expo, task, { title: "Submit draft", assignedPersonId: "missing-person" }))
       .rejects.toThrow(/Choose an active person/);
     await updateNode(expo, task, { title: "Submit draft", dueDate: null });
-    row = await db.getFirstAsync<{ properties_json: string }>(
-      "SELECT properties_json FROM memory_nodes WHERE id = ?", task,
+    row = await db.getFirstAsync<{ properties_json: string; status: string }>(
+      "SELECT properties_json, status FROM memory_nodes WHERE id = ?", task,
     );
     expect(JSON.parse(row!.properties_json)).toMatchObject({ nextStep: "Finish discussion" });
     expect(JSON.parse(row!.properties_json).dueDate).toBeUndefined();

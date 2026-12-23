@@ -529,7 +529,7 @@ export async function searchLocalNodes(
                n.updated_at DESC, n.title COLLATE NOCASE
       LIMIT ? OFFSET ?`,
     options.scopeNodeId ?? null, needle, needle, needle,
-    options.includeArchived ? 1 : 0, options.scopeNodeId ?? null, needle, ...nodeTypes, limit, offset,
+    options.includeArchived ? 1 : 0, options.scopeNodeId ?? null, ...nodeTypes, needle, limit, offset,
   ));
 }
 

@@ -177,7 +177,8 @@ export default function NodeDetailScreen() {
       if (selection.canceled) return;
       const asset = selection.assets[0];
       if (!asset) throw new Error("No file was selected.");
-      const fileInfo = typeof asset.size === "number" ? asset.size : (await FileSystem.getInfoAsync(asset.uri)).size;
+      const picked = typeof asset.size === "number" ? null : await FileSystem.getInfoAsync(asset.uri);
+      const fileInfo = picked ? (picked.exists ? picked.size : undefined) : asset.size;
       if (typeof fileInfo !== "number") throw new Error("Could not determine the selected file size.");
       if (fileInfo > 5 * 1024 * 1024) throw new Error("Attachments must be 5 MB or smaller.");
       const contentBase64 = await FileSystem.readAsStringAsync(asset.uri, {
