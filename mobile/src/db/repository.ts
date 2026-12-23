@@ -1349,6 +1349,58 @@ export async function transitionLocalSession(
   });
 }
 
+export interface Checkpoint { id: string; title: string; created_at: string; completed_at: string | null; }
+
+export async function addCheckpoint(db: SQLiteDatabase, nodeId: string, title: string): Promise<string> {
+  const clean = title.trim();
+  if (!clean) throw new Error("Give the checkpoint a title.");
+  const id = uuid();
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const node = await transaction.getFirstAsync<{ id: string }>(
+      "SELECT id FROM memory_nodes WHERE id = ? AND status <> 'archived'", nodeId,
+    );
+    if (!node) throw new Error("Active item not found.");
+    await transaction.runAsync(
+      "INSERT INTO node_checkpoints (id, node_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+      id, nodeId, clean, timestamp, timestamp,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "checkpoint", entityId: id, operation: "create",
+      payload: { id, nodeId, title: clean }, eventType: "checkpoint_added", occurredAt: timestamp, nodeId,
+    });
+  });
+  return id;
+}
+
+export async function changeCheckpoint(db: SQLiteDatabase, checkpointId: string, action: "complete" | "reopen" | "remove"): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const row = await transaction.getFirstAsync<{ node_id: string; title: string }>(
+      "SELECT node_id, title FROM node_checkpoints WHERE id = ? AND removed_at IS NULL", checkpointId,
+    );
+    if (!row) throw new Error("Checkpoint not found.");
+    const column = action === "remove" ? "removed_at" : "completed_at";
+    await transaction.runAsync(
+      `UPDATE node_checkpoints SET ${column} = ?, updated_at = ? WHERE id = ?`,
+      action === "reopen" ? null : timestamp, timestamp, checkpointId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "checkpoint", entityId: checkpointId, operation: "transition",
+      payload: { id: checkpointId, nodeId: row.node_id, title: row.title, action },
+      eventType: `checkpoint_${action === "complete" ? "completed" : action === "reopen" ? "reopened" : "removed"}`,
+      occurredAt: timestamp, nodeId: row.node_id,
+    });
+  });
+}
+
+export async function listCheckpoints(db: SQLiteDatabase, nodeId: string): Promise<Checkpoint[]> {
+  return withLocalDatabaseLock(async () => db.getAllAsync<Checkpoint>(
+    "SELECT id, title, created_at, completed_at FROM node_checkpoints WHERE node_id = ? AND removed_at IS NULL ORDER BY completed_at IS NOT NULL, created_at, id",
+    nodeId,
+  ));
+}
+
 export async function createInboxItem(db: SQLiteDatabase, title: string, body?: string): Promise<void> {
   const clean = title.trim();
   if (!clean) throw new Error("Give the capture a title.");

@@ -7,6 +7,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { archiveNode, createNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, setTaskStatus, transitionLocalSession, updateLocalSessionContextNote, updateNode, addNodeAttachment, listNodeAttachments, getNodeAttachmentData, deleteNodeAttachment, type LocalNodeAttachment, type LocalRelationship, type TaskStatus } from "../../src/db/repository";
 import { canContain, type TrackingSession } from "@perosna/domain";
+import { Checkpoints } from "../../src/components/Checkpoints";
 import { Breadcrumbs, ChildList, MoveControl } from "../../src/components/Hierarchy";
 
 type NodeRecord = { id: string; node_type: string; title: string; description: string | null; properties_json: string; status: string; created_at: string; updated_at: string };
@@ -326,7 +327,7 @@ export default function NodeDetailScreen() {
         <TextInput value={reentryNote} onChangeText={setReentryNote} multiline style={styles.bodyInput} placeholder="What were you exploring? What should you do or read next?" placeholderTextColor="#77757D" />
         <Text style={styles.label}>NEXT STEP</Text>
         <TextInput value={nextStep} onChangeText={setNextStep} multiline style={styles.bodyInput} placeholder="The next concrete action…" placeholderTextColor="#77757D" />
-        <Text style={styles.label}>CHECKPOINT / SUCCESS CRITERION</Text>
+        <Text style={styles.label}>DONE WHEN</Text>
         <TextInput value={checkpoint} onChangeText={setCheckpoint} multiline style={styles.bodyInput} placeholder="What should be true when this is done?" placeholderTextColor="#77757D" />
         {["task", "action"].includes(node.node_type) ? <>
           <Text style={styles.label}>PRIORITY</Text>
@@ -442,7 +443,7 @@ export default function NodeDetailScreen() {
           <Text style={styles.sectionTitle}>Where you left off</Text>
           {reentryNote ? <Text style={styles.body}>{reentryNote}</Text> : <Text style={styles.muted}>Add a short re-entry note while editing to remember the next step.</Text>}
           {nextStep ? <><Text style={styles.contextMeta}>NEXT STEP</Text><Text style={styles.body}>{nextStep}</Text></> : null}
-          {checkpoint ? <><Text style={styles.contextMeta}>CHECKPOINT</Text><Text style={styles.body}>{checkpoint}</Text></> : null}
+          {checkpoint ? <><Text style={styles.contextMeta}>DONE WHEN</Text><Text style={styles.body}>{checkpoint}</Text></> : null}
           {latestSession ? <>
             <Text style={styles.contextMeta}>Last session · {latestSession.status.toUpperCase()} · {new Date(latestSession.startedAt).toLocaleString()}</Text>
             <Text style={styles.contextMeta}>{formatSessionDuration(latestSession, nowMs)} recorded</Text>
@@ -456,6 +457,7 @@ export default function NodeDetailScreen() {
             {latestSession.status === "paused" ? <Pressable onPress={() => void resumeLastSession()} style={styles.secondary}><Text style={styles.secondaryText}>Resume previous session</Text></Pressable> : null}
           </> : <Text style={styles.contextMeta}>No tracking sessions recorded for this item yet.</Text>}
         </View>
+        <Checkpoints key={node.id} nodeId={node.id} archived={node.status === "archived"} />
         <View style={styles.actions}>
           {node.status === "active" ? <>
             <Pressable onPress={() => setEditing(true)} style={styles.primary}><Text style={styles.primaryText}>Edit item</Text></Pressable>
