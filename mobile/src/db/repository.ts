@@ -276,10 +276,11 @@ async function attachCorrections(
     correctedAt: row.corrected_at,
   }));
   const timestamp = now();
+  const threshold = await readInactivityThreshold(db);
   return sessions.map((session) => ({
     ...session,
     segments: effectiveTrackingSegments(session, corrections),
-    inactivityReviewRecommended: isInactivityReviewRecommended(session, timestamp, 3600),
+    inactivityReviewRecommended: isInactivityReviewRecommended(session, timestamp, threshold),
   }));
 }
 
@@ -1642,6 +1643,91 @@ export async function correctLocalSession(
       id: uuid(), entityType: 'tracking_session', eventEntityType: 'session', entityId: sessionId, operation: 'correction',
       payload: { ...result.correction, previousFocusGroupId: row.focus_group_id }, eventType: 'session_corrected',
       occurredAt: result.correction.correctedAt, nodeId: result.session.nodeId, sessionId,
+    });
+  });
+}
+
+export const DEFAULT_INACTIVITY_SECONDS = 3600;
+
+async function readInactivityThreshold(db: SQLiteDatabase): Promise<number> {
+  const row = await db.getFirstAsync<{ seconds: number | null }>(
+    "SELECT inactivity_threshold_seconds AS seconds FROM user_tracking_state WHERE user_id = 'local-user'",
+  );
+  return row?.seconds ?? DEFAULT_INACTIVITY_SECONDS;
+}
+
+export async function getInactivityThreshold(db: SQLiteDatabase): Promise<number> {
+  return withLocalDatabaseLock(async () => readInactivityThreshold(db));
+}
+
+export async function setInactivityThreshold(db: SQLiteDatabase, seconds: number): Promise<void> {
+  if (!Number.isInteger(seconds) || seconds < 60) throw new Error("The review threshold must be at least one minute.");
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    await transaction.runAsync(
+      "UPDATE user_tracking_state SET inactivity_threshold_seconds = ?, revision = revision + 1, updated_at = ? WHERE user_id = 'local-user'",
+      seconds, timestamp,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "tracking_settings", entityId: "local-user", operation: "update",
+      payload: { inactivityThresholdSeconds: seconds }, eventType: "inactivity_threshold_changed", occurredAt: timestamp,
+    });
+  });
+}
+
+/** A persistent background session is never flagged for inactivity review. */
+export async function setPersistentBackground(db: SQLiteDatabase, sessionId: string, persistent: boolean): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const result = await transaction.runAsync(
+      "UPDATE tracking_sessions SET persistent_background = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND status <> 'completed'",
+      persistent ? 1 : 0, timestamp, sessionId,
+    );
+    if (!result.changes) throw new Error("Open session not found.");
+    await appendChange(transaction, {
+      id: uuid(), entityType: "tracking_session", eventEntityType: "session", entityId: sessionId, operation: "update",
+      payload: { id: sessionId, persistentBackground: persistent }, eventType: "session_exemption_changed",
+      occurredAt: timestamp, sessionId,
+    });
+  });
+}
+
+/** Adds a focus session to the open group, or removes it (groupId null). History is kept. */
+export async function setSessionFocusGroup(db: SQLiteDatabase, sessionId: string, groupId: string | null): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const session = await transaction.getFirstAsync<{ status: string; focus_group_id: string | null }>(
+      "SELECT status, focus_group_id FROM tracking_sessions WHERE id = ?", sessionId,
+    );
+    if (!session || session.status === "completed") throw new Error("Open session not found.");
+    if (session.focus_group_id === groupId) return;
+    if (groupId) {
+      if (session.status !== "focus") throw new Error("Only Focus sessions can join a focus group.");
+      const group = await transaction.getFirstAsync<{ id: string }>(
+        "SELECT id FROM tracking_focus_groups WHERE id = ? AND ended_at IS NULL", groupId,
+      );
+      if (!group) throw new Error("Open focus group not found.");
+    }
+    await transaction.runAsync(
+      "UPDATE tracking_focus_group_memberships SET left_at = ? WHERE session_id = ? AND left_at IS NULL",
+      timestamp, sessionId,
+    );
+    if (groupId) {
+      await transaction.runAsync(
+        "INSERT INTO tracking_focus_group_memberships (id, focus_group_id, session_id, joined_at) VALUES (?, ?, ?, ?)",
+        uuid(), groupId, sessionId, timestamp,
+      );
+    }
+    await transaction.runAsync(
+      "UPDATE tracking_sessions SET focus_group_id = ?, revision = revision + 1, updated_at = ? WHERE id = ?",
+      groupId, timestamp, sessionId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "focus_group", eventEntityType: "focus_group",
+      entityId: groupId ?? session.focus_group_id!, operation: "transition",
+      payload: { sessionIds: [sessionId] },
+      eventType: groupId ? "focus_group_members_added" : "focus_group_members_removed",
+      occurredAt: timestamp, sessionId,
     });
   });
 }

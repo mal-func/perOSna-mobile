@@ -9,7 +9,7 @@ vi.mock("expo-crypto", () => ({
 }));
 
 import { exportEncryptedLocalBackup, exportLocalBackup, importLocalBackup, verifyEncryptedBackup } from "./backup";
-import { DATABASE_VERSION, INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7 } from "./schema";
+import { DATABASE_VERSION, INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8 } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
 
 const require = createRequire(import.meta.url);
@@ -23,7 +23,7 @@ afterEach(() => open.splice(0).forEach((db) => db.close()));
 /** foreignKeys=false mimics the separate connection used by exclusive transactions on a device. */
 function createDatabase(foreignKeys = false) {
   const raw = new SQL.Database();
-  [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7].forEach((sql) => raw.exec(sql));
+  [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8].forEach((sql) => raw.exec(sql));
   raw.exec(`PRAGMA foreign_keys = ${foreignKeys ? "ON" : "OFF"}`);
   const db = new RealSQLiteAdapter(raw);
   open.push(db);

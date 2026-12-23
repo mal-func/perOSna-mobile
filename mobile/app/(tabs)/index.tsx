@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TrackingFocusGroup, TrackingMetrics, TrackingSession, TaskOccurrence } from "@perosna/domain";
-import { closeLocalFocusGroup, createLocalFocusGroup, getCurrentFocusGroup, getTodayTrackingMetrics, listCurrentSessions, listExploreAreas, listLocalOccurrences, listLocalSchedules, reviewLocalSession, transitionLocalSession } from "../../src/db/repository";
+import { closeLocalFocusGroup, createLocalFocusGroup, getCurrentFocusGroup, getTodayTrackingMetrics, listCurrentSessions, listExploreAreas, listLocalOccurrences, listLocalSchedules, reviewLocalSession, transitionLocalSession, getInactivityThreshold, setInactivityThreshold, setPersistentBackground, setSessionFocusGroup } from "../../src/db/repository";
 
 function formatDuration(seconds: number): string {
   const hours = Math.floor(seconds / 3600);
@@ -32,11 +32,17 @@ function SessionCard({
   session,
   onTransition,
   onReview,
+  onGroup,
+  onExempt,
+  openGroupId,
   nowMs,
 }: {
   session: TrackingSession;
   onTransition: (session: TrackingSession, action: "pause" | "resume" | "complete" | "set-focus" | "set-background") => void;
   onReview: (session: TrackingSession) => void;
+  onGroup: (session: TrackingSession, groupId: string | null) => void;
+  onExempt: (session: TrackingSession) => void;
+  openGroupId: string | null;
   nowMs: number;
 }) {
   const elapsedSeconds = session.segments.reduce((total, segment) => {
@@ -71,6 +77,14 @@ function SessionCard({
           <ActionButton label="Resume focus" onPress={() => onTransition(session, "resume")} />
         )}
         <ActionButton label="Complete" subtle onPress={() => onTransition(session, "complete")} />
+        {session.focusGroupId ? (
+          <ActionButton label="Leave group" subtle onPress={() => onGroup(session, null)} />
+        ) : openGroupId && session.status === "focus" ? (
+          <ActionButton label="Join group" subtle onPress={() => onGroup(session, openGroupId)} />
+        ) : null}
+        {session.status === "background" ? (
+          <ActionButton label={session.persistentBackground ? "Allow reminders to review" : "Long-running: don’t flag"} subtle onPress={() => onExempt(session)} />
+        ) : null}
         {session.inactivityReviewRecommended ? (
           <ActionButton label="Still active" subtle onPress={() => onReview(session)} />
         ) : null}
@@ -110,6 +124,7 @@ export default function HomeScreen() {
   const [todayPlan, setTodayPlan] = useState<Array<{ id: string; title: string; time: string; status: string }>>([]);
   const [activeAreas, setActiveAreas] = useState<Array<{ id: string; title: string; activityCount: number; sessionCount: number; lastActivityAt: string | null }>>([]);
   const [error, setError] = useState<string | null>(null);
+  const [threshold, setThreshold] = useState(3600);
 
   const refresh = useCallback(async () => {
     try {
@@ -140,6 +155,7 @@ export default function HomeScreen() {
       const combined = [...scheduleItems, ...occurrenceItems].sort((a, b) => a.time.localeCompare(b.time));
       setTodayPlan(combined.slice(0, 6));
       setActiveAreas(areas.slice(0, 4).map((area) => ({ id: area.id, title: area.title, activityCount: area.activities.length, sessionCount: area.sessionCount, lastActivityAt: area.lastActivityAt })));
+      setThreshold(await getInactivityThreshold(db));
       setSessions(nextSessions);
       setFocusGroup(nextGroup);
       setMetrics(todayMetrics);
@@ -186,6 +202,20 @@ export default function HomeScreen() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not record the inactivity review.");
     }
+  };
+
+  const change = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update tracking.");
+    }
+  };
+  const groupProps = {
+    openGroupId: focusGroup?.id ?? null,
+    onGroup: (session: TrackingSession, groupId: string | null) => void change(() => setSessionFocusGroup(db, session.id, groupId)),
+    onExempt: (session: TrackingSession) => void change(() => setPersistentBackground(db, session.id, !session.persistentBackground)),
   };
 
   const focused = sessions.filter((session) => session.status === "focus");
@@ -287,20 +317,26 @@ export default function HomeScreen() {
 
       <SectionTitle title="Focus" count={focused.length} />
       {focused.length ? focused.map((session) => (
-        <SessionCard key={session.id} session={session} nowMs={nowMs} onTransition={transition} onReview={review} />
+        <SessionCard {...groupProps} key={session.id} session={session} nowMs={nowMs} onTransition={transition} onReview={review} />
       )) : <EmptyText text="No active focus sessions." />}
 
       <SectionTitle title="Background" count={background.length} />
       {background.length ? background.map((session) => (
-        <SessionCard key={session.id} session={session} nowMs={nowMs} onTransition={transition} onReview={review} />
+        <SessionCard {...groupProps} key={session.id} session={session} nowMs={nowMs} onTransition={transition} onReview={review} />
       )) : <EmptyText text="No background sessions." />}
 
       <SectionTitle title="Paused" count={paused.length} />
       {paused.length ? paused.map((session) => (
-        <SessionCard key={session.id} session={session} nowMs={nowMs} onTransition={transition} onReview={review} />
+        <SessionCard {...groupProps} key={session.id} session={session} nowMs={nowMs} onTransition={transition} onReview={review} />
       )) : <EmptyText text="No paused sessions." />}
 
       <Text style={styles.hint}>Start tracking from an activity in Explore. Sessions are stored on this device.</Text>
+      <Text style={styles.groupLabel}>ASK IF I’M STILL ACTIVE AFTER</Text>
+      <View style={styles.actions}>
+        {([[1800, "30 min"], [3600, "1 hour"], [7200, "2 hours"], [14400, "4 hours"]] as const).map(([seconds, label]) => (
+          <ActionButton key={seconds} label={threshold === seconds ? `✓ ${label}` : label} subtle={threshold !== seconds} onPress={() => void change(() => setInactivityThreshold(db, seconds))} />
+        ))}
+      </View>
     </ScrollView>
   );
 }

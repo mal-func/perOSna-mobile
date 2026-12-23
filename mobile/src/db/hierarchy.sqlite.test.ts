@@ -15,7 +15,7 @@ import {
   createInboxItem, listInboxItems, updateRelationship, archiveNode, updateNode, setTaskStatus, setTaskStatusBulk,
   getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes, searchLocalNodes, createLocalSchedule, listLocalSchedules, updateLocalSchedule, listWorkspaceNodes, listLocalMilestones, startLocalSession, updateLocalSessionContextNote, addNodeAttachment, listNodeAttachments, getNodeAttachmentData, deleteNodeAttachment,
 } from "./repository";
-import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7 } from "./schema";
+import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8 } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
 
 const require = createRequire(import.meta.url);
@@ -26,7 +26,7 @@ beforeAll(async () => {
 });
 afterEach(() => open.splice(0).forEach((db) => db.close()));
 
-function createDatabase(migrations = [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7]) {
+function createDatabase(migrations = [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8]) {
   const raw = new SQL.Database();
   migrations.forEach((sql) => raw.exec(sql));
   const db = new RealSQLiteAdapter(raw);
@@ -121,6 +121,7 @@ describe("hierarchy integrity", () => {
     db.raw.exec(MIGRATION_5);
     db.raw.exec(MIGRATION_6);
     db.raw.exec(MIGRATION_7);
+    db.raw.exec(MIGRATION_8);
     expect(db.count("memory_relationships")).toBe(2);
   });
 

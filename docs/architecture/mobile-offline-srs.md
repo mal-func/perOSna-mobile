@@ -541,7 +541,7 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 | Schema migrations and transaction checks | Implemented; v6 migration tests added but unverified | GitHub Actions runner allocation is blocking execution; native device upgrade test pending |
 | Inbox capture/conversion | Implemented; data layer tested | Native end-to-end test pending |
 | Concurrent Focus/Background tracking | Implemented; domain tests pass | Physical lifecycle test pending |
-| Focus groups and inactivity review | Implemented | Device verification pending |
+| Focus groups and inactivity review | Implemented; repository behaviour automated-tested (configurable threshold, background exemption, join and leave) | Device verification pending; past-group browsing screen not built |
 | Historical corrections and metrics | Implemented; domain tests pass | Usability verification pending |
 | Actual/Planned timeline and calendar | Implemented | Verify date/time edge cases |
 | Recurrence engine and local materialization | Implemented; domain tests pass | Native timezone/reschedule tests pending |

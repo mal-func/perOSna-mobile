@@ -1,4 +1,4 @@
-export const DATABASE_VERSION = 7;
+export const DATABASE_VERSION = 8;
 
 export const INITIAL_SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -461,4 +461,12 @@ CREATE INDEX IF NOT EXISTS idx_node_checkpoints_node
   ON node_checkpoints(node_id, created_at);
 
 PRAGMA user_version = 7;
+`;
+
+// NULL means the default threshold.
+export const MIGRATION_8 = `
+ALTER TABLE user_tracking_state ADD COLUMN inactivity_threshold_seconds INTEGER
+  CHECK (inactivity_threshold_seconds IS NULL OR inactivity_threshold_seconds >= 60);
+
+PRAGMA user_version = 8;
 `;

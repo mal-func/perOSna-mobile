@@ -139,11 +139,13 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
       // blanks so the user's tracking-start boundary survives a restore.
       if (table === "user_tracking_state") {
         for (const row of rows) {
-          if (row.tracking_started_at === null || row.tracking_started_at === undefined) continue;
-          await transaction.runAsync(
-            "UPDATE user_tracking_state SET tracking_started_at = ? WHERE user_id = ? AND tracking_started_at IS NULL",
-            row.tracking_started_at, row.user_id ?? "local-user",
-          );
+          for (const column of ["tracking_started_at", "inactivity_threshold_seconds"]) {
+            if (row[column] === null || row[column] === undefined) continue;
+            await transaction.runAsync(
+              `UPDATE user_tracking_state SET ${column} = ? WHERE user_id = ? AND ${column} IS NULL`,
+              row[column]!, row.user_id ?? "local-user",
+            );
+          }
         }
       }
     }
