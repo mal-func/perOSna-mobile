@@ -15,6 +15,7 @@ export function HierarchyRow({ item, onPress }: { item: HierarchyItem; onPress: 
         <Text style={styles.rowTitle}>{item.title}</Text>
         <Text style={styles.meta}>
           {typeLabel(item.node_type)}
+          {item.completed_at ? " · completed" : ""}
           {item.status !== "active" ? ` · ${item.status}` : ""}
           {item.child_count ? ` · ${item.child_count} inside` : ""}
         </Text>

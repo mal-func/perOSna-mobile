@@ -441,10 +441,181 @@ export async function listParentCandidates(
   ));
 }
 
-export interface HierarchyItem { id: string; title: string; node_type: string; status: string; child_count: number; }
+export const COMPLETABLE_TYPES = ["task", "action", "activity"];
+
+function parseProperties(json: string | null | undefined): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(json || "{}");
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+  throw new Error("This item's stored properties are invalid; refusing to overwrite them.");
+}
+
+/** Read-modify-write of an item's properties, recorded in history. */
+async function changeProperties(
+  db: SQLiteDatabase,
+  nodeId: string,
+  eventType: string,
+  change: (properties: Record<string, unknown>, node: { node_type: string }, timestamp: string) => void,
+): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const node = await transaction.getFirstAsync<{ node_type: string; title: string; status: string; properties_json: string }>(
+      "SELECT node_type, title, status, properties_json FROM memory_nodes WHERE id = ?", nodeId,
+    );
+    if (!node || node.status === "archived") throw new Error("Active item not found.");
+    const properties = parseProperties(node.properties_json);
+    change(properties, node, timestamp);
+    await transaction.runAsync(
+      "UPDATE memory_nodes SET properties_json = ?, updated_at = ? WHERE id = ?",
+      JSON.stringify(properties), timestamp, nodeId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "node", entityId: nodeId, operation: "update",
+      payload: { id: nodeId, nodeType: node.node_type, title: node.title, properties },
+      eventType, occurredAt: timestamp, nodeId,
+    });
+  });
+}
+
+/** Completion is separate from archiving: a completed item stays visible. */
+export async function setNodeCompleted(db: SQLiteDatabase, nodeId: string, completed: boolean): Promise<void> {
+  await changeProperties(db, nodeId, completed ? "node_completed" : "node_reopened", (properties, node, timestamp) => {
+    if (!COMPLETABLE_TYPES.includes(node.node_type)) throw new Error("Only tasks, actions and activities can be completed.");
+    if (Boolean(properties.completedAt) === completed) throw new Error(completed ? "This is already completed." : "This is not completed.");
+    if (completed) properties.completedAt = timestamp;
+    else delete properties.completedAt;
+  });
+}
+
+/** Saves the re-entry note or next step. A field that is not passed is left alone. */
+export async function updateNodeContext(
+  db: SQLiteDatabase,
+  nodeId: string,
+  context: { reentryNote?: string; nextStep?: string },
+): Promise<void> {
+  const eventType = context.nextStep !== undefined ? "next_step_updated" : "context_recorded";
+  await changeProperties(db, nodeId, eventType, (properties) => {
+    for (const key of ["reentryNote", "nextStep"] as const) {
+      const value = context[key];
+      if (value === undefined) continue;
+      if (value.trim()) properties[key] = value.trim();
+      else delete properties[key];
+    }
+  });
+}
+
+export interface Checkpoint { id: string; title: string; created_at: string; completed_at: string | null; }
+
+export async function addCheckpoint(db: SQLiteDatabase, nodeId: string, title: string): Promise<string> {
+  const clean = title.trim();
+  if (!clean) throw new Error("Give the checkpoint a title.");
+  const id = uuid();
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const node = await transaction.getFirstAsync<{ id: string }>(
+      "SELECT id FROM memory_nodes WHERE id = ? AND status <> 'archived'", nodeId,
+    );
+    if (!node) throw new Error("Active item not found.");
+    await transaction.runAsync(
+      "INSERT INTO node_checkpoints (id, node_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+      id, nodeId, clean, timestamp, timestamp,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "checkpoint", entityId: id, operation: "create",
+      payload: { id, nodeId, title: clean }, eventType: "checkpoint_added", occurredAt: timestamp, nodeId,
+    });
+  });
+  return id;
+}
+
+export async function changeCheckpoint(db: SQLiteDatabase, checkpointId: string, action: "complete" | "reopen" | "remove"): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const row = await transaction.getFirstAsync<{ node_id: string; title: string }>(
+      "SELECT node_id, title FROM node_checkpoints WHERE id = ? AND removed_at IS NULL", checkpointId,
+    );
+    if (!row) throw new Error("Checkpoint not found.");
+    const column = action === "remove" ? "removed_at" : "completed_at";
+    await transaction.runAsync(
+      `UPDATE node_checkpoints SET ${column} = ?, updated_at = ? WHERE id = ?`,
+      action === "reopen" ? null : timestamp, timestamp, checkpointId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "checkpoint", entityId: checkpointId, operation: "transition",
+      payload: { id: checkpointId, nodeId: row.node_id, title: row.title, action },
+      eventType: `checkpoint_${action === "complete" ? "completed" : action === "reopen" ? "reopened" : "removed"}`,
+      occurredAt: timestamp, nodeId: row.node_id,
+    });
+  });
+}
+
+/** Everything needed to pick a pursuit back up. Totals use corrected intervals. */
+export async function getResumption(db: SQLiteDatabase, nodeId: string) {
+  return withLocalDatabaseLock(async () => {
+    const node = await db.getFirstAsync<{ node_type: string; properties_json: string }>(
+      "SELECT node_type, properties_json FROM memory_nodes WHERE id = ?", nodeId,
+    );
+    if (!node) return null;
+    let properties: Record<string, unknown> = {};
+    try { properties = parseProperties(node.properties_json); } catch { /* keep the item usable */ }
+    const text = (key: string) => typeof properties[key] === "string" ? properties[key] as string : "";
+
+    const rows = await db.getAllAsync<SessionRow>(
+      `SELECT id, node_id, title, status, started_at, ended_at, current_state_since, focus_group_id, persistent_background, inactivity_reviewed_at
+         FROM tracking_sessions WHERE node_id = ? ORDER BY started_at DESC`, nodeId,
+    );
+    const segments = await db.getAllAsync<SegmentRow>(
+      `SELECT g.id, g.session_id, g.mode, g.started_at, g.ended_at FROM tracking_session_segments g
+         JOIN tracking_sessions s ON s.id = g.session_id WHERE s.node_id = ? ORDER BY g.started_at`, nodeId,
+    );
+    const sessions = await attachCorrections(db, rows.map((row) => mapSession(row, segments)));
+    const effective = sessions.flatMap((session) => session.segments);
+    const at = now();
+    const from = effective.reduce((earliest, segment) => segment.startedAt < earliest ? segment.startedAt : earliest, at);
+    const metrics = calculateTrackingMetrics(effective, { from, to: at, trackingStartedAt: null });
+    const lastActivityAt = effective.reduce<string | null>((latest, segment) => {
+      const end = segment.endedAt ?? at;
+      return !latest || end > latest ? end : latest;
+    }, null);
+
+    const tasks = await db.getAllAsync<HierarchyItem>(
+      `SELECT ${HIERARCHY_ITEM_COLUMNS} FROM memory_hierarchy_edges e
+         JOIN memory_nodes n ON n.id = e.child_id
+        WHERE e.parent_id = ? AND n.node_type IN ('task', 'action') AND n.status <> 'archived'
+        ORDER BY completed_at IS NOT NULL, n.title COLLATE NOCASE`, nodeId,
+    );
+    // Linked items from either direction, including hierarchy children.
+    const linked = await db.getAllAsync<{ id: string; title: string; node_type: string }>(
+      `SELECT DISTINCT n.id, n.title, n.node_type FROM memory_relationships r
+         JOIN memory_nodes n ON n.id = CASE WHEN r.source_id = ? THEN r.target_id ELSE r.source_id END
+        WHERE (r.source_id = ? OR r.target_id = ?) AND n.status <> 'archived'
+          AND n.node_type IN ('resource', 'artifact', 'note', 'idea', 'person', 'project')
+        ORDER BY n.title COLLATE NOCASE`, nodeId, nodeId, nodeId,
+    );
+    const checkpoints = await db.getAllAsync<Checkpoint>(
+      "SELECT id, title, created_at, completed_at FROM node_checkpoints WHERE node_id = ? AND removed_at IS NULL ORDER BY completed_at IS NOT NULL, created_at, id",
+      nodeId,
+    );
+    return {
+      nodeType: node.node_type,
+      reentryNote: text("reentryNote"),
+      nextStep: text("nextStep"),
+      completedAt: text("completedAt") || null,
+      lastActivityAt,
+      focusSeconds: metrics.focusSeconds,
+      backgroundSeconds: metrics.backgroundSeconds,
+      recentSessions: sessions.slice(0, 5),
+      tasks,
+      linked,
+      checkpoints,
+    };
+  });
+}
+
+export interface HierarchyItem { id: string; title: string; node_type: string; status: string; child_count: number; completed_at: string | null; }
 
 const HIERARCHY_ITEM_COLUMNS = `n.id, n.title, n.node_type, n.status,
-  (SELECT COUNT(*) FROM memory_hierarchy_edges c WHERE c.parent_id = n.id) AS child_count`;
+  (SELECT COUNT(*) FROM memory_hierarchy_edges c WHERE c.parent_id = n.id) AS child_count,
+  CASE WHEN json_valid(n.properties_json) THEN json_extract(n.properties_json, '$.completedAt') END AS completed_at`;
 const escapeLike = (value: string) => `%${value.trim().replace(/[\\%_]/g, "\\$&")}%`;
 
 /** Ancestors from the root down. Stops rather than guessing if legacy data has several parents or a loop. */
@@ -593,8 +764,10 @@ export async function updateNode(
     } catch {
       throw new Error("This item's stored properties are invalid; refusing to overwrite them.");
     }
-    if (reentryNote) properties.reentryNote = reentryNote;
-    else delete properties.reentryNote;
+    if (changes.reentryNote !== undefined) {
+      if (reentryNote) properties.reentryNote = reentryNote;
+      else delete properties.reentryNote;
+    }
     const propertiesJson = JSON.stringify(properties);
     await transaction.runAsync(
       "UPDATE memory_nodes SET title = ?, description = ?, properties_json = ?, updated_at = ? WHERE id = ? AND status = 'active'",

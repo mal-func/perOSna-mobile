@@ -1,4 +1,4 @@
-export const DATABASE_VERSION = 5;
+export const DATABASE_VERSION = 6;
 
 export const INITIAL_SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -421,4 +421,22 @@ BEGIN
 END;
 
 PRAGMA user_version = 5;
+`;
+
+export const MIGRATION_6 = `
+CREATE TABLE IF NOT EXISTS node_checkpoints (
+  id TEXT PRIMARY KEY NOT NULL,
+  owner_id TEXT NOT NULL DEFAULT 'local-user',
+  node_id TEXT NOT NULL REFERENCES memory_nodes(id) ON DELETE CASCADE,
+  title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  completed_at TEXT,
+  removed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_node_checkpoints_node
+  ON node_checkpoints(node_id, created_at);
+
+PRAGMA user_version = 6;
 `;

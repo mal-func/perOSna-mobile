@@ -1,39 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { archiveNode, createNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, transitionLocalSession, updateNode, type LocalRelationship } from "../../src/db/repository";
 import { canContain, type TrackingSession } from "@perosna/domain";
 import { Breadcrumbs, ChildList, MoveControl } from "../../src/components/Hierarchy";
+import { ResumptionPanel } from "../../src/components/Resumption";
 
 type NodeRecord = { id: string; node_type: string; title: string; description: string | null; properties_json: string; status: string; created_at: string; updated_at: string };
 type RecentEvent = { id: string; event_type: string; occurred_at: string };
 const CHILD_TYPES = ["subject", "pursuit", "project", "activity", "task", "action", "topic", "chapter", "note", "idea", "resource"];
 const childTypesFor = (parentType: string) => CHILD_TYPES.filter((type) => canContain(parentType, type));
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
-function readReentryNote(propertiesJson: string): string {
-  try {
-    const value: unknown = JSON.parse(propertiesJson || "{}");
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      const note = (value as Record<string, unknown>).reentryNote;
-      return typeof note === "string" ? note : "";
-    }
-  } catch {
-    // Keep the rest of the node usable even if legacy properties are malformed.
-  }
-  return "";
-}
-function formatSessionDuration(session: TrackingSession, nowMs: number): string {
-  const seconds = session.segments.reduce((total, segment) => {
-    const start = Date.parse(segment.startedAt);
-    const end = segment.endedAt ? Date.parse(segment.endedAt) : nowMs;
-    return total + (Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, (end - start) / 1000) : 0);
-  }, 0);
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
-}
-
 export default function NodeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -41,21 +19,14 @@ export default function NodeDetailScreen() {
   const [node, setNode] = useState<NodeRecord | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [reentryNote, setReentryNote] = useState("");
   const [relationships, setRelationships] = useState<LocalRelationship[]>([]);
   const [latestSession, setLatestSession] = useState<TrackingSession | null>(null);
   const [recentEvents, setRecentEvents] = useState<RecentEvent[]>([]);
   const [childTitle, setChildTitle] = useState("");
   const [childType, setChildType] = useState("task");
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   const refresh = useCallback(async () => {
     const [record, sessions, events] = await Promise.all([
@@ -75,7 +46,6 @@ export default function NodeDetailScreen() {
     if (record) {
       setTitle(record.title);
       setDescription(record.description ?? "");
-      setReentryNote(readReentryNote(record.properties_json));
       setRelationships(await listNodeRelationships(db, record.id));
       setLatestSession(sessions.find((session) => session.nodeId === record.id) ?? null);
       setRecentEvents(events);
@@ -85,7 +55,7 @@ export default function NodeDetailScreen() {
 
   const save = async () => {
     try {
-      await updateNode(db, id, { title, description, reentryNote });
+      await updateNode(db, id, { title, description });
       setEditing(false);
       setMessage("Changes saved locally.");
       setError(null);
@@ -170,11 +140,9 @@ export default function NodeDetailScreen() {
         <TextInput value={title} onChangeText={setTitle} style={styles.titleInput} placeholder="Title" placeholderTextColor="#77757D" />
         <Text style={styles.label}>DESCRIPTION / CONTENT</Text>
         <TextInput value={description} onChangeText={setDescription} multiline style={styles.bodyInput} placeholder="Add context, notes or details…" placeholderTextColor="#77757D" />
-        <Text style={styles.label}>WHERE YOU LEFT OFF · RE-ENTRY NOTE</Text>
-        <TextInput value={reentryNote} onChangeText={setReentryNote} multiline style={styles.bodyInput} placeholder="What were you exploring? What should you do or read next?" placeholderTextColor="#77757D" />
         <View style={styles.actions}>
           <Pressable onPress={() => void save()} style={styles.primary}><Text style={styles.primaryText}>Save changes</Text></Pressable>
-          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); setReentryNote(readReentryNote(node.properties_json)); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
+          <Pressable onPress={() => { setEditing(false); setTitle(node.title); setDescription(node.description ?? ""); }} style={styles.secondary}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
         </View>
       </> : <>
         <Text style={styles.heading}>{node.title}</Text>
@@ -182,15 +150,8 @@ export default function NodeDetailScreen() {
         {node.status === "active" ? <View style={styles.actions}>
           <Pressable onPress={() => void startFocus()} style={styles.primary}><Text style={styles.primaryText}>Start focus</Text></Pressable>
         </View> : null}
-        <View style={styles.contextCard}>
-          <Text style={styles.sectionTitle}>Where you left off</Text>
-          {reentryNote ? <Text style={styles.body}>{reentryNote}</Text> : <Text style={styles.muted}>Add a short re-entry note while editing to remember the next step.</Text>}
-          {latestSession ? <>
-            <Text style={styles.contextMeta}>Last session · {latestSession.status.toUpperCase()} · {new Date(latestSession.startedAt).toLocaleString()}</Text>
-            <Text style={styles.contextMeta}>{formatSessionDuration(latestSession, nowMs)} recorded</Text>
-            {latestSession.status === "paused" ? <Pressable onPress={() => void resumeLastSession()} style={styles.secondary}><Text style={styles.secondaryText}>Resume previous session</Text></Pressable> : null}
-          </> : <Text style={styles.contextMeta}>No tracking sessions recorded for this item yet.</Text>}
-        </View>
+        {latestSession?.status === "paused" ? <Pressable onPress={() => void resumeLastSession()} style={styles.secondary}><Text style={styles.secondaryText}>Resume previous session</Text></Pressable> : null}
+        <ResumptionPanel nodeId={node.id} archived={node.status === "archived"} refreshKey={relationships} onChanged={() => void refresh()} />
         <View style={styles.actions}>
           {node.status === "active" ? <>
             <Pressable onPress={() => setEditing(true)} style={styles.primary}><Text style={styles.primaryText}>Edit item</Text></Pressable>

@@ -15,7 +15,7 @@ import {
   createInboxItem, listInboxItems, updateRelationship, archiveNode,
   getBreadcrumbs, listChildren, listUnfiled, listLibraryNodes,
 } from "./repository";
-import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5 } from "./schema";
+import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6 } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
 
 const require = createRequire(import.meta.url);
@@ -26,7 +26,7 @@ beforeAll(async () => {
 });
 afterEach(() => open.splice(0).forEach((db) => db.close()));
 
-function createDatabase(migrations = [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5]) {
+function createDatabase(migrations = [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6]) {
   const raw = new SQL.Database();
   migrations.forEach((sql) => raw.exec(sql));
   const db = new RealSQLiteAdapter(raw);
