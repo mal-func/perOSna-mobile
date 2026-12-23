@@ -57,7 +57,7 @@ export default function ExploreScreen() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.eyebrow}>YOUR STRUCTURE</Text>
       <Text style={styles.heading}>Explore</Text>
       <Text style={styles.description}>Open an area or item to see what is inside it.</Text>

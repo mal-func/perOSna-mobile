@@ -84,6 +84,13 @@ jobs:
             adb shell cmd connectivity airplane-mode enable
             curl -Ls "https://get.maestro.mobile.dev" | bash
             $HOME/.maestro/bin/maestro test mobile/e2e/offline-smoke.yaml
+      - name: Upload smoke test screenshots and logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-debug
+          path: /home/runner/.maestro/tests
+          if-no-files-found: ignore
       - name: Upload standalone test APK
         if: always()
         uses: actions/upload-artifact@v4

@@ -7,7 +7,11 @@ appId: com.malfun.perosna
 - tapOn: "New life area"
 - inputText: "Research"
 - tapOn: "Add area"
-- assertVisible: "Research"
+# The confirmation proves the area was saved, not just typed into the field.
+- assertVisible: "Life area added."
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Add activity"
 - tapOn: "Add activity"
 - inputText: "Writing"
 - pressKey: ENTER
