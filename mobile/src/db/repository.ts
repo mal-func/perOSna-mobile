@@ -1421,13 +1421,65 @@ export async function createInboxItem(db: SQLiteDatabase, title: string, body?: 
   });
 }
 
+export type InboxStatus = "open" | "processed" | "archived";
+export interface LocalInboxItem {
+  id: string; title: string; body: string | null; created_at: string;
+  destination_id: string | null; destination_type: string | null;
+}
+
 export async function listInboxItems(
   db: SQLiteDatabase,
-): Promise<Array<{ id: string; title: string; body: string | null; created_at: string }>> {
-  return withLocalDatabaseLock(async () => db.getAllAsync(
-    `SELECT id, title, body, created_at FROM inbox_items
-      WHERE status = 'open' ORDER BY created_at DESC LIMIT 100`,
+  options: { status?: InboxStatus; limit?: number } = {},
+): Promise<LocalInboxItem[]> {
+  return withLocalDatabaseLock(async () => db.getAllAsync<LocalInboxItem>(
+    `WITH destinations AS (
+       SELECT json_extract(metadata_json, '$.sourceInboxId') AS inbox_id, entity_id
+         FROM domain_events WHERE event_type = 'inbox_item_processed'
+     )
+     SELECT i.id, i.title, i.body, i.created_at, n.id AS destination_id, n.node_type AS destination_type
+       FROM inbox_items i
+       LEFT JOIN destinations d ON d.inbox_id = i.id
+       LEFT JOIN memory_nodes n ON n.id = d.entity_id
+      WHERE i.status = ?
+      ORDER BY i.created_at DESC, i.id LIMIT ?`,
+    options.status ?? "open", options.limit ?? 100,
   ));
+}
+
+/** Edits an unprocessed capture. The original text stays in its capture event. */
+export async function updateInboxItem(db: SQLiteDatabase, inboxId: string, title: string, body?: string): Promise<void> {
+  const clean = title.trim();
+  if (!clean) throw new Error("Give the capture a title.");
+  const cleanBody = body?.trim() || null;
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const result = await transaction.runAsync(
+      "UPDATE inbox_items SET title = ?, body = ?, updated_at = ? WHERE id = ? AND status = 'open'",
+      clean, cleanBody, timestamp, inboxId,
+    );
+    if (!result.changes) throw new Error("Open inbox item not found.");
+    await appendChange(transaction, {
+      id: uuid(), entityType: "inbox_item", entityId: inboxId, operation: "update",
+      payload: { id: inboxId, title: clean, body: cleanBody }, eventType: "inbox_item_updated",
+      occurredAt: timestamp,
+    });
+  });
+}
+
+export async function restoreInboxItem(db: SQLiteDatabase, inboxId: string): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const result = await transaction.runAsync(
+      "UPDATE inbox_items SET status = 'open', updated_at = ? WHERE id = ? AND status = 'archived'",
+      timestamp, inboxId,
+    );
+    if (!result.changes) throw new Error("Archived inbox item not found.");
+    await appendChange(transaction, {
+      id: uuid(), entityType: "inbox_item", entityId: inboxId, operation: "transition",
+      payload: { id: inboxId, status: "open" }, eventType: "inbox_item_restored",
+      occurredAt: timestamp,
+    });
+  });
 }
 
 export async function processInboxItem(

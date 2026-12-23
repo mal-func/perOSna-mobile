@@ -1,21 +1,29 @@
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { archiveInboxItem, createInboxItem, listInboxItems, processInboxItem } from "../../src/db/repository";
+import {
+  archiveInboxItem, createInboxItem, listInboxItems, listParentCandidates, processInboxItem,
+  restoreInboxItem, updateInboxItem, type InboxStatus, type LocalInboxItem,
+} from "../../src/db/repository";
 
-type InboxItem = { id: string; title: string; body: string | null; created_at: string };
 
 export default function InboxScreen() {
   const db = useSQLiteContext();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [items, setItems] = useState<InboxItem[]>([]);
+  const router = useRouter();
+  const [items, setItems] = useState<LocalInboxItem[]>([]);
+  const [view, setView] = useState<InboxStatus>("open");
+  const [limit, setLimit] = useState(50);
+  const [editing, setEditing] = useState<{ id: string; title: string; body: string } | null>(null);
+  const [filing, setFiling] = useState<{ item: LocalInboxItem; type: "note" | "idea" | "task"; parents: Array<{ id: string; title: string }> } | null>(null);
+  const [parentQuery, setParentQuery] = useState("");
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => setItems(await listInboxItems(db)), [db]);
+  const refresh = useCallback(async () => setItems(await listInboxItems(db, { status: view, limit: limit + 1 })), [db, view, limit]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
   const capture = async () => {
@@ -31,30 +39,47 @@ export default function InboxScreen() {
     }
   };
 
-  const process = async (item: InboxItem, nodeType: "note" | "idea" | "task") => {
+  const run = async (work: () => Promise<unknown>, success: string) => {
     try {
-      setProcessingId(item.id);
-      await processInboxItem(db, item.id, nodeType);
-      setMessage(`Moved “${item.title}” to ${nodeType} in Library.`);
+      await work();
+      setMessage(success);
       setError(null);
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not process inbox item.");
-    } finally {
-      setProcessingId(null);
+      setError(cause instanceof Error ? cause.message : "Could not update the inbox.");
     }
   };
 
-  const archive = async (item: InboxItem) => {
+  const chooseParent = async (item: LocalInboxItem, type: "note" | "idea" | "task") => {
     try {
-      await archiveInboxItem(db, item.id);
-      setMessage("Inbox item archived.");
-      setError(null);
-      await refresh();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not archive item.");
+      setParentQuery("");
+      setFiling({ item, type, parents: await listParentCandidates(db, type) });
+    } catch {
+      setError("Could not load possible parents.");
     }
   };
+
+  const file = async (parentId?: string) => {
+    if (!filing) return;
+    const { item, type } = filing;
+    setProcessingId(item.id);
+    await run(async () => {
+      await processInboxItem(db, item.id, type, parentId);
+      setFiling(null);
+    }, `Moved “${item.title}” to ${type}.`);
+    setProcessingId(null);
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    await run(async () => {
+      await updateInboxItem(db, editing.id, editing.title, editing.body);
+      setEditing(null);
+    }, "Capture updated.");
+  };
+
+  const term = parentQuery.trim().toLocaleLowerCase();
+  const parentMatches = filing?.parents.filter((parent) => parent.title.toLocaleLowerCase().includes(term)) ?? [];
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -68,20 +93,55 @@ export default function InboxScreen() {
       </View>
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <View style={styles.listHeader}><Text style={styles.sectionTitle}>Unprocessed</Text><Text style={styles.count}>{items.length}</Text></View>
-      {items.length === 0 ? <Text style={styles.empty}>Nothing in your inbox.</Text> : items.map((item) => (
+      <View style={styles.actions}>
+        {(["open", "processed", "archived"] as const).map((status) => (
+          <Pressable key={status} accessibilityRole="tab" accessibilityState={{ selected: view === status }} onPress={() => { setView(status); setLimit(50); setEditing(null); setFiling(null); }} style={[styles.action, view !== status && styles.tabIdle]}>
+            <Text style={styles.actionText}>{status === "open" ? "Unprocessed" : status === "processed" ? "Processed" : "Archived"}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {items.length === 0 ? <Text style={styles.empty}>Nothing here.</Text> : items.slice(0, limit).map((item) => (
         <View key={item.id} style={styles.item}>
-          <Text style={styles.itemTitle}>{item.title}</Text>
-          {item.body ? <Text style={styles.itemBody}>{item.body}</Text> : null}
-          <Text style={styles.itemTime}>{new Date(item.created_at).toLocaleString()}</Text>
-          <View style={styles.actions}>
-            <Pressable disabled={processingId === item.id} onPress={() => void process(item, "note")} style={styles.action}><Text style={styles.actionText}>Note</Text></Pressable>
-            <Pressable disabled={processingId === item.id} onPress={() => void process(item, "idea")} style={styles.action}><Text style={styles.actionText}>Idea</Text></Pressable>
-            <Pressable disabled={processingId === item.id} onPress={() => void process(item, "task")} style={styles.action}><Text style={styles.actionText}>Task</Text></Pressable>
-            <Pressable onPress={() => void archive(item)} style={styles.archive}><Text style={styles.archiveText}>Archive</Text></Pressable>
-          </View>
+          {editing?.id === item.id ? <>
+            <TextInput value={editing.title} onChangeText={(value) => setEditing({ ...editing, title: value })} style={styles.titleInput} placeholder="Title" placeholderTextColor="#77757D" />
+            <TextInput value={editing.body} onChangeText={(value) => setEditing({ ...editing, body: value })} style={styles.bodyInput} multiline placeholder="Details (optional)" placeholderTextColor="#77757D" />
+            <View style={styles.actions}>
+              <Pressable onPress={() => void saveEdit()} style={styles.action}><Text style={styles.actionText}>Save</Text></Pressable>
+              <Pressable onPress={() => setEditing(null)} style={styles.archive}><Text style={styles.archiveText}>Cancel</Text></Pressable>
+            </View>
+          </> : <>
+            <Text style={styles.itemTitle}>{item.title}</Text>
+            {item.body ? <Text style={styles.itemBody}>{item.body}</Text> : null}
+            <Text style={styles.itemTime}>{new Date(item.created_at).toLocaleString()}</Text>
+          </>}
+          {view === "open" && editing?.id !== item.id ? <View style={styles.actions}>
+            {(["note", "idea", "task"] as const).map((type) => (
+              <Pressable key={type} disabled={processingId === item.id} onPress={() => void chooseParent(item, type)} style={styles.action}>
+                <Text style={styles.actionText}>{type === "note" ? "Note" : type === "idea" ? "Idea" : "Task"}</Text>
+              </Pressable>
+            ))}
+            <Pressable onPress={() => { setFiling(null); setEditing({ id: item.id, title: item.title, body: item.body ?? "" }); }} style={styles.archive}><Text style={styles.archiveText}>Edit</Text></Pressable>
+            <Pressable onPress={() => void run(() => archiveInboxItem(db, item.id), "Inbox item archived.")} style={styles.archive}><Text style={styles.archiveText}>Archive</Text></Pressable>
+          </View> : null}
+          {filing?.item.id === item.id ? <View style={styles.picker}>
+            <Text style={styles.itemBody}>Where should this {filing.type} go?</Text>
+            <Pressable disabled={processingId === item.id} onPress={() => void file()} style={styles.parentOption}><Text style={styles.actionText}>No parent for now</Text></Pressable>
+            {filing.parents.length > 8 ? <TextInput value={parentQuery} onChangeText={setParentQuery} placeholder="Find a parent" placeholderTextColor="#77757D" style={styles.bodyInput} /> : null}
+            {parentMatches.slice(0, 20).map((parent) => (
+              <Pressable key={parent.id} disabled={processingId === item.id} onPress={() => void file(parent.id)} style={styles.parentOption}><Text style={styles.itemTitle}>{parent.title}</Text></Pressable>
+            ))}
+            {parentMatches.length > 20 ? <Text style={styles.itemTime}>Type to narrow {parentMatches.length} choices.</Text> : null}
+            <Pressable onPress={() => setFiling(null)} style={styles.archive}><Text style={styles.archiveText}>Cancel</Text></Pressable>
+          </View> : null}
+          {view === "processed" && item.destination_id ? <Pressable onPress={() => router.push(`/node/${item.destination_id}`)} style={styles.parentOption}>
+            <Text style={styles.actionText}>Open the {item.destination_type} ›</Text>
+          </Pressable> : null}
+          {view === "archived" ? <Pressable onPress={() => void run(() => restoreInboxItem(db, item.id), "Capture restored.")} style={styles.parentOption}>
+            <Text style={styles.actionText}>Restore to Inbox</Text>
+          </Pressable> : null}
         </View>
       ))}
+      {items.length > limit ? <Pressable onPress={() => setLimit((value) => value + 50)} style={styles.parentOption}><Text style={styles.actionText}>Show more</Text></Pressable> : null}
     </ScrollView>
   );
 }
@@ -106,10 +166,13 @@ const styles = StyleSheet.create({
   itemBody: { color: "#A6A2AA", fontSize: 11, lineHeight: 16 },
   itemTime: { color: "#77757D", fontSize: 9 },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 4 },
-  action: { backgroundColor: "#3A352D", borderRadius: 7, paddingHorizontal: 10, paddingVertical: 7 },
+  action: { backgroundColor: "#3A352D", borderRadius: 7, paddingHorizontal: 12, minHeight: 44, justifyContent: "center" },
   actionText: { color: "#E5C995", fontSize: 9, fontWeight: "700" },
-  archive: { marginLeft: "auto", paddingHorizontal: 8, paddingVertical: 7 },
+  archive: { paddingHorizontal: 8, minHeight: 44, justifyContent: "center" },
   archiveText: { color: "#96939B", fontSize: 9 },
+  tabIdle: { backgroundColor: "#1C1B21" },
+  picker: { gap: 4 },
+  parentOption: { minHeight: 44, justifyContent: "center" },
   success: { color: "#9EC6A7", fontSize: 10 },
   error: { color: "#E7A19A", fontSize: 10 },
 });

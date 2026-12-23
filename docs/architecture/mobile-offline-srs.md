@@ -136,7 +136,7 @@ The application shall use SQLite as the source of truth.
 
 **Acceptance:** create records, force-stop and reopen the app, restart the emulator/device, and verify records and history. Test every supported migration path and transaction rollback.
 
-**Reviewed status:** Schema versions 1–5 and SQLite persistence checks pass in CI; full native Android lifecycle verification remains pending.
+**Reviewed status:** Schema versions 1–7 and SQLite persistence checks pass in CI; full native Android lifecycle verification remains pending.
 
 ### FR-003 — Node creation and editing (P0)
 
@@ -189,7 +189,7 @@ The user shall be able to capture a title and optional body without selecting a 
 - The user shall be able to archive an unprocessed capture.
 - A processed capture shall not be duplicated by a retry.
 
-**Reviewed status:** Implemented in the local Inbox workflow; verify conversion and persistence on Android.
+**Reviewed status (updated 2026-12-23):** Capture, edit, convert to Note/Idea/Task with an optional parent, archive, restore and processed-destination view are implemented; the data layer is automated-tested (`inbox.sqlite.test.ts`). Screen not device-tested.
 
 ### FR-007 — Tracking sessions (P0)
 
@@ -348,7 +348,7 @@ It shall expose:
 - Relevant resources and cross-links.
 - Useful chronology and time totals.
 
-**Reviewed status (updated 2026-12-22):** Partial. Item details expose description, re-entry note, next step, checkpoint/success criterion, last session metadata and an editable per-session context note, recent events, child creation, relationships, hierarchy navigation, task status, task due date, and local resource attachments. A fuller resumption summary and more comprehensive chronological aggregation remain incomplete.
+**Reviewed status (updated 2026-12-22):** Partial. Item details expose description, re-entry note, next step, checkpoint/success criterion, last session metadata and an editable per-session context note, recent events, child creation, relationships, hierarchy navigation, task status, task due date, and local resource attachments. A fuller resumption summary and more comprehensive chronological aggregation remain incomplete. Update 2026-12-23: structured checkpoints with completion timestamps are implemented and automated-tested (`checkpoints.sqlite.test.ts`).
 
 ### FR-019 — Activity and task management (P1)
 
@@ -539,7 +539,7 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 |---|---|---|
 | Offline startup and local SQLite | Implemented; earlier baseline checks passed | Latest branch workflows could not allocate a runner; physical lifecycle test pending |
 | Schema migrations and transaction checks | Implemented; v6 migration tests added but unverified | GitHub Actions runner allocation is blocking execution; native device upgrade test pending |
-| Inbox capture/conversion | Implemented | Native end-to-end test pending |
+| Inbox capture/conversion | Implemented; data layer tested | Native end-to-end test pending |
 | Concurrent Focus/Background tracking | Implemented; domain tests pass | Physical lifecycle test pending |
 | Focus groups and inactivity review | Implemented | Device verification pending |
 | Historical corrections and metrics | Implemented; domain tests pass | Usability verification pending |
