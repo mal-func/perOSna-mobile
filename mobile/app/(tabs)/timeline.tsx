@@ -2,8 +2,9 @@ import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import type { HistoricalSegmentInput, TaskOccurrence, TrackingSession } from "@perosna/domain";
-import { correctLocalSession, getTrackingMetricsForRange, listDomainEvents, listLocalOccurrences, listLocalSchedules, listRecentSessions, type LocalDomainEvent, type LocalSchedule } from "../../src/db/repository";
+import type { TaskOccurrence, TrackingSession } from "@perosna/domain";
+import { fromDraft, toDraft, type SegmentDraft } from "../../src/timeline/segmentDraft";
+import { correctLocalSession, getTrackingMetricsForRange, listDomainEvents, listLocalOccurrences, listLocalSchedules, listSessionsInRange, type LocalDomainEvent, type LocalSchedule } from "../../src/db/repository";
 
 type Scale = "day" | "week";
 type TimelineView = "actual" | "planned";
@@ -77,7 +78,7 @@ export default function TimelineScreen() {
   const [anchor, setAnchor] = useState(() => startOfLocalWeek(new Date()));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
-  const [segmentsJson, setSegmentsJson] = useState("[]");
+  const [drafts, setDrafts] = useState<SegmentDraft[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const selected = useMemo(() => sessions.find((item) => item.id === selectedId) ?? null, [sessions, selectedId]);
@@ -87,8 +88,8 @@ export default function TimelineScreen() {
     const from = new Date(start).toISOString();
     const to = new Date(start + (scale === "week" ? 7 : 1) * DAY_MS).toISOString();
     const [nextSessions, nextMetrics, nextEvents, schedules, occurrences, nodes] = await Promise.all([
-      listRecentSessions(db),
-      getTrackingMetricsForRange(db, from, new Date(end).toISOString()),
+      listSessionsInRange(db, from, to),
+      getTrackingMetricsForRange(db, from, new Date(end).toISOString(), scopedNodeIds),
       listDomainEvents(db, from, to),
       listLocalSchedules(db),
       listLocalOccurrences(db),
@@ -96,8 +97,9 @@ export default function TimelineScreen() {
     ]);
     const nodeTitles = new Map(nodes.map((node) => [node.id, node.title]));
     const relationshipRows = await db.getAllAsync<ScopeRelationship>("SELECT source_id, target_id, relationship_type FROM memory_relationships");
-    setScopeNodes(nodes);
-    setScopeRelationships(relationshipRows);
+    const keep = <T,>(next: T) => (current: T) => JSON.stringify(current) === JSON.stringify(next) ? current : next;
+    setScopeNodes(keep(nodes));
+    setScopeRelationships(keep(relationshipRows));
     const scheduleLanes: PlannedLane[] = schedules.map((item: LocalSchedule) => {
       const startValue = item.plannedStartAt ?? item.plannedStartDate ?? item.deadlineAt;
       const startMs = startValue ? localDateStart(startValue) : 0;
@@ -127,7 +129,7 @@ export default function TimelineScreen() {
     setMetrics(nextMetrics);
     setEvents(nextEvents);
     setPlannedLanes([...scheduleLanes, ...occurrenceLanes]);
-  }, [db, anchor, scale]);
+  }, [db, anchor, scale, scopedNodeIds]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
   const days = scale === "week" ? 7 : 1;
@@ -158,18 +160,15 @@ export default function TimelineScreen() {
     setReason("");
     setMessage(null);
     setError(null);
-    setSegmentsJson(JSON.stringify(session.segments.map((segment) => ({
-      mode: segment.mode,
-      startedAt: segment.startedAt,
-      endedAt: segment.endedAt ?? new Date().toISOString(),
-    })), null, 2));
+    setDrafts(session.segments.map((segment) => toDraft(segment.mode, segment.startedAt, segment.endedAt ?? new Date().toISOString())));
   };
+  const editDraft = (index: number, change: Partial<SegmentDraft>) =>
+    setDrafts((current) => current.map((draft, at) => at === index ? { ...draft, ...change } : draft));
   const saveCorrection = async () => {
     try {
       if (!selected) throw new Error("Select a session first.");
-      const parsed = JSON.parse(segmentsJson) as HistoricalSegmentInput[];
-      if (!Array.isArray(parsed) || !parsed.length) throw new Error("Enter at least one corrected segment.");
-      await correctLocalSession(db, selected.id, reason, parsed);
+      if (!drafts.length) throw new Error("Keep at least one segment.");
+      await correctLocalSession(db, selected.id, reason, drafts.map(fromDraft));
       setSelectedId(null);
       setMessage("Historical correction saved. The original history remains in the audit log.");
       setError(null);
@@ -217,8 +216,8 @@ export default function TimelineScreen() {
       </View>
 
       {metrics ? <View style={styles.metricsSummary}>
-        <Text style={styles.metricsText}>{scopeNodeId ? "Account-wide · " : ""}Focus {Math.floor(metrics.focusSeconds / 3600)}h {Math.floor((metrics.focusSeconds % 3600) / 60)}m</Text>
-        <Text style={styles.metricsText}>{scopeNodeId ? "Account-wide · " : ""}Background {Math.floor(metrics.backgroundSeconds / 3600)}h {Math.floor((metrics.backgroundSeconds % 3600) / 60)}m</Text>
+        <Text style={styles.metricsText}>Focus {Math.floor(metrics.focusSeconds / 3600)}h {Math.floor((metrics.focusSeconds % 3600) / 60)}m</Text>
+        <Text style={styles.metricsText}>Background {Math.floor(metrics.backgroundSeconds / 3600)}h {Math.floor((metrics.backgroundSeconds % 3600) / 60)}m</Text>
         <Text style={styles.unassignedText}>{scopeNodeId ? "Account-wide · " : ""}Unclassified {Math.floor(metrics.unassignedSeconds / 3600)}h {Math.floor((metrics.unassignedSeconds % 3600) / 60)}m</Text>
       </View> : null}
       </> : <View style={styles.legend}><Text style={styles.legendText}>Planned schedules and occurrences</Text><Text style={styles.legendMeta}>{visiblePlanned.length} items</Text></View>}
@@ -310,11 +309,21 @@ export default function TimelineScreen() {
 
       {view === "actual" && selected ? <View style={styles.editor}>
         <Text style={styles.editorTitle}>Correct: {selected.title}</Text>
-        <Text style={styles.hint}>Each segment needs mode (focus/background), startedAt and endedAt as ISO timestamps with timezone offsets. Segments cannot overlap or extend beyond the correction time.</Text>
+        <Text style={styles.hint}>Times are in this device’s timezone, written as YYYY-MM-DD HH:MM. Segments cannot overlap or end in the future.</Text>
         <Text style={styles.label}>REASON</Text>
         <TextInput value={reason} onChangeText={setReason} placeholder="Why is this history being corrected?" placeholderTextColor="#77757D" style={styles.input} />
-        <Text style={styles.label}>CORRECTED SEGMENTS (JSON)</Text>
-        <TextInput value={segmentsJson} onChangeText={setSegmentsJson} multiline autoCapitalize="none" style={[styles.input, styles.json]} />
+        {drafts.map((draft, index) => <View key={index} style={styles.draft}>
+          <View style={styles.editorActions}>
+            <Button title="Focus" quiet={draft.mode !== "focus"} onPress={() => editDraft(index, { mode: "focus" })} />
+            <Button title="Background" quiet={draft.mode !== "background"} onPress={() => editDraft(index, { mode: "background" })} />
+            <Button title="Remove" quiet onPress={() => setDrafts((current) => current.filter((_, at) => at !== index))} />
+          </View>
+          <Text style={styles.label}>START</Text>
+          <TextInput accessibilityLabel={`Segment ${index + 1} start`} value={draft.start} onChangeText={(start) => editDraft(index, { start })} style={styles.input} />
+          <Text style={styles.label}>END</Text>
+          <TextInput accessibilityLabel={`Segment ${index + 1} end`} value={draft.end} onChangeText={(end) => editDraft(index, { end })} style={styles.input} />
+        </View>)}
+        <Button title="Add segment" quiet onPress={() => setDrafts((current) => [...current, { mode: "focus", start: current.at(-1)?.end ?? "", end: "" }])} />
         <View style={styles.editorActions}><Button title="Save correction" onPress={() => void saveCorrection()} /><Button title="Close" quiet onPress={() => setSelectedId(null)} /></View>
       </View> : null}
     </ScrollView>
@@ -400,6 +409,6 @@ const styles = StyleSheet.create({
   hint: { color: "#9A969F", fontSize: 10, lineHeight: 15 },
   label: { color: "#A7A1A9", fontSize: 9, letterSpacing: 1, fontWeight: "700" },
   input: { color: "#F4F1EA", backgroundColor: "#17161B", borderColor: "#3A3841", borderWidth: 1, borderRadius: 9, padding: 10, fontSize: 11 },
-  json: { minHeight: 170, textAlignVertical: "top", fontFamily: "monospace" },
+  draft: { gap: 7, borderTopWidth: 1, borderTopColor: "#3A3841", paddingTop: 10 },
   editorActions: { flexDirection: "row", gap: 8 },
 });

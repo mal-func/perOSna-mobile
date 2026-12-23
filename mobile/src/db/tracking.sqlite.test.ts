@@ -10,7 +10,7 @@ vi.mock("expo-crypto", () => ({
 
 import { exportLocalBackup, importLocalBackup } from "./backup";
 import {
-  createLocalFocusGroup, createNode, getCurrentFocusGroup, getInactivityThreshold, listCurrentSessions,
+  createLocalFocusGroup, createNode, getCurrentFocusGroup, getInactivityThreshold, getTrackingMetricsForRange, listCurrentSessions, listSessionsInRange,
   setInactivityThreshold, setPersistentBackground, setSessionFocusGroup, startLocalSession,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8 } from "./schema";
@@ -72,5 +72,23 @@ describe("tracking controls", () => {
     const target = createDatabase();
     await importLocalBackup(target.asExpoDatabase(), await exportLocalBackup(expo));
     expect(await getInactivityThreshold(target.asExpoDatabase())).toBe(1800);
+  });
+});
+
+describe("timeline history", () => {
+  it("finds old sessions beyond the recent limit and scopes totals", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    const old = await start(db, "focus");
+    for (let index = 0; index < 101; index += 1) await start(db, "background");
+    db.raw.run("UPDATE tracking_sessions SET started_at = '2025-01-05T10:00:00.000Z', status = 'completed', current_state_since = NULL, ended_at = '2025-01-05T11:00:00.000Z' WHERE id = ?", [old]);
+    db.raw.run("UPDATE tracking_session_segments SET started_at = '2025-01-05T10:00:00.000Z', ended_at = '2025-01-05T11:00:00.000Z' WHERE session_id = ?", [old]);
+    const from = "2025-01-05T00:00:00.000Z";
+    const to = "2025-01-06T00:00:00.000Z";
+    const sessions = await listSessionsInRange(expo, from, to);
+    expect(sessions.map((session) => session.id)).toEqual([old]);
+    expect((await getTrackingMetricsForRange(expo, from, to)).focusSeconds).toBe(3600);
+    expect((await getTrackingMetricsForRange(expo, from, to, new Set([sessions[0]!.nodeId!]))).focusSeconds).toBe(3600);
+    expect((await getTrackingMetricsForRange(expo, from, to, new Set(["elsewhere"]))).focusSeconds).toBe(0);
   });
 });

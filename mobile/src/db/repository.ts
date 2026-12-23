@@ -1831,10 +1831,29 @@ export async function getTodayTrackingMetrics(db: SQLiteDatabase): Promise<Track
 }
 
 
+/** Every session with effective (corrected) time inside the range, however old. */
+export async function listSessionsInRange(db: SQLiteDatabase, from: string, to: string): Promise<TrackingSession[]> {
+  return withLocalDatabaseLock(async () => {
+    const rows = await db.getAllAsync<SessionRow>(
+      "SELECT id, node_id, title, status, started_at, ended_at, current_state_since, focus_group_id, persistent_background, inactivity_reviewed_at FROM tracking_sessions ORDER BY started_at DESC",
+    );
+    const segments = await db.getAllAsync<SegmentRow>(
+      "SELECT id, session_id, mode, started_at, ended_at FROM tracking_session_segments ORDER BY started_at ASC",
+    );
+    const sessions = await attachCorrections(db, rows.map((row) => mapSession(row, segments)));
+    const start = Date.parse(from);
+    const end = Date.parse(to);
+    return sessions.filter((session) => session.segments.some((segment) =>
+      Date.parse(segment.startedAt) < end && (!segment.endedAt || Date.parse(segment.endedAt) > start)));
+  });
+}
+
+/** With nodeIds, focus/background totals cover only those nodes; unclassified time is always account-wide. */
 export async function getTrackingMetricsForRange(
   db: SQLiteDatabase,
   from: string,
   to: string,
+  nodeIds?: ReadonlySet<string> | null,
 ): Promise<TrackingMetrics> {
   return withLocalDatabaseLock(async () => {
     const state = await db.getFirstAsync<{ tracking_started_at: string | null }>(
@@ -1847,9 +1866,14 @@ export async function getTrackingMetricsForRange(
       "SELECT id, session_id, mode, started_at, ended_at FROM tracking_session_segments ORDER BY started_at ASC",
     );
     const sessions = await attachCorrections(db, sessionRows.map((row) => mapSession(row, segmentRows)));
-    return calculateTrackingMetrics(sessions.flatMap((session) => session.segments), {
-      from, to, trackingStartedAt: state?.tracking_started_at ?? null,
-    });
+    const range = { from, to, trackingStartedAt: state?.tracking_started_at ?? null };
+    const all = calculateTrackingMetrics(sessions.flatMap((session) => session.segments), range);
+    if (!nodeIds) return all;
+    const scoped = calculateTrackingMetrics(
+      sessions.filter((session) => session.nodeId && nodeIds.has(session.nodeId)).flatMap((session) => session.segments),
+      range,
+    );
+    return { ...scoped, unassignedSeconds: all.unassignedSeconds, unassignedIntervals: all.unassignedIntervals };
   });
 }
 
