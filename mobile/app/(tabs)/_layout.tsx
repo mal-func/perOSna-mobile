@@ -30,6 +30,8 @@ export default function TabLayout() {
       <Tabs.Screen name="plan" options={{ href: null }} />
       <Tabs.Screen name="calendar" options={{ href: null }} />
       <Tabs.Screen name="data" options={{ href: null }} />
+      <Tabs.Screen name="tasks" options={{ href: null }} />
+      <Tabs.Screen name="activities" options={{ href: null }} />
     </Tabs>
   );
 }

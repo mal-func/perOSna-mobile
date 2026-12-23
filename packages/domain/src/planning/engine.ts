@@ -1,6 +1,6 @@
 import type { NormalizedSchedule, ScheduleInput } from "./types";
 
-const SCHEDULABLE_NODE_TYPES = new Set(["life_area", "activity", "subject", "pursuit", "action", "task"]);
+const SCHEDULABLE_NODE_TYPES = new Set(["life_area", "activity", "subject", "pursuit", "action", "task", "person", "event", "moment"]);
 const OFFSET_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 

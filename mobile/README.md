@@ -101,19 +101,16 @@ The following items are still open. They are separated into release-safety work 
 - [ ] **Signed production build.** Configure a protected release keystore outside the repository; build a signed APK/AAB; verify clean installation and upgrade. Never distribute the debug-signed test APK.
 - [ ] **Usability pass.** Validate capture speed, hierarchy navigation, contextual search, timeline correction and resumption flows on a phone-sized screen with realistic personal data.
 
-### 2. Remaining product gaps against the SRS
+### 2. Added 2026-12-24 (automated tests only, not yet checked by hand)
 
-- **Structured node properties:** a complete, general-purpose editor for all supported structured properties is still incomplete.
-- **Activity lifecycle:** tasks/actions have a distinct to-do/in-progress/completed state; a separate completion lifecycle for ordinary activity nodes is still missing.
-- **Relationships:** the data model supports typed links and editing, but the UI vocabulary and distinction between primary hierarchy and cross-links need a completeness pass.
-- **Search:** dedicated node-type filter controls and richer contextual/property-specific filters remain incomplete.
-- **Contextual resumption:** re-entry notes, checkpoints, next steps, session context and recent events exist. A fuller resumption summary and more comprehensive chronological aggregation remain to be built.
-- **Task management:** bulk status changes exist; bulk reassignment and dependency-aware prioritization remain incomplete.
-- **People and milestones:** current workspaces cover core metadata and follow-up dates. More extensive contact management, milestone reminders and milestone recurrence remain incomplete.
-- **Graph exploration:** current graph is a bounded direct-neighbour view with search, relationship filters, zoom and panning. Multi-hop exploration, clustering and a scalable whole-graph layout remain incomplete.
-- **Activities workspace:** there is no dedicated Activities primary tab; activity workflows are represented through Explore, Library, Search, details and Timeline.
+Open tasks with dependency-aware ordering and bulk status/assignment; an Activities workspace; custom fields; activity/project state; a "Picking this back up" summary across everything under an item; follow-up and anniversary reminders; expandable multi-hop connections; and tracking controls. Release signing is supported but needs your own key. See [device testing](../docs/architecture/mobile-device-testing.md).
 
-These are primarily product-completeness gaps, not evidence that the offline persistence boundary is failing. Prioritize them based on whether they reduce the effort required to capture, find, connect and resume pursuits.
+### 3. Still limited
+
+- Search filters by type, scope and archive state, not by individual property.
+- Anniversary reminders fire once; set the next one after it arrives.
+- Connections expand as a tree up to four steps; there is no whole-graph layout or clustering.
+- People have no multi-entry contact history.
 
 ## Offline-only release gates
 

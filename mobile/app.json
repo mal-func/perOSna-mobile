@@ -13,7 +13,8 @@
       "expo-secure-store",
       "expo-document-picker",
       "expo-file-system",
-      "expo-sharing"
+      "expo-sharing",
+      "./plugins/withReleaseSigning"
     ],
     "android": {
       "package": "com.malfun.perosna"

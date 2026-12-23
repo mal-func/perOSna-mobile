@@ -301,10 +301,10 @@ export default function HomeScreen() {
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
       <View style={styles.dashboardSection}>
-        <SectionTitle title="Workspaces" count={9} />
+        <SectionTitle title="Workspaces" count={11} />
         <View style={styles.workspaceGrid}>
           {[
-            ["Library", "/(tabs)/library"], ["Search", "/(tabs)/search"], ["Connections", "/(tabs)/graph"],
+            ["Tasks", "/(tabs)/tasks"], ["Activities", "/(tabs)/activities"], ["Library", "/(tabs)/library"], ["Search", "/(tabs)/search"], ["Connections", "/(tabs)/graph"],
             ["People", "/(tabs)/people"], ["Milestones", "/(tabs)/milestones"], ["Resources", "/(tabs)/resources"],
             ["Plan", "/(tabs)/plan"], ["Calendar", "/(tabs)/calendar"], ["Backup", "/(tabs)/data"],
           ].map(([label, route]) => (

@@ -1,0 +1,66 @@
+appId: com.malfun.perosna
+---
+# Runs after offline-smoke.yaml and reuses its data: opens every workspace and one item.
+- launchApp
+- tapOn: "Home"
+- scrollUntilVisible:
+    element: "Library"
+- tapOn: "Library"
+- assertVisible: "YOUR MEMORY GRAPH"
+- tapOn: "Home"
+- scrollUntilVisible:
+    element: "Tasks"
+- tapOn: "Tasks"
+- assertVisible: "Open tasks"
+- tapOn: "Home"
+- scrollUntilVisible:
+    element: "Search"
+- tapOn: "Search"
+- assertVisible: "GLOBAL . CONTEXTUAL DISCOVERY"
+- tapOn: "Home"
+- scrollUntilVisible:
+    element: "Connections"
+- tapOn: "Connections"
+- assertVisible: "MEMORY GRAPH"
+- tapOn: "Home"
+- scrollUntilVisible:
+    element: "People"
+- tapOn: "People"
+- assertVisible: "PEOPLE . SOCIAL CONTEXT"
+- tapOn: "Home"
+- scrollUntilVisible:
+    element: "Milestones"
+- tapOn: "Milestones"
+- assertVisible: "LIFE EVENTS . PROGRESS"
+- tapOn: "Home"
+- scrollUntilVisible:
+    element: "Resources"
+- tapOn: "Resources"
+- assertVisible: "KNOWLEDGE . REFERENCE"
+- tapOn: "Home"
+- scrollUntilVisible:
+    element: "Plan"
+- tapOn: "Plan"
+- assertVisible: "PLAN . REPEAT"
+- tapOn: "Home"
+- scrollUntilVisible:
+    element: "Calendar"
+- tapOn: "Calendar"
+- assertVisible: "PLANNING OVERVIEW"
+- tapOn: "Home"
+- scrollUntilVisible:
+    element: "Backup"
+- tapOn: "Backup"
+- assertVisible: "LOCAL DATA"
+- tapOn: "Home"
+- scrollUntilVisible:
+    element: "Activities"
+- tapOn: "Activities"
+- assertVisible: "WHAT YOU ARE DOING"
+- scrollUntilVisible:
+    element: "Writing"
+- tapOn: "Writing"
+- scrollUntilVisible:
+    element: "Custom fields"
+- tapOn: "Timeline"
+- assertVisible: "Actual engagement across concurrent sessions.*"

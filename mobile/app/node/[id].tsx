@@ -7,6 +7,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { archiveNode, createNode, restoreNode, listNodeRelationships, listRecentSessions, startLocalSession, setTaskStatus, transitionLocalSession, updateLocalSessionContextNote, updateNode, addNodeAttachment, listNodeAttachments, getNodeAttachmentData, deleteNodeAttachment, type LocalNodeAttachment, type LocalRelationship, type TaskStatus } from "../../src/db/repository";
 import { canContain, type TrackingSession } from "@perosna/domain";
+import { NodeExtras } from "../../src/components/NodeExtras";
 import { Checkpoints } from "../../src/components/Checkpoints";
 import { Breadcrumbs, ChildList, MoveControl } from "../../src/components/Hierarchy";
 
@@ -515,6 +516,7 @@ export default function NodeDetailScreen() {
         <Text style={styles.sectionTitle}>Place details</Text>
         {placeAddress ? <Text style={styles.body}>{placeAddress}</Text> : <Text style={styles.muted}>No address recorded.</Text>}
       </View> : null}
+      {node.status === "active" && !editing ? <NodeExtras key={`extras-${node.id}`} nodeId={node.id} nodeType={node.node_type} title={node.title} refreshKey={node.updated_at} /> : null}
       <ChildList nodeId={node.id} refreshKey={relationships} />
       {node.status !== "archived" ? <MoveControl key={node.id} nodeId={node.id} nodeType={node.node_type} onMoved={() => void refresh()} /> : null}
       <View style={styles.metaCard}>

@@ -2398,3 +2398,154 @@ export async function rescheduleLocalOccurrence(
   });
   return newId;
 }
+
+async function editProperties(
+  db: SQLiteDatabase, nodeId: string, eventType: string,
+  edit: (properties: Record<string, unknown>, nodeType: string) => void,
+): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const node = await transaction.getFirstAsync<{ node_type: string; properties_json: string }>(
+      "SELECT node_type, properties_json FROM memory_nodes WHERE id = ? AND status = 'active'", nodeId,
+    );
+    if (!node) throw new Error("Active item not found.");
+    const properties = parseProperties(node.properties_json);
+    if (!properties) throw new Error("This item's stored properties are invalid; refusing to overwrite them.");
+    edit(properties, node.node_type);
+    await transaction.runAsync(
+      "UPDATE memory_nodes SET properties_json = ?, updated_at = ? WHERE id = ?",
+      JSON.stringify(properties), timestamp, nodeId,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "node", entityId: nodeId, operation: "update",
+      payload: { id: nodeId, properties }, eventType, occurredAt: timestamp, nodeId,
+    });
+  });
+}
+
+function parseProperties(json: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(json || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
+const textOf = (value: unknown): string => typeof value === "string" ? value : "";
+
+/** User-defined name/value pairs, stored apart from the built-in properties. A blank value removes the field. */
+export async function setCustomField(db: SQLiteDatabase, nodeId: string, name: string, value: string): Promise<void> {
+  const key = name.trim();
+  if (!key || key.length > 60) throw new Error("A field name needs 1 to 60 characters.");
+  await editProperties(db, nodeId, "node_updated", (properties) => {
+    const custom = new Map(Object.entries((properties.custom ?? {}) as Record<string, string>));
+    if (value.trim()) custom.set(key, value.trim());
+    else custom.delete(key);
+    if (custom.size) properties.custom = Object.fromEntries(custom);
+    else delete properties.custom;
+  });
+}
+
+export type Lifecycle = "ongoing" | "paused" | "completed";
+export const LIFECYCLE_TYPES: readonly string[] = ["activity", "project", "pursuit", "subject"];
+
+export async function setLifecycle(db: SQLiteDatabase, nodeId: string, state: Lifecycle): Promise<void> {
+  if (state !== "ongoing" && state !== "paused" && state !== "completed") throw new Error("Unsupported state.");
+  await editProperties(db, nodeId, "lifecycle_changed", (properties, nodeType) => {
+    if (!LIFECYCLE_TYPES.includes(nodeType)) throw new Error("This item type has no lifecycle.");
+    properties.lifecycle = state;
+  });
+}
+
+export async function setTaskAssigneeBulk(db: SQLiteDatabase, taskIds: string[], personId: string | null): Promise<void> {
+  if (personId) {
+    const person = await withLocalDatabaseLock(() => db.getFirstAsync(
+      "SELECT id FROM memory_nodes WHERE id = ? AND node_type = 'person' AND status = 'active'", personId,
+    ));
+    if (!person) throw new Error("Choose an active person.");
+  }
+  for (const id of new Set(taskIds)) {
+    await editProperties(db, id, "node_updated", (properties, nodeType) => {
+      if (nodeType !== "task" && nodeType !== "action") throw new Error("Only tasks and actions can be assigned.");
+      if (personId) properties.assignedPersonId = personId;
+      else delete properties.assignedPersonId;
+    });
+  }
+}
+
+export interface OpenTask {
+  id: string; title: string; status: "todo" | "in_progress"; priority: string; dueDate: string;
+  assigneeId: string; blockedBy: string[];
+}
+
+const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
+
+/** Unfinished tasks: unblocked first, then by priority and due date. */
+export async function listOpenTasks(db: SQLiteDatabase): Promise<OpenTask[]> {
+  return withLocalDatabaseLock(async () => {
+    const rows = await db.getAllAsync<{ id: string; title: string; properties_json: string }>(
+      "SELECT id, title, properties_json FROM memory_nodes WHERE status = 'active' AND node_type IN ('task', 'action')",
+    );
+    const open = new Map<string, OpenTask>();
+    for (const row of rows) {
+      const properties = parseProperties(row.properties_json) ?? {};
+      if (properties.taskStatus === "completed") continue;
+      open.set(row.id, {
+        id: row.id, title: row.title,
+        status: properties.taskStatus === "in_progress" ? "in_progress" : "todo",
+        priority: textOf(properties.taskPriority) || "normal",
+        dueDate: textOf(properties.dueDate), assigneeId: textOf(properties.assignedPersonId), blockedBy: [],
+      });
+    }
+    const links = await db.getAllAsync<{ source_id: string; target_id: string; relationship_type: string }>(
+      "SELECT source_id, target_id, relationship_type FROM memory_relationships WHERE relationship_type IN ('depends on', 'prerequisite for')",
+    );
+    for (const link of links) {
+      const [waiting, blocker] = link.relationship_type === "depends on"
+        ? [link.source_id, link.target_id] : [link.target_id, link.source_id];
+      const task = open.get(waiting);
+      const other = open.get(blocker);
+      if (task && other) task.blockedBy.push(other.title);
+    }
+    return [...open.values()].sort((a, b) =>
+      Number(a.blockedBy.length > 0) - Number(b.blockedBy.length > 0)
+      || (PRIORITY_RANK[a.priority] ?? 2) - (PRIORITY_RANK[b.priority] ?? 2)
+      || (a.dueDate || "9999").localeCompare(b.dueDate || "9999")
+      || a.title.localeCompare(b.title));
+  });
+}
+
+export interface Resumption {
+  sessions: Array<{ id: string; node_id: string; node_title: string; started_at: string; status: string; context_note: string | null }>;
+  tasks: OpenTask[];
+  checkpoints: Array<{ id: string; node_id: string; node_title: string; title: string }>;
+  events: Array<{ id: string; node_id: string; node_title: string; event_type: string; occurred_at: string }>;
+}
+
+/** Where things stand for an item and everything filed under it. */
+export async function getResumption(db: SQLiteDatabase, nodeId: string): Promise<Resumption> {
+  const tasks = await listOpenTasks(db);
+  return withLocalDatabaseLock(async () => {
+    const scope = `WITH RECURSIVE scope(id) AS (
+      SELECT ? UNION SELECT e.child_id FROM memory_hierarchy_edges e JOIN scope s ON e.parent_id = s.id)`;
+    const ids = new Set((await db.getAllAsync<{ id: string }>(`${scope} SELECT id FROM scope`, nodeId)).map((row) => row.id));
+    const sessions = await db.getAllAsync<Resumption["sessions"][number]>(
+      `${scope} SELECT t.id, t.node_id, n.title AS node_title, t.started_at, t.status, t.context_note
+         FROM tracking_sessions t JOIN memory_nodes n ON n.id = t.node_id
+        WHERE t.node_id IN (SELECT id FROM scope) ORDER BY t.started_at DESC LIMIT 5`, nodeId,
+    );
+    const checkpoints = await db.getAllAsync<Resumption["checkpoints"][number]>(
+      `${scope} SELECT c.id, c.node_id, n.title AS node_title, c.title
+         FROM node_checkpoints c JOIN memory_nodes n ON n.id = c.node_id
+        WHERE c.node_id IN (SELECT id FROM scope) AND n.status = 'active'
+          AND c.completed_at IS NULL AND c.removed_at IS NULL ORDER BY c.created_at LIMIT 20`, nodeId,
+    );
+    const events = await db.getAllAsync<Resumption["events"][number]>(
+      `${scope} SELECT d.id, d.node_id, n.title AS node_title, d.event_type, d.occurred_at
+         FROM domain_events d JOIN memory_nodes n ON n.id = d.node_id
+        WHERE d.node_id IN (SELECT id FROM scope) ORDER BY d.occurred_at DESC, d.id DESC LIMIT 15`, nodeId,
+    );
+    return { sessions, checkpoints, events, tasks: tasks.filter((task) => ids.has(task.id)) };
+  });
+}

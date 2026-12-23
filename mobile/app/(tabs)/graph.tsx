@@ -4,6 +4,8 @@ import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { createRelationship, deleteRelationship, updateRelationship, listNodeRelationships, type LocalRelationship } from "../../src/db/repository";
 
+import { NeighbourTree } from "../../src/components/NeighbourTree";
+
 type NodeItem = { id: string; title: string; node_type: string; description: string | null };
 const RELATION_TYPES = ["related to", "prerequisite for", "supports", "depends on", "uses", "explains", "contradicts", "inspired by", "derived from", "relevant to", "references", "continues", "about", "created by", "located at"];
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -174,6 +176,11 @@ export default function GraphScreen() {
           <Pressable onPress={() => setZoom(1)} style={styles.zoomReset}><Text style={styles.zoomText}>Reset</Text></Pressable>
         </View>
         {visibleRelationships.length > 8 ? <Text style={styles.spatialHint}>The full relationship list below includes the remaining connections.</Text> : null}
+      </View> : null}
+
+      {root ? <View style={styles.panel}>
+        <Text style={styles.sectionTitle}>Explore outward</Text>
+        <NeighbourTree key={root.id} nodeId={root.id} refreshKey={relationships} onFocus={(id) => void openNode(id)} />
       </View> : null}
 
       {root ? <View style={styles.filterPanel}>
