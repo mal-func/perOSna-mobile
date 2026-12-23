@@ -31,8 +31,12 @@ class FakeSQLite {
     if (pragma) return (this.columns.get(pragma[1]) ?? []).map((name) => ({ name })) as T[];
     if (sql === "PRAGMA foreign_key_check") return [];
     if (sql === "SELECT id, status FROM tracking_sessions") return [];
+    // Hierarchy normalisation has its own real-SQLite tests.
+    if (/FROM memory_(nodes ORDER BY|relationships WHERE relationship_type IN)/.test(sql)) return [];
     throw new Error(`Unsupported query: ${sql}`);
   }
+
+  async execAsync(): Promise<void> {}
 
   async runAsync(sql: string, ...values: (string | number | null)[]): Promise<{ changes: number }> {
     const insert = sql.match(/^INSERT INTO "([^"]+)" \(([^)]+)\).*ON CONFLICT DO NOTHING$/i);

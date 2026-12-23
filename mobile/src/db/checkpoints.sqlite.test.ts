@@ -10,7 +10,7 @@ vi.mock("expo-crypto", () => ({
 
 import { exportLocalBackup, importLocalBackup } from "./backup";
 import { addCheckpoint, archiveNode, changeCheckpoint, createNode, listCheckpoints } from "./repository";
-import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8 } from "./schema";
+import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, HIERARCHY_TRIGGERS } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
 
 const require = createRequire(import.meta.url);
@@ -23,7 +23,7 @@ afterEach(() => open.splice(0).forEach((db) => db.close()));
 
 function createDatabase() {
   const raw = new SQL.Database();
-  [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8].forEach((sql) => raw.exec(sql));
+  [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, HIERARCHY_TRIGGERS].forEach((sql) => raw.exec(sql));
   const db = new RealSQLiteAdapter(raw);
   open.push(db);
   return db;
@@ -33,7 +33,7 @@ describe("checkpoints", () => {
   it("records completion and removal and survives backup", async () => {
     const db = createDatabase();
     const expo = db.asExpoDatabase();
-    const node = await createNode(expo, { title: "Review", nodeType: "subject" });
+    const node = await createNode(expo, { title: "Review", nodeType: "life_area" });
     const first = await addCheckpoint(expo, node, "Search done");
     const second = await addCheckpoint(expo, node, "Draft");
     await changeCheckpoint(expo, first, "complete");
@@ -51,7 +51,7 @@ describe("checkpoints", () => {
   it("refuses blank titles and archived items", async () => {
     const db = createDatabase();
     const expo = db.asExpoDatabase();
-    const node = await createNode(expo, { title: "Review", nodeType: "subject" });
+    const node = await createNode(expo, { title: "Review", nodeType: "life_area" });
     await expect(addCheckpoint(expo, node, "  ")).rejects.toThrow(/title/);
     await archiveNode(expo, node);
     await expect(addCheckpoint(expo, node, "Late")).rejects.toThrow(/not found/);

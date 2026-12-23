@@ -1,7 +1,7 @@
 import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
 import initSqlJs, { type SqlJsStatic } from "sql.js";
-import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8 } from "./schema";
+import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, HIERARCHY_TRIGGERS } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
 
 let randomSeed = 0;
@@ -34,6 +34,8 @@ function createDatabase(): RealSQLiteAdapter {
   raw.exec(MIGRATION_6);
   raw.exec(MIGRATION_7);
   raw.exec(MIGRATION_8);
+  raw.exec(MIGRATION_9);
+  raw.exec(HIERARCHY_TRIGGERS);
   return new RealSQLiteAdapter(raw);
 }
 
@@ -122,7 +124,7 @@ function seedRepresentativeData(db: RealSQLiteAdapter): void {
   for (let index = 0; index < 600; index += 1) {
     const id = `bulk-node-${index}`;
     db.raw.run(
-      "INSERT INTO memory_nodes (id, node_type, title, created_at, updated_at) VALUES (?, 'note', ?, ?, ?)",
+      "INSERT INTO memory_nodes (id, node_type, title, created_at, updated_at) VALUES (?, 'life_area', ?, ?, ?)",
       [id, `Research note ${index}`, now, now],
     );
     db.raw.run(
@@ -188,8 +190,7 @@ describe("encrypted backup against real SQLite", () => {
     const db = database();
     const research = await createNode(db.asExpoDatabase(), { title: "Research", nodeType: "life_area" });
     const health = await createNode(db.asExpoDatabase(), { title: "Health", nodeType: "life_area" });
-    const subject = await createNode(db.asExpoDatabase(), { title: "Memory", nodeType: "subject", parentId: research });
-    const activity = await createNode(db.asExpoDatabase(), { title: "Review", nodeType: "activity", parentId: subject });
+    const activity = await createNode(db.asExpoDatabase(), { title: "Review", nodeType: "activity", parentId: research });
     const task = await createNode(db.asExpoDatabase(), { title: "Read a paper", nodeType: "task", parentId: activity });
     const now = new Date().toISOString();
     await db.runAsync(
@@ -208,15 +209,15 @@ describe("encrypted backup against real SQLite", () => {
     const areas = await listExploreAreas(db.asExpoDatabase());
     expect(areas.map((area) => area.id)).toEqual([research, health]);
     expect(areas[0].activities).toHaveLength(1);
-    expect(areas[0].activities[0].id).toBe(subject);
+    expect(areas[0].activities[0].id).toBe(activity);
     expect(areas[0].lastActivityAt).not.toBeNull();
     expect(areas[1].lastActivityAt).toBeNull();
   });
 
   it("edits and deletes relationships without losing their operation history", async () => {
     const db = database();
-    const first = await createNode(db.asExpoDatabase(), { title: "First", nodeType: "subject" });
-    const second = await createNode(db.asExpoDatabase(), { title: "Second", nodeType: "resource" });
+    const first = await createNode(db.asExpoDatabase(), { title: "First", nodeType: "life_area" });
+    const second = await createNode(db.asExpoDatabase(), { title: "Second", nodeType: "life_area" });
     const relationshipId = await createRelationship(db.asExpoDatabase(), {
       sourceId: first, targetId: second, relationshipType: "related to",
     });

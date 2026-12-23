@@ -20,7 +20,6 @@ export default function TabLayout() {
       <Tabs.Screen name="index" options={{ title: "Home" }} />
       <Tabs.Screen name="explore" options={{ title: "Explore" }} />
       <Tabs.Screen name="timeline" options={{ title: "Timeline" }} />
-      <Tabs.Screen name="inbox" options={{ title: "Inbox" }} />
       <Tabs.Screen name="library" options={{ href: null }} />
       <Tabs.Screen name="people" options={{ href: null }} />
       <Tabs.Screen name="milestones" options={{ href: null }} />

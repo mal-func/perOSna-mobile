@@ -129,7 +129,7 @@ function mapSession(row: SessionRow, segments: SegmentRow[]): TrackingSession {
   };
 }
 
-async function appendChange(
+export async function appendChange(
   transaction: SQLiteDatabase,
   input: {
     id: string;
@@ -392,7 +392,7 @@ export async function moveNode(db: SQLiteDatabase, nodeId: string, parentId: str
     );
     if (current.length === 1 && current[0]!.parent_id === parentId) return;
     if (!parentId && !current.length) return;
-    if (!parentId && requiresParent(node.node_type)) throw new Error("An activity needs a parent.");
+    if (!parentId && requiresParent(node.node_type)) throw new Error("Choose where this belongs.");
     if (parentId) await assertValidParent(transaction, { id: nodeId, nodeType: node.node_type }, parentId);
 
     for (const edge of current) {
@@ -633,7 +633,7 @@ export async function createNode(
   if (!title) throw new Error("Give this item a title.");
   if (!nodeType) throw new Error("Choose an item type.");
   if (requiresParent(nodeType) && !input.parentId) {
-    throw new Error("An activity needs a parent.");
+    throw new Error("Choose where this belongs.");
   }
 
   const id = uuid();
@@ -894,8 +894,8 @@ export async function addNodeAttachment(
       "SELECT node_type, status FROM memory_nodes WHERE id = ?", input.nodeId,
     );
     if (!node || node.status !== "active") throw new Error("Active resource not found.");
-    if (node.node_type !== "resource" && node.node_type !== "artifact") {
-      throw new Error("Files can only be attached to resources and artifacts.");
+    if (node.node_type !== "note" && node.node_type !== "idea") {
+      throw new Error("Files can only be attached to notes.");
     }
     const total = await transaction.getFirstAsync<{ total_bytes: number }>(
       "SELECT COALESCE(SUM(size_bytes), 0) AS total_bytes FROM node_attachments WHERE node_id = ?", input.nodeId,
@@ -1400,146 +1400,6 @@ export async function listCheckpoints(db: SQLiteDatabase, nodeId: string): Promi
     "SELECT id, title, created_at, completed_at FROM node_checkpoints WHERE node_id = ? AND removed_at IS NULL ORDER BY completed_at IS NOT NULL, created_at, id",
     nodeId,
   ));
-}
-
-export async function createInboxItem(db: SQLiteDatabase, title: string, body?: string): Promise<void> {
-  const clean = title.trim();
-  if (!clean) throw new Error("Give the capture a title.");
-  const cleanBody = body?.trim() || null;
-  const id = uuid();
-  const timestamp = now();
-  await withLocalTransaction(db, async (transaction) => {
-    await transaction.runAsync(
-      `INSERT INTO inbox_items (id, title, body, status, created_at, updated_at)
-        VALUES (?, ?, ?, 'open', ?, ?)`,
-      id, clean, cleanBody, timestamp, timestamp,
-    );
-    await appendChange(transaction, {
-      id: uuid(), entityType: "inbox_item", entityId: id, operation: "create",
-      payload: { id, title: clean, body: cleanBody }, eventType: "inbox_item_captured",
-      occurredAt: timestamp,
-    });
-  });
-}
-
-export type InboxStatus = "open" | "processed" | "archived";
-export interface LocalInboxItem {
-  id: string; title: string; body: string | null; created_at: string;
-  destination_id: string | null; destination_type: string | null;
-}
-
-export async function listInboxItems(
-  db: SQLiteDatabase,
-  options: { status?: InboxStatus; limit?: number } = {},
-): Promise<LocalInboxItem[]> {
-  return withLocalDatabaseLock(async () => db.getAllAsync<LocalInboxItem>(
-    `WITH destinations AS (
-       SELECT json_extract(metadata_json, '$.sourceInboxId') AS inbox_id, entity_id
-         FROM domain_events WHERE event_type = 'inbox_item_processed'
-     )
-     SELECT i.id, i.title, i.body, i.created_at, n.id AS destination_id, n.node_type AS destination_type
-       FROM inbox_items i
-       LEFT JOIN destinations d ON d.inbox_id = i.id
-       LEFT JOIN memory_nodes n ON n.id = d.entity_id
-      WHERE i.status = ?
-      ORDER BY i.created_at DESC, i.id LIMIT ?`,
-    options.status ?? "open", options.limit ?? 100,
-  ));
-}
-
-/** Edits an unprocessed capture. The original text stays in its capture event. */
-export async function updateInboxItem(db: SQLiteDatabase, inboxId: string, title: string, body?: string): Promise<void> {
-  const clean = title.trim();
-  if (!clean) throw new Error("Give the capture a title.");
-  const cleanBody = body?.trim() || null;
-  const timestamp = now();
-  await withLocalTransaction(db, async (transaction) => {
-    const result = await transaction.runAsync(
-      "UPDATE inbox_items SET title = ?, body = ?, updated_at = ? WHERE id = ? AND status = 'open'",
-      clean, cleanBody, timestamp, inboxId,
-    );
-    if (!result.changes) throw new Error("Open inbox item not found.");
-    await appendChange(transaction, {
-      id: uuid(), entityType: "inbox_item", entityId: inboxId, operation: "update",
-      payload: { id: inboxId, title: clean, body: cleanBody }, eventType: "inbox_item_updated",
-      occurredAt: timestamp,
-    });
-  });
-}
-
-export async function restoreInboxItem(db: SQLiteDatabase, inboxId: string): Promise<void> {
-  const timestamp = now();
-  await withLocalTransaction(db, async (transaction) => {
-    const result = await transaction.runAsync(
-      "UPDATE inbox_items SET status = 'open', updated_at = ? WHERE id = ? AND status = 'archived'",
-      timestamp, inboxId,
-    );
-    if (!result.changes) throw new Error("Archived inbox item not found.");
-    await appendChange(transaction, {
-      id: uuid(), entityType: "inbox_item", entityId: inboxId, operation: "transition",
-      payload: { id: inboxId, status: "open" }, eventType: "inbox_item_restored",
-      occurredAt: timestamp,
-    });
-  });
-}
-
-export async function processInboxItem(
-  db: SQLiteDatabase,
-  inboxId: string,
-  nodeType: string,
-  parentId?: string,
-): Promise<string> {
-  const id = uuid();
-  const timestamp = now();
-  await withLocalTransaction(db, async (transaction) => {
-    const item = await transaction.getFirstAsync<{ id: string; title: string; body: string | null; status: string }>(
-      "SELECT id, title, body, status FROM inbox_items WHERE id = ?",
-      inboxId,
-    );
-    if (!item || item.status !== "open") throw new Error("Open inbox item not found.");
-    if (requiresParent(nodeType) && !parentId) throw new Error("An activity needs a parent.");
-    if (parentId) await assertValidParent(transaction, { id, nodeType }, parentId);
-    await transaction.runAsync(
-      `INSERT INTO memory_nodes
-        (id, node_type, title, description, properties_json, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, '{}', 'active', ?, ?)`,
-      id, nodeType, item.title, item.body, timestamp, timestamp,
-    );
-    if (parentId) {
-      await transaction.runAsync(
-        `INSERT INTO memory_relationships
-          (id, source_id, target_id, relationship_type, properties_json, created_at)
-          VALUES (?, ?, ?, 'contains', '{}', ?)`,
-        uuid(), parentId, id, timestamp,
-      );
-    }
-    await transaction.runAsync(
-      "UPDATE inbox_items SET status = 'processed', updated_at = ? WHERE id = ? AND status = 'open'",
-      timestamp, inboxId,
-    );
-    await appendChange(transaction, {
-      id: uuid(), entityType: "node", entityId: id, operation: "create",
-      payload: { id, nodeType, title: item.title, description: item.body, parentId: parentId ?? null, sourceInboxId: inboxId },
-      eventType: "inbox_item_processed", occurredAt: timestamp, nodeId: id,
-    });
-  });
-  return id;
-}
-
-export async function archiveInboxItem(db: SQLiteDatabase, inboxId: string): Promise<void> {
-  const timestamp = now();
-  await withLocalTransaction(db, async (transaction) => {
-    const result = await transaction.runAsync(
-      "UPDATE inbox_items SET status = 'archived', updated_at = ? WHERE id = ? AND status = 'open'",
-      timestamp, inboxId,
-    );
-    if (!result.changes) throw new Error("Open inbox item not found.");
-    await appendChange(transaction, {
-      id: uuid(), entityType: "inbox_item", entityId: inboxId, operation: "transition",
-      payload: { id: inboxId, status: "archived" }, eventType: "inbox_item_archived",
-      occurredAt: timestamp,
-    });
-  });
 }
 
 export async function reviewLocalSession(

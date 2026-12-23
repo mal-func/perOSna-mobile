@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
-import { DATABASE_VERSION } from "./schema";
+import { DATABASE_VERSION, HIERARCHY_TRIGGERS } from "./schema";
+import { normalizeHierarchy } from "./threeLevels";
 import { getRandomBytes } from "expo-crypto";
 import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { pbkdf2Async } from "@noble/hashes/pbkdf2.js";
@@ -7,13 +8,13 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { fromByteArray, toByteArray } from "base64-js";
 
-const TABLES = ["memory_nodes","node_checkpoints","node_attachments","memory_relationships","tracking_focus_groups","tracking_sessions","tracking_session_segments","tracking_focus_group_memberships","user_tracking_state","planning_schedules","recurrence_rules","task_occurrences","reminders","domain_events","change_log","inbox_items","tracking_session_corrections"] as const;
+const TABLES = ["memory_nodes","node_checkpoints","node_attachments","memory_relationships","tracking_focus_groups","tracking_sessions","tracking_session_segments","tracking_focus_group_memberships","user_tracking_state","planning_schedules","recurrence_rules","task_occurrences","reminders","domain_events","change_log","inbox_items","tracking_session_corrections","resource_types","resource_entries"] as const;
 export interface LocalBackup { format: "perosna-local-backup"; version: 1; schemaVersion?: number; exportedAt: string; tables: Record<string, Record<string, unknown>[]>; }
 interface EncryptedBackup {
   format: "perosna-encrypted-backup"; version: 1; cipher: "xchacha20-poly1305";
   kdf: "pbkdf2-sha256"; iterations: 310000; salt: string; nonce: string; ciphertext: string;
 }
-/** demoted: parent links that broke hierarchy rules and were kept as "related to" cross-links. */
+/** demoted: parent links that conflicted and were kept as "related to" cross-links. */
 export interface ImportResult { inserted: number; skipped: number; demoted?: number; }
 function assertPassphrase(passphrase: string): void {
   if (passphrase.trim().length < 12) throw new Error("Use a backup passphrase of at least 12 characters.");
@@ -81,6 +82,10 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
     const violationsBefore = await foreignKeyViolations(transaction);
     // Occurrences both sides generated separately, mapped to the local ID.
     const occurrenceIds = new Map<string, string>();
+    // Resource types both sides created under the same name.
+    const resourceTypeIds = new Map<string, string>();
+    // Older backups hold older hierarchies: load the rows, then normalise.
+    await transaction.execAsync("DROP TRIGGER IF EXISTS memory_hierarchy_guard_insert; DROP TRIGGER IF EXISTS memory_hierarchy_guard_update;");
     // Sessions already on this device; their local state wins.
     const localSessions = new Map<string, string>();
     for (const session of await transaction.getAllAsync<{ id: string; status: string }>("SELECT id, status FROM tracking_sessions")) {
@@ -94,6 +99,14 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
       for (const source of rows) {
         if (Object.keys(source).some((key) => !allowed.has(key))) throw new Error(`Unknown column in ${table}.`);
         const row = remapOccurrence(source, occurrenceIds);
+        if (table === "resource_types") {
+          const twin = await transaction.getFirstAsync<{ id: string }>(
+            "SELECT id FROM resource_types WHERE name = ? AND id <> ?", row.name ?? null, row.id ?? null,
+          );
+          if (twin) { resourceTypeIds.set(String(row.id), twin.id); skipped += 1; continue; }
+        }
+        const mappedType = resourceTypeIds.get(String(row.resource_type_id));
+        if (mappedType) row.resource_type_id = mappedType;
 
         if (table === "task_occurrences") {
           const twin = await transaction.getFirstAsync<{ id: string }>(
@@ -112,27 +125,8 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
         // DO NOTHING ignores duplicates only; invalid rows still fail the restore.
         const insert = `INSERT INTO "${table}" (${keys.map((key) => `"${key}"`).join(",")}) VALUES (${keys.map(() => "?").join(",")}) ON CONFLICT DO NOTHING`;
         const values = keys.map((key) => row[key]!);
-        try {
-          const result = await transaction.runAsync(insert, ...values);
-          if (result.changes) inserted += 1; else skipped += 1;
-        } catch (error) {
-          if (table !== "memory_relationships" || !(error instanceof Error) || !error.message.includes("hierarchy:")) throw error;
-          const type = String(row.relationship_type);
-          const childId = type === "contains" ? row.target_id : row.source_id;
-          const parentId = type === "contains" ? row.source_id : row.target_id;
-          const same = await transaction.getFirstAsync<{ id: string }>(
-            "SELECT id FROM memory_hierarchy_edges WHERE child_id = ? AND parent_id = ?",
-            childId ?? null, parentId ?? null,
-          );
-          // The same parent link already exists under another ID.
-          if (same) { skipped += 1; continue; }
-          const demotedValues = keys.map((key) =>
-            key === "relationship_type" ? "related to"
-              : key === "properties_json" ? JSON.stringify({ restoredHierarchyType: type })
-              : row[key]!);
-          const result = await transaction.runAsync(insert, ...demotedValues);
-          if (result.changes) { inserted += 1; demoted += 1; } else skipped += 1;
-        }
+        const result = await transaction.runAsync(insert, ...values);
+        if (result.changes) inserted += 1; else skipped += 1;
       }
 
       // A fresh install already has a blank tracking-state row. Fill only the
@@ -149,6 +143,8 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
         }
       }
     }
+    demoted = (await normalizeHierarchy(transaction)).demoted;
+    await transaction.execAsync(HIERARCHY_TRIGGERS);
     const introduced = [...await foreignKeyViolations(transaction)].filter((key) => !violationsBefore.has(key));
     if (introduced.length) throw new Error("This backup has broken links between records. Nothing was restored.");
   });
@@ -156,7 +152,7 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
 }
 
 function remapOccurrence(row: BackupRow, ids: Map<string, string>): BackupRow {
-  if (!ids.size) return row;
+  if (!ids.size) return { ...row };
   const next = { ...row };
   for (const column of ["occurrence_id", "rescheduled_from_occurrence_id"]) {
     const mapped = ids.get(String(next[column]));

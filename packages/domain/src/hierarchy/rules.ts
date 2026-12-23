@@ -7,13 +7,9 @@
  */
 export const HIERARCHY_EDGE_TYPES = ["contains", "part of"] as const;
 
-export const NODE_TYPES = [
-  "life_area", "subject", "pursuit", "project", "activity", "task", "action", "topic", "chapter",
-  "resource", "note", "idea", "person", "place", "event", "artifact", "moment", "thing",
-] as const;
-
-const GROUPINGS = ["life_area", "subject", "pursuit", "project"];
-const CONTAINERS = [...GROUPINGS, "activity", "task", "action", "topic", "chapter"];
+/** The three levels, plus the content (notes, ideas) that is filed under an action. */
+export const LEVEL_TYPES = ["life_area", "activity", "action"] as const;
+export const NODE_TYPES = [...LEVEL_TYPES, "note", "idea"] as const;
 
 export function isHierarchyEdgeType(relationshipType: string): boolean {
   return (HIERARCHY_EDGE_TYPES as readonly string[]).includes(relationshipType.trim().toLowerCase());
@@ -22,16 +18,11 @@ export function isHierarchyEdgeType(relationshipType: string): boolean {
 export function allowedParentTypes(childType: string): readonly string[] {
   switch (childType) {
     case "life_area": return [];
-    case "subject":
-    case "pursuit":
-    case "project":
-    case "activity": return GROUPINGS;
+    case "activity": return ["life_area"];
+    // "task" is the older name for an action.
     case "task":
     case "action": return ["activity"];
-    case "topic": return [...GROUPINGS, "activity", "topic"];
-    case "chapter": return ["subject", "pursuit", "project", "topic", "chapter"];
-    // Knowledge objects and custom types can live under any container.
-    default: return CONTAINERS;
+    default: return ["action", "task"];
   }
 }
 
@@ -39,6 +30,7 @@ export function canContain(parentType: string, childType: string): boolean {
   return allowedParentTypes(childType).includes(parentType);
 }
 
+/** Everything except a life area lives inside something. */
 export function requiresParent(childType: string): boolean {
-  return childType === "activity";
+  return childType !== "life_area";
 }

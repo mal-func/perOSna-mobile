@@ -1,4 +1,4 @@
-export const DATABASE_VERSION = 8;
+export const DATABASE_VERSION = 9;
 
 export const INITIAL_SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -469,4 +469,71 @@ ALTER TABLE user_tracking_state ADD COLUMN inactivity_threshold_seconds INTEGER
   CHECK (inactivity_threshold_seconds IS NULL OR inactivity_threshold_seconds >= 60);
 
 PRAGMA user_version = 8;
+`;
+
+/** Three levels and resource usage. Existing rows are converted by normalizeHierarchy. */
+export const MIGRATION_9 = `
+DROP TRIGGER IF EXISTS memory_hierarchy_guard_insert;
+DROP TRIGGER IF EXISTS memory_hierarchy_guard_update;
+
+CREATE TABLE IF NOT EXISTS resource_types (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
+  unit TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS resource_entries (
+  id TEXT PRIMARY KEY NOT NULL,
+  node_id TEXT NOT NULL REFERENCES memory_nodes(id) ON DELETE CASCADE,
+  resource_type_id TEXT NOT NULL REFERENCES resource_types(id),
+  amount REAL NOT NULL CHECK (amount > 0),
+  note TEXT,
+  occurred_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  removed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_resource_entries_node ON resource_entries(node_id, resource_type_id);
+INSERT OR IGNORE INTO resource_types (id, name, unit, created_at)
+  VALUES ('resource-money', 'Money', '₹', '2026-12-24T00:00:00.000Z');
+`;
+
+export const HIERARCHY_TRIGGERS = `
+CREATE TRIGGER IF NOT EXISTS memory_hierarchy_guard_insert
+BEFORE INSERT ON memory_relationships
+WHEN NEW.relationship_type IN ('contains', 'part of')
+ AND NOT EXISTS (SELECT 1 FROM memory_relationships WHERE id = NEW.id)
+BEGIN
+  SELECT RAISE(ABORT, 'hierarchy: this item already has a parent')
+   WHERE EXISTS (SELECT 1 FROM memory_hierarchy_edges e
+                  WHERE e.child_id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.target_id ELSE NEW.source_id END AND e.id <> NEW.id);
+  SELECT RAISE(ABORT, 'hierarchy: this parent type cannot contain that item type')
+    FROM memory_nodes p, memory_nodes c
+   WHERE p.id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.source_id ELSE NEW.target_id END
+     AND c.id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.target_id ELSE NEW.source_id END
+     AND NOT CASE
+       WHEN c.node_type = 'life_area' THEN 0
+       WHEN c.node_type = 'activity' THEN p.node_type = 'life_area'
+       WHEN c.node_type IN ('task', 'action') THEN p.node_type = 'activity'
+       ELSE p.node_type IN ('action', 'task')
+     END;
+END;
+
+CREATE TRIGGER IF NOT EXISTS memory_hierarchy_guard_update
+BEFORE UPDATE OF source_id, target_id, relationship_type ON memory_relationships
+WHEN NEW.relationship_type IN ('contains', 'part of')
+BEGIN
+  SELECT RAISE(ABORT, 'hierarchy: this item already has a parent')
+   WHERE EXISTS (SELECT 1 FROM memory_hierarchy_edges e
+                  WHERE e.child_id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.target_id ELSE NEW.source_id END AND e.id <> NEW.id);
+  SELECT RAISE(ABORT, 'hierarchy: this parent type cannot contain that item type')
+    FROM memory_nodes p, memory_nodes c
+   WHERE p.id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.source_id ELSE NEW.target_id END
+     AND c.id = CASE NEW.relationship_type WHEN 'contains' THEN NEW.target_id ELSE NEW.source_id END
+     AND NOT CASE
+       WHEN c.node_type = 'life_area' THEN 0
+       WHEN c.node_type = 'activity' THEN p.node_type = 'life_area'
+       WHEN c.node_type IN ('task', 'action') THEN p.node_type = 'activity'
+       ELSE p.node_type IN ('action', 'task')
+     END;
+END;
 `;

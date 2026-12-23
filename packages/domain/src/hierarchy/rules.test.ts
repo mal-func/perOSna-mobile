@@ -2,18 +2,18 @@ import { describe, expect, it } from "vitest";
 import { allowedParentTypes, canContain, isHierarchyEdgeType, requiresParent } from "./rules";
 
 describe("hierarchy rules", () => {
-  it("supports area -> subject -> activity -> task and activity directly under an area", () => {
-    expect(canContain("life_area", "subject")).toBe(true);
-    expect(canContain("subject", "subject")).toBe(true);
-    expect(canContain("subject", "activity")).toBe(true);
+  it("has exactly three levels, with content under actions", () => {
     expect(canContain("life_area", "activity")).toBe(true);
-    expect(canContain("activity", "task")).toBe(true);
+    expect(canContain("activity", "action")).toBe(true);
+    expect(canContain("action", "note")).toBe(true);
+    expect(canContain("action", "idea")).toBe(true);
   });
 
-  it("rejects inverted and skipped levels", () => {
-    expect(canContain("task", "activity")).toBe(false);
-    expect(canContain("subject", "task")).toBe(false);
-    expect(canContain("life_area", "task")).toBe(false);
+  it("rejects skipped, repeated and inverted levels", () => {
+    expect(canContain("life_area", "action")).toBe(false);
+    expect(canContain("activity", "activity")).toBe(false);
+    expect(canContain("action", "action")).toBe(false);
+    expect(canContain("activity", "note")).toBe(false);
     expect(allowedParentTypes("life_area")).toEqual([]);
   });
 
@@ -23,8 +23,8 @@ describe("hierarchy rules", () => {
     expect(isHierarchyEdgeType("related to")).toBe(false);
   });
 
-  it("requires a parent only for activities", () => {
-    expect(requiresParent("activity")).toBe(true);
-    expect(requiresParent("task")).toBe(false);
+  it("requires a parent for everything except a life area", () => {
+    expect(requiresParent("life_area")).toBe(false);
+    for (const type of ["activity", "action", "note"]) expect(requiresParent(type)).toBe(true);
   });
 });

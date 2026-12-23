@@ -10,9 +10,9 @@ vi.mock("expo-crypto", () => ({
 
 import {
   addCheckpoint, createLocalSchedule, createNode, createRelationship, getResumption, listOpenTasks,
-  setCustomField, setLifecycle, setTaskAssigneeBulk, setTaskStatus,
+  setCustomField, setLifecycle, setTaskStatus,
 } from "./repository";
-import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8 } from "./schema";
+import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, HIERARCHY_TRIGGERS } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
 
 const require = createRequire(import.meta.url);
@@ -25,7 +25,7 @@ afterEach(() => open.splice(0).forEach((db) => db.close()));
 
 async function fixture() {
   const raw = new SQL.Database();
-  [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8].forEach((sql) => raw.exec(sql));
+  [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, HIERARCHY_TRIGGERS].forEach((sql) => raw.exec(sql));
   const db = new RealSQLiteAdapter(raw);
   open.push(db);
   const expo = db.asExpoDatabase();
@@ -53,13 +53,9 @@ describe("tasks and item details", () => {
     expect(list.map((item) => [item.title, item.blockedBy])).toEqual([["Publish", []]]);
   });
 
-  it("assigns in bulk, keeps custom fields and lifecycle, and logs the changes", async () => {
+  it("keeps custom fields and lifecycle, and logs the changes", async () => {
     const { db, expo, activity, task, properties } = await fixture();
     const first = await task("First");
-    const person = await createNode(expo, { title: "Asha", nodeType: "person" });
-    await setTaskAssigneeBulk(expo, [first], person);
-    expect(properties(first).assignedPersonId).toBe(person);
-    await expect(setTaskAssigneeBulk(expo, [activity], person)).rejects.toThrow(/Only tasks/);
     const changes = db.count("change_log");
     await setCustomField(expo, activity, "Venue", "Library");
     await setCustomField(expo, activity, "__proto__", "safe");
@@ -72,7 +68,7 @@ describe("tasks and item details", () => {
     await expect(setLifecycle(expo, first, "completed")).rejects.toThrow(/no lifecycle/);
   });
 
-  it("summarises an item with everything under it, and allows dated reminders for people", async () => {
+  it("summarises an item with everything under it, and allows dated reminders", async () => {
     const { expo, activity, task } = await fixture();
     const child = await task("Outline");
     await addCheckpoint(expo, child, "Three sections");
@@ -80,7 +76,7 @@ describe("tasks and item details", () => {
     expect(summary.tasks.map((item) => item.id)).toEqual([child]);
     expect(summary.checkpoints.map((item) => item.title)).toEqual(["Three sections"]);
     expect(summary.events.some((event) => event.node_id === child)).toBe(true);
-    const person = await createNode(expo, { title: "Ravi", nodeType: "person" });
+    const person = await createNode(expo, { title: "Ravi", nodeType: "life_area" });
     await expect(createLocalSchedule(expo, {
       nodeId: person, scheduleKind: "deadline", deadlineAt: "2027-01-05T03:30:00.000Z", timezone: "Asia/Kolkata",
     })).resolves.toBeTruthy();

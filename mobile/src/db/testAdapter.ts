@@ -22,6 +22,10 @@ export class RealSQLiteAdapter {
     return rows[0] ?? null;
   }
 
+  async execAsync(sql: string): Promise<void> {
+    this.raw.exec(sql);
+  }
+
   async runAsync(sql: string, ...values: unknown[]): Promise<{ changes: number }> {
     this.raw.run(sql, values as (string | number | null)[]);
     return { changes: this.raw.getRowsModified() };
