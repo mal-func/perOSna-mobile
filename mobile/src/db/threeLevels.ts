@@ -214,12 +214,13 @@ async function recordPeople(db: SQLiteDatabase): Promise<void> {
 
 /** Starter categories are inserted once, only when the database has no life areas. */
 export const DEFAULT_LIFE_AREAS = [
-  { title: "Work & Study", description: "Employment, research, learning and professional work." },
-  { title: "Health", description: "Physical health, fitness, sleep and wellbeing." },
-  { title: "Relationships", description: "Family, friends and social relationships." },
-  { title: "Personal Growth", description: "Skills, interests and personal development." },
+  { title: "Research", description: "Reading, experiments, analysis and academic writing." },
+  { title: "Career", description: "Employment, professional work and career development." },
+  { title: "Health", description: "Physical health, sleep and general wellbeing." },
+  { title: "Personal", description: "Personal development and everyday life." },
+  { title: "Music", description: "Music practice, listening and creative work." },
+  { title: "Fitness", description: "Exercise, sports and physical training." },
   { title: "Finance", description: "Income, spending, savings and financial administration." },
-  { title: "Leisure", description: "Entertainment, hobbies, recreation and rest." },
 ] as const;
 
 export async function seedDefaultLifeAreas(db: SQLiteDatabase): Promise<boolean> {
