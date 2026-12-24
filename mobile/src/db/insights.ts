@@ -2,7 +2,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { calculateTrackingMetrics, type TrackingSession } from "@perosna/domain";
 
-import { allSessions, childrenOf, plannedEnd, plannedItems, subtree, type PlannedItem, type Tree } from "./views";
+import { allSessions, childrenOf, plannedEnd, plannedItems, sessionLastWorkedAt, subtree, type PlannedItem, type Tree } from "./views";
 
 const DAY = 86_400_000;
 
@@ -77,7 +77,7 @@ export interface Suggestion { nodeId: string; title: string; reason: string; }
 export async function pickUp(db: SQLiteDatabase, tree: Tree, now = Date.now()): Promise<Suggestion[]> {
   const last = new Map<string, TrackingSession>();
   for (const session of await allSessions(db)) {
-    if (session.nodeId && session.startedAt > (last.get(session.nodeId)?.startedAt ?? "")) last.set(session.nodeId, session);
+    if (session.nodeId && sessionLastWorkedAt(session) > (last.get(session.nodeId) ? sessionLastWorkedAt(last.get(session.nodeId)!) : "")) last.set(session.nodeId, session);
   }
   const notes = await db.getAllAsync<{ id: string; properties_json: string }>("SELECT id, properties_json FROM memory_nodes WHERE status = 'active'");
   const nextStep = new Map(notes.map((row) => {
@@ -89,10 +89,10 @@ export async function pickUp(db: SQLiteDatabase, tree: Tree, now = Date.now()): 
   return [...last.values()]
     .filter((session) => {
       const node = tree.get(session.nodeId!);
-      return node && node.status !== "archived" && !node.done && now - Date.parse(session.startedAt) > DAY
+      return node && node.status !== "archived" && !node.done && now - Date.parse(sessionLastWorkedAt(session)) > DAY
         && !["focus", "background"].includes(session.status) && (nextStep.get(node.id) || session.status === "paused");
     })
-    .sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 3)
+    .sort((a, b) => sessionLastWorkedAt(b).localeCompare(sessionLastWorkedAt(a))).slice(0, 3)
     .map((session) => ({
       nodeId: session.nodeId!, title: tree.get(session.nodeId!)!.title,
       reason: nextStep.get(session.nodeId!) ? `Next: ${nextStep.get(session.nodeId!)}` : "Paused",
