@@ -11,13 +11,13 @@ vi.mock("../notifications", () => ({
 }));
 
 import { quickCapture } from "./capture";
-import { adherence, mostActiveAreas, pickUp } from "./insights";
+import { adherence, homePlanSections, mostActiveAreas, pickUp } from "./insights";
 import { changeFromHere, planItem, reschedule } from "./plan";
 import { createNode, listLocalRecurrenceRules, setAvailability, startLocalSession, transitionLocalSession, updateNode } from "./repository";
 import { addResourceType, logResource, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
 import { applyThreeLevels } from "./threeLevels";
-import { containedWith, isDormant, itemTimeline, loadTree, pathLabel, plannedItems, sharedRelations } from "./views";
+import { containedWith, isDormant, itemTimeline, loadTree, pathLabel, plannedItems, recentWork, sharedRelations } from "./views";
 
 async function world() {
   const adapter = await testDatabase();
@@ -112,6 +112,8 @@ describe("periods, targets and planned against actual", () => {
     const session = await startLocalSession(db, { nodeId: jog, title: "Jog", mode: "focus" });
     await transitionLocalSession(db, session, { action: "complete", at: new Date(now + 3_600_000).toISOString() });
     const tree = await loadTree(db);
+    const home = homePlanSections(await plannedItems(db, tree, null), now);
+    expect(home.upcoming.map((item) => item.nodeId)).toContain(running);
     const report = await adherence(db, tree, running, now + 7_200_000);
     expect(report.periods).toHaveLength(1);
     expect(report.periods[0]).toMatchObject({ targetSeconds: 7200, outsideSeconds: 0, pending: 1, over: false });
@@ -148,6 +150,8 @@ describe("home suggestions and dormancy", () => {
     await transitionLocalSession(db, session, { action: "complete", at: new Date(Date.now() + 600_000).toISOString() });
     await updateNode(db, jog, { title: "Jog", nextStep: "Buy shoes" });
     const tree = await loadTree(db);
+    const recent = await recentWork(db, tree, null);
+    expect(recent[0]).toMatchObject({ nodeId: jog, title: "Jog", status: "completed", endedAt: expect.any(String) });
     const later = Date.now() + 2 * 86_400_000;
     expect(await pickUp(db, tree)).toEqual([]);
     expect(await pickUp(db, tree, later)).toEqual([{ nodeId: jog, title: "Jog", reason: "Next: Buy shoes" }]);
