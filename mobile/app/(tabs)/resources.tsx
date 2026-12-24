@@ -51,7 +51,7 @@ export default function ResourcesScreen() {
           const value = row.usage[typeId] ?? 0;
           return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`${row.title}, ${amount(typeId, value)}`} disabled={row.type === "uncategorised"} onPress={row.type === "uncategorised" ? undefined : () => setScope(row.id)} style={{ gap: 4, paddingVertical: 4 }}>
             <View style={ui.header}>
-              <Text style={[ui.text, { flex: 1 }]}>{row.title} ›</Text>
+              <Text style={[ui.text, { flex: 1 }]}>{row.title}{row.type === "uncategorised" ? "" : " ›"}</Text>
               <Text style={ui.muted}>{amount(typeId, value)}</Text>
             </View>
             <View style={{ height: 10, borderRadius: 5, backgroundColor: color.raised }}>
