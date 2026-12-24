@@ -14,7 +14,7 @@ import { createLocalRecurrenceRule, createLocalSchedule, createNode, deleteNode,
 import { DEFAULT_LIFE_AREAS, ensureAction, seedDefaultLifeAreas } from "./threeLevels";
 import { addResourceType, logResource, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
-import { childrenOf, loadTree } from "./views";
+import { childrenOf, loadTree, recentWork } from "./views";
 import { MIGRATION_10 } from "./schema";
 
 describe("starter life areas", () => {
@@ -130,6 +130,7 @@ describe("deleting hierarchy categories", () => {
     expect(report.rows.find((row) => row.id === "uncategorised-removed")?.usage[bookResource]).toBe(2);
     expect(childrenOf(tree, null, "life_area").map((node) => node.id)).toContain(siblingArea);
     expect(childrenOf(tree, null, "life_area").map((node) => node.id)).not.toContain(area);
+    expect(await recentWork(db, tree, null)).toEqual([]);
     const deletedEvents = await db.getAllAsync<{ event_type: string }>(
       "SELECT event_type FROM domain_events WHERE event_type = 'node_deleted'",
     );
@@ -150,5 +151,17 @@ describe("deleting hierarchy categories", () => {
     expect(tree.get(activity)?.status).toBe("deleted");
     expect(tree.get(action)?.status).toBe("deleted");
     expect(childrenOf(tree, area, "activity").map((node) => node.id)).toEqual([sibling]);
+  });
+  it("deleting an action leaves its activity and life area intact", async () => {
+    const adapter = await testDatabase(9);
+    const db = adapter.asExpoDatabase();
+    const area = await createNode(db, { title: "Health", nodeType: "life_area" });
+    const activity = await createNode(db, { title: "Running", nodeType: "activity", parentId: area });
+    const action = await createNode(db, { title: "Morning run", nodeType: "action", parentId: activity });
+    await deleteNode(db, action);
+    const tree = await loadTree(db);
+    expect(tree.get(area)?.status).toBe("active");
+    expect(tree.get(activity)?.status).toBe("active");
+    expect(tree.get(action)?.status).toBe("deleted");
   });
 });
