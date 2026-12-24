@@ -1011,25 +1011,54 @@ export async function deleteNode(db: SQLiteDatabase, nodeId: string): Promise<vo
         "UPDATE memory_nodes SET status = 'deleted', updated_at = ? WHERE id = ?",
         timestamp, item.id,
       );
-      await transaction.runAsync(
-        "UPDATE planning_schedules SET status = 'cancelled', updated_at = ? WHERE node_id = ? AND status = 'active'",
-        timestamp, item.id,
+      const schedules = await transaction.getAllAsync<{ id: string }>(
+        "SELECT id FROM planning_schedules WHERE node_id = ? AND status = 'active'", item.id,
       );
-      await transaction.runAsync(
-        "UPDATE recurrence_rules SET status = 'ended', updated_at = ? WHERE node_id = ? AND status IN ('active', 'paused')",
-        timestamp, item.id,
+      for (const schedule of schedules) {
+        await transaction.runAsync("UPDATE planning_schedules SET status = 'cancelled', updated_at = ? WHERE id = ?", timestamp, schedule.id);
+        await appendChange(transaction, {
+          id: uuid(), entityType: "planning_schedule", entityId: schedule.id, operation: "transition",
+          payload: { id: schedule.id, status: "cancelled", reason: "node_deleted" },
+          eventType: "schedule_cancelled", occurredAt: timestamp, nodeId: item.id,
+        });
+      }
+      const rules = await transaction.getAllAsync<{ id: string }>(
+        "SELECT id FROM recurrence_rules WHERE node_id = ? AND status IN ('active', 'paused')", item.id,
       );
-      await transaction.runAsync(
-        "UPDATE task_occurrences SET status = 'dismissed', updated_at = ? WHERE node_id = ? AND status IN ('pending', 'in_progress', 'overdue')",
-        timestamp, item.id,
+      for (const rule of rules) {
+        await transaction.runAsync("UPDATE recurrence_rules SET status = 'ended', updated_at = ? WHERE id = ?", timestamp, rule.id);
+        await appendChange(transaction, {
+          id: uuid(), entityType: "recurrence_rule", entityId: rule.id, operation: "transition",
+          payload: { id: rule.id, status: "ended", reason: "node_deleted" },
+          eventType: "recurrence_ended", occurredAt: timestamp, nodeId: item.id,
+        });
+      }
+      const occurrences = await transaction.getAllAsync<{ id: string }>(
+        "SELECT id FROM task_occurrences WHERE node_id = ? AND status IN ('pending', 'in_progress', 'overdue')", item.id,
       );
-      await transaction.runAsync(
-        `UPDATE reminders SET status = 'cancelled', updated_at = ?
+      for (const occurrence of occurrences) {
+        await transaction.runAsync("UPDATE task_occurrences SET status = 'dismissed', updated_at = ? WHERE id = ?", timestamp, occurrence.id);
+        await appendChange(transaction, {
+          id: uuid(), entityType: "task_occurrence", entityId: occurrence.id, operation: "transition",
+          payload: { id: occurrence.id, status: "dismissed", reason: "node_deleted" },
+          eventType: "occurrence_dismissed", occurredAt: timestamp, nodeId: item.id,
+        });
+      }
+      const reminders = await transaction.getAllAsync<{ id: string }>(
+        `SELECT id FROM reminders
           WHERE status IN ('scheduled', 'due', 'snoozed', 'failed')
             AND (schedule_id IN (SELECT id FROM planning_schedules WHERE node_id = ?)
               OR occurrence_id IN (SELECT id FROM task_occurrences WHERE node_id = ?))`,
-        timestamp, item.id, item.id,
+        item.id, item.id,
       );
+      for (const reminder of reminders) {
+        await transaction.runAsync("UPDATE reminders SET status = 'cancelled', updated_at = ? WHERE id = ?", timestamp, reminder.id);
+        await appendChange(transaction, {
+          id: uuid(), entityType: "reminder", entityId: reminder.id, operation: "transition",
+          payload: { id: reminder.id, status: "cancelled", reason: "node_deleted" },
+          eventType: "reminder_cancelled", occurredAt: timestamp, nodeId: item.id,
+        });
+      }
       await appendChange(transaction, {
         id: uuid(), entityType: "node", entityId: item.id, operation: "delete",
         payload: {
