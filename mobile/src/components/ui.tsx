@@ -72,7 +72,7 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
             <Text style={[ui.title, { flex: 1, fontSize: 17 }]}>{title}</Text>
             <Pressable accessibilityRole="button" hitSlop={12} onPress={onClose}><Text style={ui.link}>Close</Text></Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>{children}</ScrollView>
+          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>{children}</ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>
