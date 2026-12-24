@@ -34,11 +34,14 @@ The mobile workflow covers:
 
 Additional regression tests added in this review cover:
 - Notification Start resuming an existing paused action session instead of silently doing nothing.
-- Notification Start creating one session when none exists and avoiding duplicate sessions.
+- Notification Start creating one session when none exists, avoiding duplicates and resuming paused sessions.
+- Recurring-plan editing preserving the stored reminder lead time.
 - Shared non-time/non-money resource use producing derived relationships; shared money use does not.
+- Global and contextual resource capture using the correct placeholder action.
 - Active multi-day periods remaining visible on Home.
+- Paused-session re-entry age using the pause time rather than the original start.
 - Home recent-work data retaining the action and completion timestamp.
-- Android keyboard-safe checkpoint entry and navigation from Home's recent-work row (Maestro emulator scenario).
+- Android keyboard-safe checkpoint entry, Home recent-work navigation and resource quick capture (Maestro emulator scenario).
 
 ## Implemented product requirements
 
