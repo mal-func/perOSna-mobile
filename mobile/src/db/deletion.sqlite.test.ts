@@ -21,12 +21,12 @@ describe("starter life areas", () => {
   it("seeds useful defaults once and does not recreate a deleted starter category", async () => {
     const adapter = await testDatabase(10);
     const db = adapter.asExpoDatabase();
-    const areas = await db.getAllAsync<{ title: string; properties_json: string }>(
-      "SELECT title, properties_json FROM memory_nodes WHERE node_type = 'life_area' ORDER BY title",
+    const areas = await db.getAllAsync<{ id: string; title: string; properties_json: string }>(
+      "SELECT id, title, properties_json FROM memory_nodes WHERE node_type = 'life_area' ORDER BY title",
     );
     expect(areas.map((item) => item.title)).toEqual(DEFAULT_LIFE_AREAS.map((item) => item.title).sort());
     expect(areas.every((item) => JSON.parse(item.properties_json).starterCategory === true)).toBe(true);
-    await db.runAsync("UPDATE memory_nodes SET status = 'deleted' WHERE title = ?", areas[0]!.title);
+    await deleteNode(db, areas[0]!.id);
     expect(await seedDefaultLifeAreas(db)).toBe(false);
     expect(await db.getFirstAsync<{ count: number }>("SELECT COUNT(*) AS count FROM memory_nodes WHERE node_type = 'life_area'"))
       .toEqual({ count: DEFAULT_LIFE_AREAS.length });
