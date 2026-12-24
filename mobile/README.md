@@ -2,9 +2,11 @@
 
 Offline-first Android client built with Expo, React Native and on-device SQLite.
 
-## Current status (2026-12-24)
+## Current status
 
-Branch `mobile/offline-first`, SQLite schema v9, offline-only Android app. CI runs schema and boundary checks, type checks, tests, builds a test APK and drives it on an emulator in airplane mode. Nothing here has been verified on a physical phone by CI.
+Working branch: `mobile/offline-first`. The phone's SQLite database is the source of truth. The core app does not require an account, backend, or network connection.
+
+The mobile CI workflow verifies shared domain logic, mobile TypeScript, SQLite migrations and repository behaviour, the offline architecture boundary, Expo compatibility, Android project generation/build, and basic airplane-mode emulator flows. It does not replace physical-device acceptance testing.
 
 ## Run locally
 
@@ -21,27 +23,43 @@ For Android:
 npm run mobile:android
 ```
 
-## Screens
+## Product structure
 
-Everything fits three levels: life area, activity, action. Notes and ideas sit under actions.
+The primary hierarchy is exactly three levels:
 
-- **Home:** running sessions, what is scheduled or overdue, recent work with start, end and last checkpoint, and quick capture.
-- **Explore:** life areas, archived items, search and the connections graph.
-- **Item pages:** most recent work (or checkpoints for an action) first, inline adding, scheduling, a horizontal timeline, a summary, and history.
-- **Actions:** focus and background tracking, checkpoints, people and resources involved, notes, "where you left off".
-- **Timeline:** actual and planned day/week views with historical corrections.
-- **Resources:** time, money and custom units, compared by life area, activity and action.
-- **Calendar, Settings, History, Backup:** reached from Home.
+1. **Life area**
+2. **Activity**
+3. **Action**
 
-Differences from the web SRD are listed in [mobile-web-srd-alignment.md](../docs/architecture/mobile-web-srd-alignment.md).
+Notes, ideas and captured material are supporting records attached beneath an action; they are not additional hierarchy levels or alternative names for the three primary levels.
 
-Data recorded before version 9 is converted on first launch: former subjects and pursuits become activities, other items become notes, Inbox captures move under Uncategorised, and recorded people become records attached to actions. Nothing is deleted.
+- **Home:** running/paused sessions, scheduled and overdue work, recent actions with start/end/checkpoint context, pick-up suggestions, and quick capture. Focus groups are not given a dedicated central Home panel.
+- **Explore:** life areas, search, archived items and the relationship graph.
+- **Item pages:** recent activity for life areas, recent actions for activities, checkpoints first for actions, inline child creation, a horizontal timeline, summary statistics and a separate history log.
+- **Timeline:** actual and planned chronology, concurrent session lanes, unclassified time and historical corrections.
+- **Resources:** aggregate tracked time, money and custom resource use, with drill-down from life area to activity to action.
+- **Calendar:** scheduled actions, date/time blocks, periods, deadlines and recurring occurrences.
+- **Settings / History / Backup:** secondary screens reached from Home.
 
-All records are stored locally in SQLite. The database is the source of truth; screens read from local repositories and domain logic does not require a network request. Home does not automatically attempt authentication or synchronization. The sign-in and sync adapters are retained as dormant future integration points, not prerequisites for using the phone app.
+People are not part of the current product UI. Legacy person records are retained only as migration data; they are not exposed as a workflow or used to define new relationships. Some related-item suggestions are derived from shared non-time, non-money resource use; conceptual graph links remain explicit.
 
-Tracking, planning and recurrence rules use the shared TypeScript domain package. SQLite repositories and React Native screens are mobile-specific adapters. Local mutations and their domain-event/change-log records are written transactionally. Stable UUIDs and append-only history are retained so a later sync layer can build on this data without replacing local behaviour.
+Quick capture files records into the three-level hierarchy using reusable placeholders. A global capture is placed under Uncategorised → Untitled activity → Untitled action; capture inside a life area or activity reuses that context and fills only the missing levels.
 
-Backups use PBKDF2-SHA256 to derive a key and XChaCha20-Poly1305 authenticated encryption. Export reads a consistent SQLite snapshot. The passphrase is not stored by the app. Native notification identifiers are device-specific and are not reactivated by restoring a backup. Restore is a non-destructive merge: existing records are never overwritten.
+## SRS documents
+
+- [Original PerOSna web-app SRS v3.0](../docs/reference/perosna-webapp-srs-v3.md) — preserved source document.
+- [Mobile/web SRS alignment](../docs/architecture/mobile-web-srd-alignment.md) — what was changed on request, what is aligned, and what remains different.
+- [Mobile offline acceptance SRS](../docs/architecture/mobile-offline-srs.md) — offline implementation and release requirements.
+
+The web-app SRS remains the comparison baseline. The mobile app intentionally differs where the owner requested a simpler three-level hierarchy, no Inbox, resource-consumption reporting, and no People concept. Online authentication and synchronization are excluded from the mobile release comparison.
+
+## Local data and architecture
+
+All core records are stored locally in SQLite. Screens read from local repositories and shared TypeScript domain logic; local operations do not depend on network requests. Sign-in and sync adapters are dormant future integration points.
+
+Local mutations and their domain-event/change-log records are written transactionally. Stable UUIDs and append-only history preserve a path to later synchronization without making a server authoritative for single-device use.
+
+Backups use PBKDF2-SHA256 key derivation and XChaCha20-Poly1305 authenticated encryption. Export reads a consistent SQLite snapshot. The passphrase is not stored. Restore is a non-destructive merge: existing records are not overwritten. Native notification identifiers are device-specific and are not reactivated by restoring a backup.
 
 ## Verification commands
 
@@ -57,44 +75,27 @@ python mobile/scripts/verify_offline_boundary.py
 cd mobile && npx expo install --check && npx expo-doctor
 ```
 
-GitHub Actions additionally generates the native Android project, assembles a standalone test APK and runs the airplane-mode emulator smoke test. The APK is a test artifact signed with the debug key, not a production release.
+GitHub Actions additionally generates the native Android project, assembles a standalone test APK and runs the airplane-mode emulator flows. The APK is a test artifact, not a production release.
 
-## Remaining work
+## Remaining release gates
 
-The following items are still open. They are separated into release-safety work and product-completeness work so that a feature gap is not confused with a data-safety blocker.
-
-### 1. Required before relying on this as the primary personal data store
-
-- [ ] **Physical Android device validation.** Install the standalone build and exercise cold start, offline use, backgrounding, force-stop, relaunch and device restart.
-- [ ] **Notification validation.** Verify permission granted, denied and later re-enabled; actual delivery; notification tap navigation; snooze/dismiss/cancel; and reboot/rescheduling.
-- [ ] **Backup/restore on a real device.** Export through the native share flow, save the file outside app storage, import through the document picker, verify the passphrase, restore into a fresh install and merge into an existing install.
-- [ ] **Backup failure/recovery cases.** Wrong passphrase, tampered/malformed file, unsupported version, duplicate records, interrupted restore and large attachments/datasets.
-- [ ] **Upgrade path.** Install over an older schema and verify forward migrations, preserved records and backup compatibility on Android.
-- [ ] **Broader native acceptance suite.** Test concurrent tracking through process death, historical corrections, hierarchy moves and invalid-parent rejection, recurrence/timezone boundaries, reminder recovery, and offline search.
-- [ ] **Signed production build.** Configure a protected release keystore outside the repository; build a signed APK/AAB; verify clean installation and upgrade. Never distribute the debug-signed test APK.
-- [ ] **Usability pass.** Validate capture speed, hierarchy navigation, contextual search, timeline correction and resumption flows on a phone-sized screen with realistic personal data.
-
-### 2. Known gaps
-
-See the "Still different" list in [mobile-web-srd-alignment.md](../docs/architecture/mobile-web-srd-alignment.md).
-
-## Offline-only release gates
-
-Cloud authentication and synchronization are intentionally deferred. They are not part of the offline-only acceptance criteria.
-
-Do not treat the current sync code as a complete or verified feature. The current remote-application adapter handles only a subset of node and relationship events; it does not yet implement complete replication for all local entity families or the full conflict/reconciliation contract. Before enabling sync, implement and test coverage for nodes, relationships, tracking sessions/segments/corrections, plans, recurrence, reminders, people, resources, attachments and history; apply remote operations transactionally and idempotently; and preserve ordered tracking/correction history. Local reads and writes must remain available when the server is unavailable.
+- [ ] Physical Android validation: cold start, offline use, backgrounding, force-stop, relaunch and device restart.
+- [ ] Notification validation: granted/denied/re-enabled permissions, delivery, Start/Snooze/Dismiss actions and reboot rescheduling.
+- [ ] Backup/restore on a real device: export/share, document picker, wrong passphrase, tampered file, fresh-install restore, merge restore and interrupted recovery.
+- [ ] Upgrade validation from supported older SQLite schemas on Android.
+- [ ] Native acceptance for concurrent sessions through process death, historical corrections, invalid hierarchy operations, recurrence/timezone boundaries, search and contextual resumption.
+- [ ] Signed production APK/AAB using a protected release keystore; verify clean install and upgrade.
+- [ ] Phone usability pass for keyboard avoidance, capture, navigation, timelines and large data sets.
 
 ## Future synchronization boundary
 
-The sync layer must remain an optional adapter over the local database and append-only operation history. It must never make local reads or writes wait for the server, and a server acknowledgement must never be confused with local persistence. The web client and FastAPI backend remain intact as future integration targets.
-
-The product goal is continuity across pursuits: retain what the user is doing, where they left off, what they discovered, and how activities, subjects, resources and ideas connect. Search, capture, editing, tracking, planning, timeline history and context restoration must remain useful without AI or network access.
+Sync is intentionally out of scope for the offline milestone and is not considered complete. Before enabling it, cover nodes, relationships, tracking sessions/segments/corrections, schedules, recurrence, reminders, resources, attachments and history; apply remote operations transactionally and idempotently; and preserve ordered tracking/correction history. Local reads and writes must remain usable if a server is unavailable.
 
 ## Making and checking a backup
 
-1. Open **Backup & restore**. Enter a passphrase of at least 12 characters, twice.
-2. Tap **Create and share backup file** and save it outside the app.
-3. Tap **Choose backup file**, pick the file you just saved, then **Verify file without restoring**. It decrypts the file and shows item, link and session counts without changing anything.
+1. Open **Backup & restore** and enter a passphrase of at least 12 characters twice.
+2. Tap **Create and share backup file** and save it outside app storage.
+3. Tap **Choose backup file**, select the saved file, then **Verify file without restoring**.
 4. Keep the passphrase somewhere separate. It cannot be recovered.
 
-Restore merges: records already on the device win. A fresh install is the only way to get an exact copy of the file's records.
+Restore merges records; existing device records win. A fresh install is required for an exact copy of the backup contents.
