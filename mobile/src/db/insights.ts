@@ -6,6 +6,18 @@ import { allSessions, childrenOf, plannedEnd, plannedItems, subtree, type Planne
 
 const DAY = 86_400_000;
 
+/** Keep active multi-day periods visible alongside upcoming and overdue work. */
+export function homePlanSections(planned: PlannedItem[], now = Date.now()): {
+  overdue: PlannedItem[];
+  upcoming: PlannedItem[];
+} {
+  const pending = planned.filter((item) => item.status !== "completed");
+  return {
+    overdue: pending.filter((item) => plannedEnd(item) < now && plannedEnd(item) > now - 7 * DAY).slice(-3),
+    upcoming: pending.filter((item) => plannedEnd(item) >= now).slice(0, 4),
+  };
+}
+
 function seconds(sessions: TrackingSession[], from: number, to: number): number {
   if (to <= from) return 0;
   return calculateTrackingMetrics(sessions.flatMap((session) => session.segments), {
