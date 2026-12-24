@@ -1,7 +1,17 @@
 appId: com.malfun.perosna
 ---
-# Runs after offline-smoke.yaml and reuses its data: opens every screen.
+# Runs after offline-smoke.yaml and reuses its data.
 - launchApp
+# A recent action on Home must open its detail page, and checkpoint entry must
+# remain visible while the Android keyboard is open.
+- tapOn: "Home"
+- tapOn: "Draft chapter"
+- assertVisible: "Checkpoints"
+- tapOn: "Add a checkpoint, then press done"
+- inputText: "Keyboard checkpoint"
+- pressKey: ENTER
+- assertVisible: "Keyboard checkpoint"
+- back
 - tapOn: "Timeline"
 - assertVisible: "History log"
 - tapOn: "Resources"
