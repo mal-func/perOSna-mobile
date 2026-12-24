@@ -300,7 +300,7 @@ export default function TimelineScreen() {
               <View style={styles.laneName}><Text style={styles.laneTitle}>Uncategorised time</Text><Text style={styles.laneMeta}>{removedCategoryNames.length ? `Removed categories: ${removedCategoryNames.join(", ")}` : "No session assigned"}</Text></View>
               <View style={[styles.track, { width: timelineWidth }]}>
                 {Array.from({ length: days }, (_, index) => <View key={index} style={[styles.dayGridLine, { left: index * DAY_WIDTH }]} />)}
-                {metrics.unassignedIntervals.map((interval, index) => {
+                {metrics?.unassignedIntervals.map((interval, index) => {
                   const start = Math.max(rangeStart, Date.parse(interval.start));
                   const end = Math.min(rangeEnd, Date.parse(interval.end));
                   if (end <= start) return null;
