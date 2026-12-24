@@ -103,9 +103,10 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
         // Deletion is a tombstone: when a backup carries it, it must also
         // remove an already-present local copy from active views.
         if (table === "memory_nodes") {
-          const existing = await transaction.getFirstAsync<{ status: string; title: string; properties_json: string }>(
+          const existingRows = await transaction.getAllAsync<{ status: string; title: string; properties_json: string }>(
             "SELECT status, title, properties_json FROM memory_nodes WHERE id = ?", row.id ?? null,
           );
+          const existing = existingRows[0];
           if (existing && row.status === "deleted") {
             let incomingProperties: Record<string, unknown> = {};
             let localProperties: Record<string, unknown> = {};
@@ -152,28 +153,28 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
           }
         }
         if (table === "planning_schedules" && row.status === "cancelled") {
-          const existing = await transaction.getFirstAsync<{ status: string }>("SELECT status FROM planning_schedules WHERE id = ?", row.id ?? null);
+          const existing = (await transaction.getAllAsync<{ status: string }>("SELECT status FROM planning_schedules WHERE id = ?", row.id ?? null))[0];
           if (existing?.status === "active") {
             await transaction.runAsync("UPDATE planning_schedules SET status = 'cancelled', updated_at = ? WHERE id = ?", row.updated_at ?? new Date().toISOString(), row.id!);
             skipped += 1; continue;
           }
         }
         if (table === "recurrence_rules" && row.status === "ended") {
-          const existing = await transaction.getFirstAsync<{ status: string }>("SELECT status FROM recurrence_rules WHERE id = ?", row.id ?? null);
+          const existing = (await transaction.getAllAsync<{ status: string }>("SELECT status FROM recurrence_rules WHERE id = ?", row.id ?? null))[0];
           if (existing && (existing.status === "active" || existing.status === "paused")) {
             await transaction.runAsync("UPDATE recurrence_rules SET status = 'ended', updated_at = ? WHERE id = ?", row.updated_at ?? new Date().toISOString(), row.id!);
             skipped += 1; continue;
           }
         }
         if (table === "task_occurrences" && row.status === "dismissed") {
-          const existing = await transaction.getFirstAsync<{ status: string }>("SELECT status FROM task_occurrences WHERE id = ?", row.id ?? null);
+          const existing = (await transaction.getAllAsync<{ status: string }>("SELECT status FROM task_occurrences WHERE id = ?", row.id ?? null))[0];
           if (existing && ["pending", "in_progress", "overdue"].includes(existing.status)) {
             await transaction.runAsync("UPDATE task_occurrences SET status = 'dismissed', updated_at = ? WHERE id = ?", row.updated_at ?? new Date().toISOString(), row.id!);
             skipped += 1; continue;
           }
         }
         if (table === "reminders" && row.status === "cancelled") {
-          const existing = await transaction.getFirstAsync<{ status: string }>("SELECT status FROM reminders WHERE id = ?", row.id ?? null);
+          const existing = (await transaction.getAllAsync<{ status: string }>("SELECT status FROM reminders WHERE id = ?", row.id ?? null))[0];
           if (existing && ["scheduled", "due", "snoozed", "failed"].includes(existing.status)) {
             await transaction.runAsync("UPDATE reminders SET status = 'cancelled', updated_at = ? WHERE id = ?", row.updated_at ?? new Date().toISOString(), row.id!);
             skipped += 1; continue;
