@@ -5,7 +5,7 @@ import { calculateTrackingMetrics } from "@perosna/domain";
 
 import { appendChange, withLocalTransaction } from "./repository";
 import { ensureAction } from "./threeLevels";
-import { allSessions, childrenOf, subtree, type Tree } from "./views";
+import { allSessions, childrenOf, type Tree } from "./views";
 
 export const TIME = "time";
 export interface ResourceType { id: string; name: string; unit: string; }
