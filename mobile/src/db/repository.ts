@@ -435,7 +435,7 @@ export async function listParentCandidates(
        SELECT e.child_id FROM memory_hierarchy_edges e JOIN excluded x ON e.parent_id = x.id
      )
      SELECT id, title, node_type FROM memory_nodes
-      WHERE status <> 'archived' AND node_type IN (${types.map(() => "?").join(",")})
+      WHERE status = 'active' AND node_type IN (${types.map(() => "?").join(",")})
         AND id NOT IN (SELECT id FROM excluded)
       ORDER BY title COLLATE NOCASE`,
     childId ?? "", ...types,
@@ -478,7 +478,7 @@ export async function listChildren(
   const rows = await withLocalDatabaseLock(async () => db.getAllAsync<HierarchyItem>(
     `SELECT ${HIERARCHY_ITEM_COLUMNS} FROM memory_hierarchy_edges e
        JOIN memory_nodes n ON n.id = e.child_id
-      WHERE e.parent_id = ? AND (? = 1 OR n.status <> 'archived') AND n.title LIKE ? ESCAPE '\\'
+      WHERE e.parent_id = ? AND n.status IN ('active', 'archived') AND (? = 1 OR n.status = 'active') AND n.title LIKE ? ESCAPE '\\'
       ORDER BY n.status = 'archived', n.title COLLATE NOCASE, n.id LIMIT ?`,
     parentId, options.includeArchived ? 1 : 0, escapeLike(options.query ?? ""), limit + 1,
   ));
@@ -489,7 +489,7 @@ export async function listChildren(
 export async function listUnfiled(db: SQLiteDatabase, limit = 50): Promise<{ items: HierarchyItem[]; hasMore: boolean }> {
   const rows = await withLocalDatabaseLock(async () => db.getAllAsync<HierarchyItem>(
     `SELECT ${HIERARCHY_ITEM_COLUMNS} FROM memory_nodes n
-      WHERE n.status <> 'archived'
+      WHERE n.status = 'active'
         AND n.node_type IN ('subject', 'pursuit', 'project', 'activity', 'task', 'action', 'topic', 'chapter')
         AND NOT EXISTS (SELECT 1 FROM memory_hierarchy_edges e WHERE e.child_id = n.id)
       ORDER BY n.title COLLATE NOCASE, n.id LIMIT ?`,
@@ -1448,7 +1448,7 @@ export async function addCheckpoint(db: SQLiteDatabase, nodeId: string, title: s
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
     const node = await transaction.getFirstAsync<{ id: string }>(
-      "SELECT id FROM memory_nodes WHERE id = ? AND status <> 'archived'", nodeId,
+      "SELECT id FROM memory_nodes WHERE id = ? AND status = 'active'", nodeId,
     );
     if (!node) throw new Error("Active item not found.");
     await transaction.runAsync(
