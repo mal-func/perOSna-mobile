@@ -146,10 +146,19 @@ export function isDormant(tree: Tree, id: string, lastWorked: ReadonlyMap<string
   return Boolean(latest) && now - Date.parse(latest) > DORMANT_DAYS * 86_400_000;
 }
 
+/** Last moment of actual work, including the end of a paused session's final segment. */
+export function sessionLastWorkedAt(session: TrackingSession): string {
+  const lastSegment = session.segments.reduce((latest, segment) => {
+    const value = segment.endedAt ?? segment.startedAt;
+    return value > latest ? value : latest;
+  }, session.startedAt);
+  return session.endedAt ?? lastSegment;
+}
+
 export async function lastWorkedByNode(db: SQLiteDatabase): Promise<Map<string, string>> {
   const found = new Map<string, string>();
   for (const session of await allSessions(db)) {
-    const value = session.endedAt ?? session.startedAt;
+    const value = sessionLastWorkedAt(session);
     if (session.nodeId && value > (found.get(session.nodeId) ?? "")) found.set(session.nodeId, value);
   }
   return found;
