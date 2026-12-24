@@ -983,6 +983,64 @@ export async function archiveNode(db: SQLiteDatabase, nodeId: string): Promise<v
   });
 }
 
+/** Soft-delete a primary item and its descendants while preserving every historical row. */
+export async function deleteNode(db: SQLiteDatabase, nodeId: string): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const root = await transaction.getFirstAsync<{ node_type: string; title: string; status: string }>(
+      "SELECT node_type, title, status FROM memory_nodes WHERE id = ?", nodeId,
+    );
+    if (!root || root.status !== "active") throw new Error("Active item not found.");
+    if (!["life_area", "activity", "action", "task"].includes(root.node_type)) {
+      throw new Error("Only life areas, activities and actions can be deleted here.");
+    }
+    const descendants = await transaction.getAllAsync<{ id: string; node_type: string; title: string; status: string }>(
+      `WITH RECURSIVE subtree(id) AS (
+         SELECT ?
+         UNION
+         SELECT e.child_id FROM memory_hierarchy_edges e JOIN subtree s ON e.parent_id = s.id
+       )
+       SELECT n.id, n.node_type, n.title, n.status
+         FROM memory_nodes n JOIN subtree s ON s.id = n.id
+        WHERE n.status <> 'deleted'`,
+      nodeId,
+    );
+    for (const item of descendants) {
+      await transaction.runAsync(
+        "UPDATE memory_nodes SET status = 'deleted', updated_at = ? WHERE id = ?",
+        timestamp, item.id,
+      );
+      await transaction.runAsync(
+        "UPDATE planning_schedules SET status = 'cancelled', updated_at = ? WHERE node_id = ? AND status = 'active'",
+        timestamp, item.id,
+      );
+      await transaction.runAsync(
+        "UPDATE recurrence_rules SET status = 'ended', updated_at = ? WHERE node_id = ? AND status IN ('active', 'paused')",
+        timestamp, item.id,
+      );
+      await transaction.runAsync(
+        "UPDATE task_occurrences SET status = 'dismissed', updated_at = ? WHERE node_id = ? AND status IN ('pending', 'in_progress', 'overdue')",
+        timestamp, item.id,
+      );
+      await transaction.runAsync(
+        `UPDATE reminders SET status = 'cancelled', updated_at = ?
+          WHERE status IN ('scheduled', 'due', 'snoozed', 'failed')
+            AND (schedule_id IN (SELECT id FROM planning_schedules WHERE node_id = ?)
+              OR occurrence_id IN (SELECT id FROM task_occurrences WHERE node_id = ?))`,
+        timestamp, item.id, item.id,
+      );
+      await appendChange(transaction, {
+        id: uuid(), entityType: "node", entityId: item.id, operation: "delete",
+        payload: {
+          id: item.id, status: "deleted", nodeType: item.node_type, title: item.title,
+          deletedRootId: nodeId, deletedRootTitle: root.title,
+        },
+        eventType: "node_deleted", occurredAt: timestamp, nodeId: item.id,
+      });
+    }
+  });
+}
+
 export async function restoreNode(db: SQLiteDatabase, nodeId: string): Promise<void> {
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
