@@ -15,13 +15,13 @@ PerOSna is a continuity system for activities, pursuits, knowledge and personal 
 The delivery target is a dependable single-device Android app. SQLite on the phone is authoritative; account setup, hosted services and network access are not required for core use. Synchronization is deliberately deferred.
 
 **Working branch:** `mobile/offline-first`  
-**Current implementation:** three primary levels (life area → activity → action), four destinations (Home, Explore, Timeline, Resources), local schedules and reminders, concurrent tracking, local history, and encrypted backup/restore.
+**Current implementation:** three primary levels (life area → activity → action), seven one-time starter life areas, cascading logical deletion with preserved history, four destinations (Home, Explore, Timeline, Resources), local schedules and reminders, concurrent tracking, local history, and encrypted backup/restore.
 
 - [Mobile app guide, verification and remaining work](mobile/README.md)
 - [Original web-app SRS v3.0](docs/reference/perosna-webapp-srs-v3.md)
 - [Mobile/web SRS alignment and remaining mismatches](docs/architecture/mobile-web-srd-alignment.md)
 - [Offline-first architecture](docs/architecture/mobile-offline-first.md)
-- [Mobile offline acceptance SRS](docs/architecture/mobile-offline-srs.md)
+- [Mobile offline acceptance SRS](docs/architecture/mobile-offline-srs.md) — includes starter categories and deletion/history semantics.
 - [Offline implementation audit](docs/architecture/mobile-offline-audit.md)
 - [Pull request #1](https://github.com/mal-func/perOSna-mobile/pull/1)
 
