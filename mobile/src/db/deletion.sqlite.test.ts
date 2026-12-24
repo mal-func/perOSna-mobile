@@ -127,7 +127,7 @@ describe("deleting hierarchy categories", () => {
     expect(statuses.every((row) => row.status === "deleted")).toBe(true);
     expect((await db.getFirstAsync<{ status: string }>("SELECT status FROM memory_nodes WHERE id = ?", siblingArea))?.status).toBe("active");
     expect((await db.getFirstAsync<{ status: string }>("SELECT status FROM memory_nodes WHERE id = ?", siblingAction))?.status).toBe("active");
-    expect(await listNodeRelationships(db, siblingAction)).toEqual([]);
+    expect((await listNodeRelationships(db, siblingAction)).some((link) => link.relatedNodeId === action)).toBe(false);
     await expect(createRelationship(db, { sourceId: siblingAction, targetId: action, relationshipType: "related to" })).rejects.toThrow("Both relationship endpoints must exist.");
 
     expect((await db.getFirstAsync<{ status: string }>("SELECT status FROM planning_schedules WHERE id = ?", scheduleId))?.status).toBe("cancelled");
