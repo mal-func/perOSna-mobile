@@ -212,6 +212,28 @@ async function recordPeople(db: SQLiteDatabase): Promise<void> {
   `);
 }
 
+/** Starter categories are inserted once, only when the database has no life areas. */
+export const DEFAULT_LIFE_AREAS = [
+  { title: "Work & Study", description: "Employment, research, learning and professional work." },
+  { title: "Health", description: "Physical health, fitness, sleep and wellbeing." },
+  { title: "Relationships", description: "Family, friends and social relationships." },
+  { title: "Personal Growth", description: "Skills, interests and personal development." },
+  { title: "Finance", description: "Income, spending, savings and financial administration." },
+  { title: "Leisure", description: "Entertainment, hobbies, recreation and rest." },
+] as const;
+
+export async function seedDefaultLifeAreas(db: SQLiteDatabase): Promise<boolean> {
+  const flag = await db.getFirstAsync<{ value: string }>("SELECT value FROM sync_metadata WHERE key = 'starter_life_areas_seeded'");
+  if (flag) return false;
+  const existing = await db.getFirstAsync<{ count: number }>("SELECT COUNT(*) AS count FROM memory_nodes WHERE node_type = 'life_area'");
+  if (!existing?.count) {
+    for (const area of DEFAULT_LIFE_AREAS) {
+      await insertNode(db, { nodeType: "life_area", title: area.title, description: area.description, properties: { starterCategory: true } });
+    }
+  }
+  await db.runAsync("INSERT OR REPLACE INTO sync_metadata (key, value, updated_at) VALUES ('starter_life_areas_seeded', '1', ?)", timestamp());
+  return !existing?.count;
+}
 /** Schema version 9. Call inside a transaction. */
 export async function applyThreeLevels(db: SQLiteDatabase): Promise<void> {
   await db.execAsync(MIGRATION_9);
