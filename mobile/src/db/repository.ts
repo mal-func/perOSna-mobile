@@ -524,13 +524,13 @@ export async function searchLocalNodes(
       WHERE (instr(lower(n.title), ?) > 0
              OR instr(lower(COALESCE(n.description, '')), ?) > 0
              OR instr(lower(n.properties_json), ?) > 0)
-        AND (? = 1 OR n.status = 'active')
+        AND ((? = 0 AND n.status = 'active') OR (? = 1 AND n.status IN ('active', 'archived')))
         AND (? IS NULL OR n.id IN (SELECT id FROM scope))${typeClause}
       ORDER BY CASE WHEN instr(lower(n.title), ?) > 0 THEN 0 ELSE 1 END,
                n.updated_at DESC, n.title COLLATE NOCASE
       LIMIT ? OFFSET ?`,
     options.scopeNodeId ?? null, needle, needle, needle,
-    options.includeArchived ? 1 : 0, options.scopeNodeId ?? null, ...nodeTypes, needle, limit, offset,
+    options.includeArchived ? 1 : 0, options.includeArchived ? 1 : 0, options.scopeNodeId ?? null, ...nodeTypes, needle, limit, offset,
   ));
 }
 
@@ -595,6 +595,7 @@ export async function listWorkspaceNodes(
     `SELECT id, node_type, title, description, status, updated_at, properties_json
        FROM memory_nodes
       WHERE node_type IN (${placeholders})
+        AND status IN ('active', 'archived')
         AND (? = '' OR instr(lower(title), ?) > 0
              OR instr(lower(COALESCE(description, '')), ?) > 0
              OR instr(lower(properties_json), ?) > 0)
