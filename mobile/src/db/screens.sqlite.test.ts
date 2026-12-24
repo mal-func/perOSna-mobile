@@ -64,9 +64,12 @@ describe("resources", () => {
     await logResource(db, { typeId: "resource-money", amount: 15 });
     await logResource(db, { contextId: running, typeId: "resource-money", amount: 10 });
     const tree = await loadTree(db);
-    const entries = await db.getAllAsync<{ node_id: string }>("SELECT node_id FROM resource_entries ORDER BY created_at, id");
-    expect(pathLabel(tree, entries[0]!.node_id)).toBe("Uncategorised › Untitled activity › Untitled action");
-    expect(pathLabel(tree, entries[1]!.node_id)).toBe("Health › Running › Untitled action");
+    const entries = await db.getAllAsync<{ node_id: string; title: string }>(
+      "SELECT r.node_id, n.title FROM resource_entries r JOIN memory_nodes n ON n.id = r.node_id ORDER BY r.created_at, r.id",
+    );
+    expect(entries.map((entry) => entry.title)).toEqual(["Untitled action", "Untitled action"]);
+    expect(pathLabel(tree, entries[0]!.node_id)).toBe("Uncategorised › Untitled activity");
+    expect(pathLabel(tree, entries[1]!.node_id)).toBe("Health › Running");
   });
 
   it("totals logged amounts and splits them one level down", async () => {
