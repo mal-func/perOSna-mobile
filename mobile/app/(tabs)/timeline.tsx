@@ -10,8 +10,28 @@ import { correctLocalSession, getTrackingMetricsForRange, listLocalOccurrences, 
 type Scale = "day" | "week";
 type TimelineView = "actual" | "planned";
 type PlannedLane = { id: string; nodeId: string | null; title: string; kind: string; status: string; startMs: number; endMs: number; deadline: boolean };
-type ScopeNode = { id: string; title: string; node_type: string };
+type ScopeNode = { id: string; title: string; node_type: string; status: string };
 type ScopeRelationship = { source_id: string; target_id: string; relationship_type: string };
+
+function removedCategoryLabel(nodeId: string, nodes: ScopeNode[], relationships: ScopeRelationship[]): string | null {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const parentByChild = new Map<string, string>();
+  for (const edge of relationships) {
+    if (edge.relationship_type === "contains") parentByChild.set(edge.target_id, edge.source_id);
+    else if (edge.relationship_type === "part of") parentByChild.set(edge.source_id, edge.target_id);
+  }
+  const path: ScopeNode[] = [];
+  const seen = new Set<string>();
+  let current: string | undefined = nodeId;
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    const node = byId.get(current);
+    if (node) path.unshift(node);
+    current = parentByChild.get(current);
+  }
+  const removed = path.find((node) => node.status === "deleted");
+  return removed ? `${removed.node_type.replace(/_/g, " ")}: ${removed.title}` : null;
+}
 const draftDate = (value: string) => {
   const date = new Date(value.replace(" ", "T"));
   return Number.isNaN(date.getTime()) ? new Date() : date;
@@ -99,7 +119,7 @@ export default function TimelineScreen() {
       getTrackingMetricsForRange(db, from, new Date(end).toISOString(), scopedNodeIds),
       listLocalSchedules(db),
       listLocalOccurrences(db),
-      db.getAllAsync<ScopeNode>("SELECT id, title, node_type FROM memory_nodes WHERE status = 'active'"),
+      db.getAllAsync<ScopeNode>("SELECT id, title, node_type, status FROM memory_nodes"),
     ]);
     const nodeTitles = new Map(nodes.map((node) => [node.id, node.title]));
     const relationshipRows = await db.getAllAsync<ScopeRelationship>("SELECT source_id, target_id, relationship_type FROM memory_relationships");
@@ -142,12 +162,20 @@ export default function TimelineScreen() {
   const rangeEnd = rangeStart + days * DAY_MS;
   const timelineWidth = days * DAY_WIDTH;
   const now = Date.now();
-  const visible = sessions.filter((session) => {
+  const inRange = (session: TrackingSession) => {
     if (scopedNodeIds && (!session.nodeId || !scopedNodeIds.has(session.nodeId))) return false;
     const start = Date.parse(session.startedAt);
     const end = session.endedAt ? Date.parse(session.endedAt) : now;
     return start < rangeEnd && end > rangeStart;
-  });
+  };
+  const removedSessions = sessions.filter((session) =>
+    inRange(session) && Boolean(session.nodeId && removedCategoryLabel(session.nodeId, scopeNodes, scopeRelationships)),
+  );
+  const removedCategoryNames = [...new Set(removedSessions.map((session) =>
+    removedCategoryLabel(session.nodeId!, scopeNodes, scopeRelationships),
+  ).filter((value): value is string => Boolean(value)))];
+  const visible = sessions.filter((session) => inRange(session)
+    && !(session.nodeId && removedCategoryLabel(session.nodeId, scopeNodes, scopeRelationships)));
 
   const visiblePlanned = plannedLanes.filter((item) => item.startMs < rangeEnd && item.endMs > rangeStart
     && (!scopedNodeIds || item.nodeId === null || scopedNodeIds.has(item.nodeId)));
@@ -212,7 +240,7 @@ export default function TimelineScreen() {
         <Text style={styles.scopeLabel}>CONTEXT</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scopeChoices}>
           <Pressable onPress={() => setScopeNodeId(null)} style={[styles.scopeChip, scopeNodeId === null && styles.scopeChipActive]}><Text style={[styles.scopeChipText, scopeNodeId === null && styles.scopeChipTextActive]}>All activity</Text></Pressable>
-          {scopeNodes.filter((node) => node.node_type === "life_area" || node.node_type === "activity").map((node) => <Pressable key={node.id} onPress={() => setScopeNodeId(node.id)} style={[styles.scopeChip, scopeNodeId === node.id && styles.scopeChipActive]}><Text style={[styles.scopeChipText, scopeNodeId === node.id && styles.scopeChipTextActive]}>{node.title}</Text></Pressable>)}
+          {scopeNodes.filter((node) => node.status === "active" && (node.node_type === "life_area" || node.node_type === "activity")).map((node) => <Pressable key={node.id} onPress={() => setScopeNodeId(node.id)} style={[styles.scopeChip, scopeNodeId === node.id && styles.scopeChipActive]}><Text style={[styles.scopeChipText, scopeNodeId === node.id && styles.scopeChipTextActive]}>{node.title}</Text></Pressable>)}
         </ScrollView>
         {scopeNodeId ? <Text style={styles.scopeHint}>Includes this item and all primary descendants. Availability remains visible in Planned.</Text> : null}
       </View>
@@ -220,7 +248,7 @@ export default function TimelineScreen() {
       <View style={styles.legend}>
         <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: COLORS.focus }]} /><Text style={styles.legendText}>Focus</Text></View>
         <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: COLORS.background }]} /><Text style={styles.legendText}>Background</Text></View>
-        <Text style={styles.legendMeta}>{visible.length} session{visible.length === 1 ? "" : "s"}</Text>
+        <Text style={styles.legendMeta}>{visible.length + removedSessions.length} session{visible.length + removedSessions.length === 1 ? "" : "s"}</Text>
       </View>
 
       {metrics ? <View style={styles.metricsSummary}>
@@ -268,8 +296,8 @@ export default function TimelineScreen() {
                 </View>
               </View>
             )) : <View style={styles.emptyState}><Text style={styles.emptyTitle}>No recorded activity in this range</Text><Text style={styles.emptyText}>Sessions will appear here as horizontal intervals when you track work.</Text></View>}
-            {metrics?.unassignedIntervals.length ? <View style={styles.laneRow}>
-              <View style={styles.laneName}><Text style={styles.laneTitle}>Unclassified time</Text><Text style={styles.laneMeta}>No session assigned</Text></View>
+            {metrics?.unassignedIntervals.length || removedSessions.length ? <View style={styles.laneRow}>
+              <View style={styles.laneName}><Text style={styles.laneTitle}>Uncategorised time</Text><Text style={styles.laneMeta}>{removedCategoryNames.length ? `Removed categories: ${removedCategoryNames.join(", ")}` : "No session assigned"}</Text></View>
               <View style={[styles.track, { width: timelineWidth }]}>
                 {Array.from({ length: days }, (_, index) => <View key={index} style={[styles.dayGridLine, { left: index * DAY_WIDTH }]} />)}
                 {metrics.unassignedIntervals.map((interval, index) => {
@@ -289,7 +317,12 @@ export default function TimelineScreen() {
               const left = ((start - rangeStart) / (days * DAY_MS)) * timelineWidth;
               const width = Math.max(item.deadline ? 5 : 3, ((Math.max(end, start + 1) - start) / (days * DAY_MS)) * timelineWidth);
               return <View key={item.id} style={styles.laneRow}>
-                <View style={styles.laneName}><Text numberOfLines={2} style={styles.laneTitle} onPress={() => item.nodeId && router.push(`/node/${item.nodeId}`)}>{item.title}</Text><Text style={styles.laneMeta}>{item.kind} · {item.status}</Text></View>
+                <View style={styles.laneName}>
+                  <Text numberOfLines={2} style={styles.laneTitle} onPress={() => item.nodeId && !removedCategoryLabel(item.nodeId, scopeNodes, scopeRelationships) && router.push(`/node/${item.nodeId}`)}>
+                    {item.nodeId && removedCategoryLabel(item.nodeId, scopeNodes, scopeRelationships) ? "Uncategorised" : item.title}
+                  </Text>
+                  <Text style={styles.laneMeta}>{item.nodeId && removedCategoryLabel(item.nodeId, scopeNodes, scopeRelationships) ? `Removed category: ${removedCategoryLabel(item.nodeId, scopeNodes, scopeRelationships)} · ` : ""}{item.kind} · {item.status}</Text>
+                </View>
                 <View style={[styles.track, { width: timelineWidth }]}>
                   {Array.from({ length: days }, (_, index) => <View key={index} style={[styles.dayGridLine, { left: index * DAY_WIDTH }]} />)}
                   <View style={[styles.plannedSegment, { left, width }]} />
