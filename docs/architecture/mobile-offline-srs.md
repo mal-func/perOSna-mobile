@@ -1,12 +1,12 @@
 # PerOSna Mobile — Software Requirements Specification (SRS)
 
-**Document version:** 1.0  
-**Status:** Draft baseline for the offline-only Android milestone  
+**Document version:** 1.1  
+**Status:** Current mobile acceptance baseline, with owner-approved product decisions  
 **Target:** Android application, Expo / React Native, local SQLite  
-**Implementation branch reviewed:** `mobile/offline-first`  
-**Reviewed commit:** `bbbf13148cbbb92c8859b48109bc822dde287870`
+**Implementation branch:** `mobile/offline-first`  
+**Last reviewed:** December 24, 2026
 
-> **Superseded in part (2026-12-24, owner request):** the hierarchy is now three levels (life area, activity, action), there is no Inbox, and resources are consumption records. See [mobile-web-srd-alignment.md](mobile-web-srd-alignment.md).
+> **Source and precedence:** the original web-app baseline is preserved in [perosna-webapp-srs-v3.md](../reference/perosna-webapp-srs-v3.md). This mobile SRS is the offline implementation/acceptance document. The owner's later decisions supersede the original SRS where they specify a different product: exactly three primary levels (life area → activity → action), no Inbox or People UI, quick capture into contextual placeholders, and resources as consumption records. See [mobile-web-srd-alignment.md](mobile-web-srd-alignment.md) for the complete comparison. Historical requirements below are interpreted through those decisions.
 
 ## 1. Purpose
 
@@ -27,8 +27,8 @@ A requirement marked implemented is not automatically considered verified on a p
 
 - A single-user Android app that works without an account, backend, or network connection.
 - Local SQLite persistence as the authoritative source of truth.
-- Life areas, subjects/pursuits, activities, tasks/actions, notes, ideas, resources, people, milestones, and typed relationships.
-- Quick capture and later classification through an Inbox.
+- Life areas, activities, actions, supporting notes/ideas, resource-use records, and typed relationships.
+- Contextual quick capture into Uncategorised / Untitled activity / Untitled action placeholders; there is no Inbox workflow.
 - Concurrent Focus and Background tracking sessions, focus groups, session history, corrections, and elapsed-time metrics.
 - Actual and Planned timelines, calendar, schedules, recurrence, and local reminders.
 - Global and contextual discovery, item details, and re-entry context.
@@ -49,8 +49,8 @@ Future synchronization must remain an optional adapter over local data. It must 
 ## 3. Product principles
 
 1. **Continuity over focus:** multiple pursuits may remain active, paused, dormant, or revisited.
-2. **Activities and knowledge belong together:** activity history, notes, resources, ideas, people, and relationships must be linkable.
-3. **Capture before classification:** unclassified captures belong in Inbox and must not clutter the primary hierarchy.
+2. **Activities and knowledge belong together:** activity history, notes, ideas, resource use and relationships must be linkable.
+3. **Capture with minimal classification:** quick capture creates or reuses missing hierarchy placeholders in the current context; it does not create a separate Inbox.
 4. **Graph underneath, useful views above:** the graph is the data model; users should not be forced to navigate one giant graph.
 5. **Hierarchy and relationships are different:** primary parentage is distinct from cross-links.
 6. **Contextual resumption:** opening an older pursuit should expose its recent history, current state, re-entry note, relevant connections, and next step.
@@ -70,18 +70,17 @@ Future synchronization must remain an optional adapter over local data. It must 
 
 ### 5.1 Primary hierarchy
 
-The intended navigable hierarchy is:
+The primary navigable hierarchy has exactly three levels:
 
 1. **Life area:** broad domain such as Research, Software, Health, Leisure, or Relationships.
-2. **Subject / pursuit:** ongoing engagement such as a topic, skill, project, or hobby.
-3. **Activity:** a bounded or repeatable thing someone did, is doing, or plans to do.
-4. **Task / action:** optional smaller actions belonging to an activity.
+2. **Activity:** an ongoing or bounded pursuit, subject, project, skill or repeatable practice.
+3. **Action:** a concrete task or unit of work belonging to an activity.
 
-An activity may be attached directly to a life area when an intermediate subject would be artificial. Tasks are optional; they are not a mandatory fourth level.
+No subject/pursuit/activity synonyms create additional levels. Notes and ideas are supporting records under actions, not hierarchy levels.
 
 ### 5.2 Other node types
 
-The data model must also support notes, ideas, resources, artifacts, topics, chapters, people, places, events, moments, projects, and flexible custom types.
+The mobile product exposes notes and ideas as supporting records under actions. Resources are consumption entries (time is derived from tracking; money and custom units are logged against actions). Legacy People data may remain in old databases for migration preservation, but there is no People workflow or People UI.
 
 ### 5.3 Relationships
 
@@ -116,7 +115,7 @@ Priority definitions:
 
 The application shall start and expose core functionality without an account, backend, or network connection.
 
-- Home, Explore, Timeline, Inbox, Search, item details, planning, and data-management screens shall read from local storage.
+- Home, Explore, Timeline, Resources, Search, item details, planning, calendar, history and data-management screens shall read from local storage.
 - Local mutations shall not issue network requests.
 - Authentication and sync adapters may exist but shall not be imported or invoked by core screens, startup, screen focus, or local writes.
 - A network failure shall never be reported as failure of a local operation.
@@ -181,17 +180,18 @@ The user shall be able to create, inspect, edit, and remove typed cross-links be
 
 **Reviewed status:** Basic create/edit/remove and local change history exist. The graph UI exposes a smaller fixed relationship vocabulary and does not fully enforce the distinction between hierarchy and cross-links.
 
-### FR-006 — Inbox capture and classification (P0)
+### FR-006 — Contextual quick capture (P0)
 
-The user shall be able to capture a title and optional body without selecting a node type or parent.
+The user shall be able to capture a note, idea or action from Home or from a life area, activity or action page without manually constructing missing hierarchy levels.
 
-- Inbox items shall remain separate from the primary hierarchy until processed.
-- The user shall be able to convert a capture into a Note, Idea, or Task.
-- Processing shall atomically create the destination node, record the event, and mark the capture processed.
-- The user shall be able to archive an unprocessed capture.
-- A processed capture shall not be duplicated by a retry.
+- Global capture is filed under Uncategorised → Untitled activity → Untitled action.
+- Capture inside a life area creates/reuses an Untitled activity and Untitled action within that area.
+- Capture inside an activity creates/reuses an Untitled action within that activity.
+- Capture inside an action attaches supporting notes/ideas to that action.
+- Placeholder creation and capture persistence shall be transactional and idempotent at the operation boundary.
+- No Inbox destination or later classification queue is presented.
 
-**Reviewed status (updated 2026-12-23):** Capture, edit, convert to Note/Idea/Task with an optional parent, archive, restore and processed-destination view are implemented; the data layer is automated-tested (`inbox.sqlite.test.ts`). Screen not device-tested.
+**Reviewed status:** Implemented in the three-level capture repository and SQLite tests. Physical-device capture speed/usability remains to be accepted.
 
 ### FR-007 — Tracking sessions (P0)
 
@@ -363,16 +363,17 @@ Activities shall support optional tasks/actions without forcing every activity i
 
 **Reviewed status (updated 2026-12-22):** Task/action nodes can be created, tracked, reparented, and assigned a separate to-do/in-progress/completed status. Task due dates, priority, estimated effort and assignment to an active person are editable and validated. Library supports atomic bulk status changes across selected tasks/actions; SQLite tests cover rollback, idempotency, assignment validation, date/priority/effort validation and metadata preservation. Bulk reassignment and dependency-aware prioritization remain unimplemented.
 
-### FR-020 — Resources, people, and milestones (P1)
+### FR-020 — Resource consumption and reporting (P1)
 
-The app shall provide dedicated workspaces for:
-- Resources and artifacts, topics and chapters.
-- People and social context.
-- Events and moments/milestones.
+Resources shall represent use/consumption associated with activities and their actions, not another primary hierarchy category.
 
-Records shall be linkable to activities, subjects, projects, and life areas without duplication.
+- Tracked time is derived automatically from actual tracking segments.
+- Money and user-defined units may be logged against an action; logging from a higher context creates/reuses the required placeholder action.
+- The Resources destination shall aggregate totals and show distribution by life area, activity and action.
+- Derived related-item suggestions may use shared non-time, non-money resource types; temporal proximity alone must never create a conceptual relationship.
+- People are not a mobile product concept. Legacy person records may be retained only to preserve old data during migration.
 
-**Reviewed status (updated 2026-12-22):** Workspaces and typed relationships exist. Resources/artifacts support local file attachments stored in SQLite, included in encrypted backups, and opened/shared through Android. People support role, social context, preferred contact channel, last-contact date and follow-up date. Events/moments support date, location, planned/achieved/celebrated/cancelled status and reflection; dated milestones appear in the local Calendar and open their detail screen. Places support address. More extensive contact management, milestone reminders and recurrence remain incomplete.
+**Reviewed status:** Resource logging, aggregation and hierarchy drill-down are implemented and covered by SQLite tests. Shared-resource derived relationships are implemented; richer resource analytics remain a product-completeness area.
 
 ### FR-021 — Graph exploration (P2)
 
@@ -410,13 +411,13 @@ The user shall be able to restore an encrypted backup into a fresh or existing i
 
 **Reviewed status (updated 2026-12-22):** Implemented and automated-tested, including fresh-install tracking boundary, broken-link and invalid-row rejection, duplicate occurrence merging, newer-version rejection and a non-destructive verify step (`restore.sqlite.test.ts`). Native document-picker import and post-restore reminder delivery are not device-tested.
 
-### FR-024 — Navigation and workspaces (P1)
+### FR-024 — Navigation and screen hierarchy (P1)
 
-The primary navigation shall provide fast access to Home, Explore, Timeline, and Inbox. Secondary workspaces shall remain reachable without duplicating the underlying records.
+The four primary destinations shall be Home, Explore, Timeline and Resources. Calendar, Search, Settings, History and Backup shall remain secondary routes reachable from Home or contextual screens.
 
-The mobile navigation may adapt the web layout to phone constraints, provided the same capabilities remain available.
+There shall be no Inbox or Workspace destination. Life area and activity pages prioritise recent work, actions prioritise checkpoints, and graph navigation belongs in Explore rather than being embedded throughout item pages.
 
-**Reviewed status:** Four primary tabs and secondary workspace routes exist. The Activities surface from the web product philosophy is represented indirectly by Explore, Library, Search, item details, and Timeline rather than by a dedicated Activities tab.
+**Reviewed status:** Four icon-labelled tabs and secondary routes are implemented. Physical-device checks for system navigation-bar overlap and small-screen usability remain open.
 
 ## 7. Non-functional requirements
 
@@ -516,7 +517,7 @@ A mutation that changes domain state and requires history shall commit the entit
 
 The offline-only release shall not be accepted solely on typechecking or unit tests. The following end-to-end scenarios are required on an Android emulator and then a physical Android device.
 
-1. **First launch offline:** clear app data, enable airplane mode, launch, and create a life area, subject, activity, and task.
+1. **First launch offline:** clear app data, enable airplane mode, launch, and create a life area, activity and action.
 2. **Hierarchy integrity:** create valid nested nodes; attempt invalid parent assignments, multiple parents, self-links, and cycles; confirm rejection.
 3. **Persistence:** edit, archive, restore, force-stop, relaunch, and restart the device; verify data and relationships.
 4. **Tracking concurrency:** run multiple Focus and Background sessions concurrently; pause, resume, change mode, and complete them.
@@ -529,11 +530,12 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 11. **Reminders:** test permission granted/denied/re-enabled, notification tap navigation, cancellation, snooze/dismiss, app restart, and device reboot.
 12. **Search:** search titles, descriptions, properties, archived items, and a selected hierarchy scope.
 13. **Relationships:** create/edit/remove cross-links; verify hierarchy is unchanged and history is recorded.
-14. **Inbox:** capture, process to Note/Idea/Task, archive, and verify idempotency.
-15. **Backup round trip:** export encrypted backup, restore into a fresh install, verify every entity family and relationships, then restore into an existing install and confirm merge behaviour.
-16. **Backup failure cases:** wrong passphrase, tampered file, malformed payload, duplicate data, interrupted restore, and oversized file.
-17. **No-network regression:** repeat core workflows with airplane mode enabled and confirm no network/authentication error is surfaced.
-18. **Release build:** create a signed Android release, install/update it, and verify database migration and backup compatibility.
+14. **Quick capture:** capture globally and from life-area/activity/action context; verify placeholder reuse and three-level parentage.
+15. **Resources:** log time/money/custom units against actions; verify aggregate totals, hierarchy drill-down and derived relations from shared non-time/non-money resources.
+16. **Backup round trip:** export encrypted backup, restore into a fresh install, verify every supported entity family and relationships, then restore into an existing install and confirm merge behaviour.
+17. **Backup failure cases:** wrong passphrase, tampered file, malformed payload, duplicate data, interrupted restore, and oversized file.
+18. **No-network regression:** repeat core workflows with airplane mode enabled and confirm no network/authentication error is surfaced.
+19. **Release build:** create a signed Android release, install/update it, and verify database migration and backup compatibility.
 
 ## 11. Implementation traceability at reviewed commit
 
