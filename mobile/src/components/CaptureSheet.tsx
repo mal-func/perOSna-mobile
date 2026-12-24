@@ -20,7 +20,7 @@ export function CaptureSheet({ visible, contextId, place, onClose, onSaved }: {
   const [error, setError] = useState<string | null>(null);
 
   if (kind === "resource") {
-    return <LogResourceSheet visible={visible} contextId={contextId} onClose={onClose} onSaved={onSaved} />;
+    return <LogResourceSheet visible={visible} contextId={contextId} onClose={() => { setKind("note"); onClose(); }} onSaved={() => { setKind("note"); onSaved(); }} />
   }
 
   const save = async () => {
