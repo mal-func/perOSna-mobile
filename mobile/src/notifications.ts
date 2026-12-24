@@ -8,7 +8,17 @@ function uuid(): string {
   return randomUUID();
 }
 
+export const REMINDER_CATEGORY = "perosna-reminder";
+
 async function ensureReminderChannel(): Promise<void> {
+  // Buttons on the notification itself. Both open the app, which carries them out.
+  // Without them the reminder is still worth delivering.
+  try {
+    await Notifications.setNotificationCategoryAsync(REMINDER_CATEGORY, [
+      { identifier: "start", buttonTitle: "Start", options: { opensAppToForeground: true } },
+      { identifier: "snooze", buttonTitle: "Snooze 10 min", options: { opensAppToForeground: true } },
+    ]);
+  } catch { /* no buttons */ }
   if (Platform.OS !== "android") return;
   await Notifications.setNotificationChannelAsync("perosna-reminders", {
     name: "PerOSna reminders",
@@ -107,7 +117,7 @@ export async function scheduleOccurrenceReminder(
       content: {
         title,
         body: "Your planned activity is coming up.",
-        sound: "default",
+        sound: "default", categoryIdentifier: REMINDER_CATEGORY,
         data: { occurrenceId: occurrence.id, nodeId: occurrence.nodeId, reminderId },
       },
       trigger: {
@@ -157,7 +167,7 @@ export async function scheduleLocalScheduleReminder(
     const granted = permission.granted || (await Notifications.requestPermissionsAsync()).granted;
     if (!granted) return "permission_denied";
     const notificationId = await Notifications.scheduleNotificationAsync({
-      content: { title, body: "Your planned activity is coming up.", sound: "default", data: { scheduleId, reminderId } },
+      content: { title, body: "Your planned activity is coming up.", sound: "default", categoryIdentifier: REMINDER_CATEGORY, data: { scheduleId, reminderId } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: fireDate, channelId: Platform.OS === "android" ? "perosna-reminders" : undefined },
     });
     try {
@@ -186,26 +196,19 @@ export async function cancelScheduleReminder(db: SQLiteDatabase, scheduleId: str
   await recordReminderEvent(db, { reminderId: row.id, occurrenceId: null, eventType: "reminder_cancelled", status: "cancelled", metadata: { scheduleId } });
 }
 export async function cancelOccurrenceReminder(db: SQLiteDatabase, occurrenceId: string): Promise<void> {
-  const row = await db.getFirstAsync<{ id: string; delivery_channel: string }>(
-    "SELECT id, delivery_channel FROM reminders WHERE idempotency_key = ? AND status IN ('scheduled', 'failed', 'due')",
-    `occurrence:${occurrenceId}`,
+  // By occurrence, not idempotency key: reminders of repeating items have none.
+  const rows = await db.getAllAsync<{ id: string; delivery_channel: string | null }>(
+    "SELECT id, delivery_channel FROM reminders WHERE occurrence_id = ? AND status IN ('scheduled', 'failed', 'due')",
+    occurrenceId,
   );
-  if (!row) return;
-  if (row.delivery_channel.startsWith("expo:")) {
-    await cancelIfScheduled(row.delivery_channel.slice(5));
+  for (const row of rows) {
+    if (row.delivery_channel?.startsWith("expo:")) await cancelIfScheduled(row.delivery_channel.slice(5));
+    const timestamp = new Date().toISOString();
+    await db.withTransactionAsync(async () => {
+      await db.runAsync("UPDATE reminders SET status = 'cancelled', updated_at = ? WHERE id = ?", timestamp, row.id);
+    });
+    await recordReminderEvent(db, { reminderId: row.id, occurrenceId, eventType: "reminder_cancelled", status: "cancelled" });
   }
-  const timestamp = new Date().toISOString();
-  await db.withTransactionAsync(async () => {
-    await db.runAsync("UPDATE reminders SET status = 'cancelled', updated_at = ? WHERE id = ?", timestamp, row.id);
-    await db.runAsync(
-      "INSERT INTO domain_events (id, event_type, entity_type, entity_id, occurrence_id, occurred_at, recorded_at, metadata_json) VALUES (?, 'reminder_cancelled', 'reminder', ?, ?, ?, ?, '{}')",
-      uuid(), row.id, occurrenceId, timestamp, timestamp,
-    );
-    await db.runAsync(
-      "INSERT INTO change_log (id, entity_type, entity_id, operation, payload_json, created_at, sync_status) VALUES (?, 'reminder', ?, 'transition', ?, ?, 'pending')",
-      uuid(), row.id, JSON.stringify({ reminderId: row.id, status: "cancelled" }), timestamp,
-    );
-  });
 }
 
 export async function snoozeReminder(db: SQLiteDatabase, reminderId: string, snoozedUntil: string): Promise<void> {
@@ -353,7 +356,7 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
           content: {
             title: row.title ?? "PerOSna reminder",
             body: "Your planned activity is coming up.",
-            sound: "default",
+            sound: "default", categoryIdentifier: REMINDER_CATEGORY,
             data: { occurrenceId: row.occurrence_id, scheduleId: row.schedule_id, reminderId: row.id, nodeId: row.node_id },
           },
           trigger: {

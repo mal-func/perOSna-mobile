@@ -148,7 +148,7 @@ export function AddRow({ placeholder, onAdd }: { placeholder: string; onAdd: (va
 }
 
 /** A date and time chosen with the system pickers, never typed. */
-export function DateTimeField({ label, value, onChange, dateOnly }: { label: string; value: Date; onChange: (next: Date) => void; dateOnly?: boolean }) {
+export function DateTimeField({ label, value, onChange, dateOnly, timeOnly }: { label: string; value: Date; onChange: (next: Date) => void; dateOnly?: boolean; timeOnly?: boolean }) {
   const pick = (mode: "date" | "time", current: Date, then?: (next: Date) => void) => DateTimePickerAndroid.open({
     mode, value: current, is24Hour: false,
     onChange: (event, next) => {
@@ -161,7 +161,7 @@ export function DateTimeField({ label, value, onChange, dateOnly }: { label: str
     <View style={{ gap: 5 }}>
       <Text style={ui.label}>{label}</Text>
       <View style={ui.row}>
-        <Chip label={value.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" })} onPress={() => pick("date", value)} />
+        {timeOnly ? null : <Chip label={value.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" })} onPress={() => pick("date", value)} />}
         {dateOnly ? null : <Chip label={value.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} onPress={() => pick("time", value)} />}
       </View>
     </View>

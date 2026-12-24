@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView, PanResponder, type GestureResponderEvent } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { createRelationship, deleteRelationship, updateRelationship, listNodeRelationships, type LocalRelationship } from "../../src/db/repository";
@@ -30,6 +30,27 @@ export default function GraphScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const root = nodes.find((node) => node.id === rootId) ?? null;
+  // Two fingers change the zoom; one finger still scrolls and taps.
+  const pinching = useRef({ zoom: 1, distance: 0, current: 1 });
+  pinching.current.current = zoom;
+  const [pinch] = useState(() => {
+    const span = (touches: ReadonlyArray<{ pageX: number; pageY: number }>) =>
+      Math.hypot(touches[0]!.pageX - touches[1]!.pageX, touches[0]!.pageY - touches[1]!.pageY);
+    const two = (event: GestureResponderEvent) => event.nativeEvent.touches.length === 2;
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: two,
+      onMoveShouldSetPanResponderCapture: two,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (event) => {
+        if (!two(event)) { pinching.current.distance = 0; return; }
+        const distance = span(event.nativeEvent.touches);
+        if (!pinching.current.distance) pinching.current = { ...pinching.current, zoom: pinching.current.current, distance };
+        else setZoom(Math.min(1.6, Math.max(0.75, pinching.current.zoom * (distance / pinching.current.distance))));
+      },
+      onPanResponderRelease: () => { pinching.current.distance = 0; },
+      onPanResponderTerminate: () => { pinching.current.distance = 0; },
+    });
+  });
   const [derived, setDerived] = useState<Related[]>([]);
   useEffect(() => {
     if (!rootId) return setDerived([]);
@@ -161,7 +182,7 @@ export default function GraphScreen() {
           <Text style={styles.sectionTitle}>Spatial overview</Text>
           <Text style={styles.spatialMeta}>{visibleRelationships.length} links · showing {Math.min(8, visibleRelationships.length)}</Text>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={zoom > 1} contentContainerStyle={styles.graphScrollContent}><View style={[styles.graphViewport, { width: 300 * zoom, height: 300 * zoom }]}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={zoom > 1} contentContainerStyle={styles.graphScrollContent}><View {...pinch.panHandlers} style={[styles.graphViewport, { width: 300 * zoom, height: 300 * zoom }]}>
           <View style={[styles.graphCanvas, { transform: [{ scale: zoom }] }]}>
           {visibleRelationships.slice(0, 8).map((item, index) => {
             const angle = (Math.PI * 2 * index) / Math.max(visibleRelationships.slice(0, 8).length, 1) - Math.PI / 2;

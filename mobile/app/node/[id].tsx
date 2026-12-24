@@ -12,17 +12,21 @@ import { Checkpoints } from "../../src/components/Checkpoints";
 import { Breadcrumbs, MoveControl, typeLabel } from "../../src/components/Hierarchy";
 import { Involved } from "../../src/components/Involved";
 import { PlannedRow } from "../../src/components/Planned";
-import { ScheduleSheet } from "../../src/components/ScheduleSheet";
+import { ScheduleSheet, type Series } from "../../src/components/ScheduleSheet";
+import { UsualTimes, windowLabel } from "../../src/components/UsualTimes";
 import { SessionCard } from "../../src/components/Sessions";
 import { HorizontalTimeline } from "../../src/components/Timeline";
 import { AddRow, Button, Card, Chip, Collapsible, color, Input, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
-import { materializeUpcoming, removeSchedule, stopRepeating } from "../../src/db/plan";
+import { adherence } from "../../src/db/insights";
+import { materializeUpcoming, stopRepeating } from "../../src/db/plan";
 import {
   archiveNode, createNode, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, updateNode,
+  type Availability,
 } from "../../src/db/repository";
 import { formatAmount, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
 import {
-  allSessions, childrenOf, containedWith, history, itemTimeline, loadTree, loggedRelations, plannedItems, recentWork, sharedRelations, subtree,
+  allSessions, childrenOf, containedWith, history, isDormant, itemTimeline, lastWorkedByNode, loadTree, loggedRelations, plannedItems, recentWork, sharedRelations, subtree,
+  type PlannedItem,
 } from "../../src/db/views";
 
 type Record_ = { description: string | null; properties_json: string };
@@ -35,6 +39,7 @@ export default function ItemScreen() {
   const [sheet, setSheet] = useState<"capture" | "schedule" | null>(null);
   const [draft, setDraft] = useState<{ title: string; description: string } | null>(null);
   const [left, setLeft] = useState<{ reentryNote: string; nextStep: string } | null>(null);
+  const [series, setSeries] = useState<Series | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const { data, error, act, reload } = useData(async () => {
@@ -46,13 +51,20 @@ export default function ItemScreen() {
     let properties: Record<string, unknown> = {};
     try { properties = JSON.parse(record?.properties_json || "{}") as Record<string, unknown>; } catch { /* show nothing extra */ }
     const scope = subtree(tree, id);
+    const worked = await lastWorkedByNode(db);
     const connections = new Set([
       ...containedWith(tree, id).map((item) => item.id),
       ...(await loggedRelations(db, tree, id)).map((item) => item.id),
       ...(await sharedRelations(db, tree, id)).map((item) => item.id),
     ]);
+    // An action follows the usual times of its activity or area.
+    let parentUsual: Availability | null = null;
+    for (let parent = node.parentId; parent && !parentUsual; parent = tree.get(parent)?.parentId ?? null) {
+      const row = await db.getFirstAsync<{ window: string | null }>("SELECT json_extract(properties_json, '$.availability') AS window FROM memory_nodes WHERE id = ?", parent);
+      if (row?.window) parentUsual = JSON.parse(row.window) as Availability;
+    }
     return {
-      node, tree, properties, description: record?.description ?? "", connections: connections.size,
+      node, tree, properties, parentUsual, description: record?.description ?? "", connections: connections.size,
       sessions: (await listCurrentSessions(db)).filter((session) => session.nodeId === id),
       recent: await recentWork(db, tree, scope, 5),
       planned: (await plannedItems(db, tree, new Set([id]))).filter((item) => item.status !== "completed").slice(0, 4),
@@ -64,6 +76,9 @@ export default function ItemScreen() {
         { from: "1970-01-01T00:00:00.000Z", to: new Date().toISOString(), trackingStartedAt: null },
       ),
       log: await history(db, tree, scope, 40),
+      versus: await adherence(db, tree, id),
+      dormant: new Set([id, ...childrenOf(tree, id, "activity").map((item) => item.id)].filter((item) =>
+        tree.get(item)!.type === "activity" && isDormant(tree, item, worked))),
     };
   }, [db, id]);
 
@@ -82,11 +97,23 @@ export default function ItemScreen() {
   const resources = Object.entries(data.report.total).filter(([, amount]) => amount > 0)
     .map(([typeId, amount]) => formatAmount(data.types.find((type) => type.id === typeId), typeId, amount));
   const whereLeft = left ?? { reentryNote: text("reentryNote"), nextStep: text("nextStep") };
+  const usual = (properties.availability as Availability | undefined) ?? null;
+  // Starts from how it repeats now, so only what is changed changes.
+  const editSeries = (item: PlannedItem) => void act(async () => {
+    const rule = await db.getFirstAsync<{ frequency: string; interval: number; duration_seconds: number | null; by_weekday_json: string | null }>(
+      "SELECT r.frequency, r.interval, r.duration_seconds, r.by_weekday_json FROM task_occurrences o JOIN recurrence_rules r ON r.id = o.recurrence_rule_id WHERE o.id = ?", item.id);
+    if (!rule) throw new Error("That repeating plan no longer exists.");
+    setSeries({
+      occurrenceId: item.id, at: item.at, repeat: rule.frequency === "custom" ? "weekly" : rule.frequency as Series["repeat"],
+      interval: rule.interval, minutes: Math.round((rule.duration_seconds ?? 3600) / 60),
+      weekdays: rule.by_weekday_json ? JSON.parse(rule.by_weekday_json) as number[] : [],
+    });
+    setSheet("schedule");
+  });
   const start = (mode: "focus" | "background") => void act(() => startLocalSession(db, { nodeId: id, title: node.title, mode }));
-  const openSchedules = data.planned.filter((item) => item.source === "schedule");
 
   return (
-    <Screen back={() => router.back()} title={node.title} subtitle={`${typeLabel(level)}${archived ? " · archived" : ""}`}
+    <Screen back={() => router.back()} title={node.title} subtitle={`${typeLabel(level)}${data.dormant.has(id) && (properties.lifecycle ?? "ongoing") === "ongoing" ? " · dormant" : ""}${archived ? " · archived" : ""}`}
       floating={!archived && childType ? <Pressable accessibilityRole="button" accessibilityLabel="Quick capture" onPress={() => setSheet("capture")}
         style={[ui.button, { position: "absolute", right: 18, bottom: insets.bottom + 16, flexDirection: "row", gap: 6, borderRadius: 26, minHeight: 52 }]}>
         <Ionicons name="add" size={20} color={color.onAccent} /><Text style={ui.buttonText}>Capture</Text>
@@ -110,11 +137,11 @@ export default function ItemScreen() {
           <Button subtle label="Schedule" onPress={() => setSheet("schedule")} />
         </View> : null}
         <Checkpoints nodeId={id} archived={archived} />
-        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable />)}
+        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
         {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
-        {openSchedules.length ? <Chip label="Clear one-off schedules" onPress={() => void act(async () => { for (const item of openSchedules) await removeSchedule(db, item.id); })} /> : null}
       </> : childType ? <>
-        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable />)}
+        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
+        {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
         <Section title={level === "life_area" ? "Recent activity" : "Recent actions"} />
         {data.recent.slice(0, 3).map((item) => <Row key={item.sessionId} title={item.title} onPress={() => router.push(`/node/${item.nodeId}`)}
           meta={`${when(item.startedAt)} · ${item.status}${item.checkpoint ? `\nLast checkpoint: ${item.checkpoint}` : ""}`} />)}
@@ -123,7 +150,7 @@ export default function ItemScreen() {
         {!archived ? <AddRow placeholder={`New ${childType}`} onAdd={(title) => act(() => createNode(db, { title, nodeType: childType, parentId: id }))} /> : null}
         {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child) => <Row key={child.id}
           title={`${child.done ? "✓ " : ""}${child.title}`} onPress={() => router.push(`/node/${child.id}`)}
-          meta={lastSeen.has(child.id) ? `Last started ${when(lastSeen.get(child.id)!)}` : null} />)}
+          meta={[data.dormant.has(child.id) ? "Dormant" : "", lastSeen.has(child.id) ? `Last started ${when(lastSeen.get(child.id)!)}` : ""].filter(Boolean).join(" · ") || null} />)}
       </> : <>
         {draft ? null : <Card><Text style={ui.text}>{data.description || "No details yet."}</Text></Card>}
         <Attachments nodeId={id} archived={archived} />
@@ -159,6 +186,20 @@ export default function ItemScreen() {
         </Card>
       </> : null}
 
+      {data.versus.periods.length || data.versus.due ? <Card title="Plan versus actual">
+        {data.versus.due ? <Text style={ui.text}>Worked on {data.versus.kept} of {data.versus.due} scheduled times
+          {data.versus.plannedSeconds ? ` · ${formatAmount(undefined, TIME, data.versus.trackedSeconds)} tracked on those days, ${formatAmount(undefined, TIME, data.versus.plannedSeconds)} planned` : ""}</Text> : null}
+        {data.versus.periods.map((period) => <View key={period.key} style={{ gap: 2 }}>
+          <Text style={ui.itemTitle}>{period.title}: {when(period.start, true)} to {when(new Date(period.end - 1), true)}</Text>
+          <Text style={ui.muted}>{formatAmount(undefined, TIME, period.insideSeconds)} in the period{period.targetSeconds ? ` of ${formatAmount(undefined, TIME, period.targetSeconds)} target (${Math.round((period.insideSeconds / period.targetSeconds) * 100)}%)` : ""}{period.outsideSeconds ? ` · ${formatAmount(undefined, TIME, period.outsideSeconds)} outside it` : ""}</Text>
+          <Text style={ui.muted}>{period.firstWorked ? `First worked ${when(period.firstWorked)}` : "Not started"}{period.over && period.pending ? ` · ${period.pending} actions still open after the end` : ""}</Text>
+        </View>)}
+      </Card> : null}
+
+      {childType && !archived ? <Collapsible title={usual ? `Usual times: ${windowLabel(usual)}` : "Usual times"}>
+        <UsualTimes nodeId={id} value={usual} act={act} />
+      </Collapsible> : null}
+
       <Collapsible title="History">
         {data.log.map((entry) => <Text key={entry.id} style={ui.muted}>{when(entry.occurredAt)} · {entry.eventType}{entry.title ? ` · ${entry.title}` : ""}</Text>)}
       </Collapsible>
@@ -175,8 +216,9 @@ export default function ItemScreen() {
       </Collapsible> : null}
 
       <CaptureSheet visible={sheet === "capture"} contextId={id} place={node.title} onClose={() => setSheet(null)} onSaved={() => void reload()} />
-      <ScheduleSheet visible={sheet === "schedule"} nodeId={id} title={node.title} onClose={() => setSheet(null)}
-        onSaved={(text) => { setMessage(text); void reload(); }} />
+      <ScheduleSheet key={series?.occurrenceId ?? "new"} visible={sheet === "schedule"} nodeId={id} title={node.title} series={series}
+        usual={usual ?? data.parentUsual}
+        onClose={() => { setSheet(null); setSeries(null); }} onSaved={(text) => { setMessage(text); void reload(); }} />
     </Screen>
   );
 }

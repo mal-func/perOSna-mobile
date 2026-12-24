@@ -7,8 +7,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { CaptureSheet } from "../../src/components/CaptureSheet";
 import { PlannedRow } from "../../src/components/Planned";
 import { SessionCard } from "../../src/components/Sessions";
-import { color, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
+import { Chip, color, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
+import { mostActiveAreas, pickUp } from "../../src/db/insights";
 import { materializeUpcoming } from "../../src/db/plan";
+import { formatAmount, TIME } from "../../src/db/resources";
 import { listCurrentSessions } from "../../src/db/repository";
 import { loadTree, plannedEnd, plannedItems, recentWork } from "../../src/db/views";
 
@@ -26,7 +28,9 @@ export default function HomeScreen() {
       tree, sessions,
       // Anything missed in the last week stays visible until it is dealt with.
       overdue: planned.filter((item) => plannedEnd(item) < Date.now() && plannedEnd(item) > Date.now() - 7 * 86_400_000).slice(-3),
-      upcoming: planned.filter((item) => plannedEnd(item) >= Date.now()).slice(0, 4),
+      upcoming: planned.filter((item) => plannedEnd(item) >= Date.now() && !(item.period && Date.parse(item.at) < Date.now())).slice(0, 4),
+      suggestions: await pickUp(db, tree),
+      active: await mostActiveAreas(db, tree),
       recent: (await recentWork(db, tree, null, 10)).filter((item) => !running.has(item.nodeId)).slice(0, 6),
     };
   }, [db]);
@@ -65,6 +69,12 @@ export default function HomeScreen() {
           item.checkpoint ? `\nLast checkpoint: ${item.checkpoint}` : "",
         ].filter(Boolean).join(" · ").replace(" · \n", "\n")} />)}
       {data && !data.recent.length ? <Text style={ui.muted}>Start an action and it will show up here.</Text> : null}
+
+      {data?.suggestions.length ? <Section title="Pick up again" /> : null}
+      {data?.suggestions.map((item) => <Row key={item.nodeId} title={item.title} meta={item.reason} onPress={() => open(item.nodeId)} />)}
+
+      {data?.active.length ? <Section title="Most active this week" /> : null}
+      <View style={ui.row}>{data?.active.map((area) => <Chip key={area.id} label={`${area.title} · ${formatAmount(undefined, TIME, area.seconds)}`} onPress={() => open(area.id)} />)}</View>
 
       <CaptureSheet visible={capturing} onClose={() => setCapturing(false)} onSaved={() => void reload()} />
     </Screen>

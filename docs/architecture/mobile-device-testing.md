@@ -16,6 +16,10 @@ Record the phone model and Android version, then pass or fail for each.
 - [ ] The four tabs show icons and sit above the phone's navigation bar
 - [ ] Typing in any lower text box keeps it visible above the keyboard
 - [ ] Schedule an action with the date and time pickers; it shows on Home and in Calendar; reschedule it
+- [ ] A reminder shows Start and Snooze; each does what it says, with the app both open and closed
+- [ ] Plan a period with target hours; it covers those days in Calendar and the item page compares it with tracked time
+- [ ] "This and future" on a repeating action changes later dates only
+- [ ] Pinch on the connections graph zooms it
 - [ ] Quick capture from Home and from inside an activity lands where the sheet says it will
 - [ ] Add a person and a money amount to two actions; they show as related, and Resources totals match
 - [ ] Start a focus and a background session, leave for 10 minutes, restart the phone; times are right

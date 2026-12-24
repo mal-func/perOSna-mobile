@@ -12,12 +12,13 @@ vi.mock("../notifications", () => ({
 
 import { quickCapture } from "./capture";
 import { addPersonToAction, listActionPeople, listPeople, removePersonFromAction } from "./people";
-import { planItem, reschedule } from "./plan";
-import { createNode } from "./repository";
+import { adherence, mostActiveAreas, pickUp } from "./insights";
+import { changeFromHere, planItem, reschedule } from "./plan";
+import { createNode, listLocalRecurrenceRules, setAvailability, startLocalSession, transitionLocalSession, updateNode } from "./repository";
 import { addResourceType, logResource, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
 import { applyThreeLevels } from "./threeLevels";
-import { containedWith, itemTimeline, loadTree, pathLabel, plannedItems, sharedRelations } from "./views";
+import { containedWith, isDormant, itemTimeline, loadTree, pathLabel, plannedItems, sharedRelations } from "./views";
 
 async function world() {
   const adapter = await testDatabase();
@@ -112,5 +113,69 @@ describe("planning", () => {
     const later = new Date(start.getTime() + 2 * 86_400_000);
     await reschedule(db, before.find((item) => item.nodeId === soup)!, later);
     expect((await plannedItems(db, tree, new Set([soup]))).map((item) => [item.at, item.deadline])).toEqual([[later.toISOString(), true]]);
+  });
+});
+
+describe("periods, targets and planned against actual", () => {
+  it("compares a period with the work inside and outside it, and keeps its length when moved", async () => {
+    const { db, running, jog } = await world();
+    const now = Date.now();
+    const first = new Date(now - 3 * 86_400_000);
+    await planItem(db, {
+      nodeId: running, title: "Running", start: first, durationMinutes: 0, repeat: "none", remindMinutes: null,
+      kind: "period", periodEnd: new Date(now + 3 * 86_400_000), targetHours: 2,
+    });
+    const session = await startLocalSession(db, { nodeId: jog, title: "Jog", mode: "focus" });
+    await transitionLocalSession(db, session, { action: "complete", at: new Date(now + 3_600_000).toISOString() });
+    const tree = await loadTree(db);
+    const report = await adherence(db, tree, running, now + 7_200_000);
+    expect(report.periods).toHaveLength(1);
+    expect(report.periods[0]).toMatchObject({ targetSeconds: 7200, outsideSeconds: 0, pending: 1, over: false });
+    expect(report.periods[0]!.insideSeconds).toBeGreaterThan(3500);
+
+    const item = (await plannedItems(db, tree, null))[0]!;
+    await reschedule(db, item, new Date(now));
+    const moved = (await plannedItems(db, tree, null))[0]!;
+    expect(moved).toMatchObject({ period: true, targetSeconds: 7200 });
+    expect(Math.round((Date.parse(moved.end!) - Date.parse(moved.at)) / 86_400_000)).toBe(7);
+  });
+
+  it("changes a repeating plan from one occurrence on and leaves earlier ones", async () => {
+    const { db, jog } = await world();
+    const start = new Date(Date.now() + 86_400_000);
+    await planItem(db, { nodeId: jog, title: "Jog", start, durationMinutes: 30, repeat: "daily", remindMinutes: null });
+    let tree = await loadTree(db);
+    const third = (await plannedItems(db, tree, null))[2]!;
+    await changeFromHere(db, third.id, { nodeId: jog, title: "Jog", start: new Date(third.at), durationMinutes: 45, repeat: "daily", interval: 3, remindMinutes: null });
+    tree = await loadTree(db);
+    const after = await plannedItems(db, tree, null);
+    const length = (item: (typeof after)[number]) => (Date.parse(item.end!) - Date.parse(item.at)) / 60_000;
+    expect(after.slice(0, 2).map(length)).toEqual([30, 30]);
+    expect(after.slice(2).every((item) => length(item) === 45)).toBe(true);
+    expect(Math.round((Date.parse(after[3]!.at) - Date.parse(after[2]!.at)) / 86_400_000)).toBe(3);
+    expect((await listLocalRecurrenceRules(db)).map((rule) => rule.status).sort()).toEqual(["active", "ended"]);
+  });
+});
+
+describe("home suggestions and dormancy", () => {
+  it("offers paused or next-step work, ranks areas by time and marks month-old activities dormant", async () => {
+    const { db, area, running, jog } = await world();
+    const session = await startLocalSession(db, { nodeId: jog, title: "Jog", mode: "focus" });
+    await transitionLocalSession(db, session, { action: "complete", at: new Date(Date.now() + 600_000).toISOString() });
+    await updateNode(db, jog, { title: "Jog", nextStep: "Buy shoes" });
+    const tree = await loadTree(db);
+    const later = Date.now() + 2 * 86_400_000;
+    expect(await pickUp(db, tree)).toEqual([]);
+    expect(await pickUp(db, tree, later)).toEqual([{ nodeId: jog, title: "Jog", reason: "Next: Buy shoes" }]);
+    expect((await mostActiveAreas(db, tree, later)).map((item) => item.id)).toEqual([area]);
+    expect(isDormant(tree, running, new Map())).toBe(false);
+    expect(isDormant(tree, running, new Map(), Date.now() + 40 * 86_400_000)).toBe(true);
+  });
+
+  it("stores usual times on activities only", async () => {
+    const { db, running, jog } = await world();
+    await setAvailability(db, running, { weekdays: [0], from: "06:00", to: "07:00" });
+    await expect(setAvailability(db, jog, { weekdays: [0], from: "06:00", to: "07:00" })).rejects.toThrow();
+    await expect(setAvailability(db, running, { weekdays: [], from: "06:00", to: "07:00" })).rejects.toThrow();
   });
 });

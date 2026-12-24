@@ -24,12 +24,15 @@ of one occurrence; search with breadcrumb, status and date; checkpoints, next st
 "where you left off"; horizontal timeline per item; append-only history; no relationship
 is inferred from timing.
 
+## Added after the first comparison
+
+Periods over several days with target hours; planned-versus-actual on item pages; custom repeat
+intervals and "this and future"; Start and Snooze buttons on reminders; custom reminder times;
+most active life areas and pick-up suggestions on Home; a derived "dormant" label after 30 days
+without change; usual times for activities and life areas; pinch zoom on the graph.
+
 ## Still different
 
-- Planned periods spanning several days, target durations and availability windows cannot be entered.
-- No planned-versus-actual or schedule-adherence figures.
-- Custom recurrence intervals and "change this and future occurrences" are not offered.
-- Reminders offer no Start or Snooze buttons inside the notification.
-- Home has no "most active life areas" or separate resumption suggestions; recent work covers this.
-- Activity states are Active, On hold and Completed; there is no automatic "dormant".
-- Graph zoom is by buttons, not pinch.
+- Start and Snooze open the app to do their work; they do not run in the background.
+- Usual times are one weekly window per activity or area, used as a warning when scheduling.
+- A repeating plan has one time of day; separate times per weekday need separate plans.

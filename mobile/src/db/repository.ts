@@ -2310,6 +2310,18 @@ export async function setCustomField(db: SQLiteDatabase, nodeId: string, name: s
 export type Lifecycle = "ongoing" | "paused" | "completed";
 export const LIFECYCLE_TYPES: readonly string[] = ["activity", "project", "pursuit", "subject"];
 
+export interface Availability { weekdays: number[]; from: string; to: string; }
+
+/** The days and hours an activity or area is usually worked on. Null removes it. */
+export async function setAvailability(db: SQLiteDatabase, nodeId: string, window: Availability | null): Promise<void> {
+  if (window && (!window.weekdays.length || window.from >= window.to)) throw new Error("Choose days and an end time after the start.");
+  await editProperties(db, nodeId, "availability_changed", (properties, nodeType) => {
+    if (nodeType !== "life_area" && nodeType !== "activity") throw new Error("Set usual times on a life area or activity.");
+    if (window) properties.availability = window;
+    else delete properties.availability;
+  });
+}
+
 export async function setLifecycle(db: SQLiteDatabase, nodeId: string, state: Lifecycle): Promise<void> {
   if (state !== "ongoing" && state !== "paused" && state !== "completed") throw new Error("Unsupported state.");
   await editProperties(db, nodeId, "lifecycle_changed", (properties, nodeType) => {

@@ -86,11 +86,19 @@ export interface PlannedItem {
   key: string; source: "schedule" | "occurrence"; id: string; nodeId: string; title: string;
   /** Sort and display instant. Date-only items use local midnight. */
   at: string; end: string | null; allDay: boolean; deadline: boolean; repeats: boolean; status: string;
+  /** A span of several days, or one with a target amount of time. */
+  period: boolean; targetSeconds: number | null;
 }
 
 const localMidnight = (date: string) => {
   const [year, month, day] = date.split("-").map(Number) as [number, number, number];
   return new Date(year, month - 1, day).toISOString();
+};
+
+const dayAfter = (date: string) => {
+  const next = new Date(localMidnight(date));
+  next.setDate(next.getDate() + 1);
+  return next.toISOString();
 };
 
 export async function plannedItems(db: SQLiteDatabase, tree: Tree, scope: ReadonlySet<string> | null): Promise<PlannedItem[]> {
@@ -103,7 +111,10 @@ export async function plannedItems(db: SQLiteDatabase, tree: Tree, scope: Readon
     if (!at) continue;
     items.push({
       key: `s:${item.id}`, source: "schedule", id: item.id, nodeId: item.nodeId, title: tree.get(item.nodeId)!.title, at,
-      end: item.plannedEndAt, allDay: !item.plannedStartAt && !item.deadlineAt, deadline: item.scheduleKind === "deadline", repeats: false,
+      end: item.plannedEndAt ?? (item.plannedEndDate && item.plannedEndDate !== item.plannedStartDate ? dayAfter(item.plannedEndDate) : null),
+      allDay: !item.plannedStartAt && !item.deadlineAt, deadline: item.scheduleKind === "deadline", repeats: false,
+      period: item.targetDurationSeconds !== null || Boolean(item.plannedEndDate && item.plannedEndDate !== item.plannedStartDate),
+      targetSeconds: item.targetDurationSeconds,
       status: tree.get(item.nodeId)!.done ? "completed" : "pending",
     });
   }
@@ -114,6 +125,7 @@ export async function plannedItems(db: SQLiteDatabase, tree: Tree, scope: Readon
     items.push({
       key: `o:${item.id}`, source: "occurrence", id: item.id, nodeId: item.nodeId, title: tree.get(item.nodeId)!.title, at,
       end: item.scheduledEndAt, allDay: !item.scheduledStartAt && !item.deadlineAt, deadline: false, repeats: true, status: item.status,
+      period: false, targetSeconds: null,
     });
   }
   return items.sort((a, b) => a.at.localeCompare(b.at));
@@ -122,6 +134,26 @@ export async function plannedItems(db: SQLiteDatabase, tree: Tree, scope: Readon
 /** When a planned item stops being "upcoming". */
 export const plannedEnd = (item: PlannedItem): number =>
   item.end ? Date.parse(item.end) : Date.parse(item.at) + (item.allDay ? 86_400_000 : 0);
+
+export const DORMANT_DAYS = 30;
+
+/** Untouched for a month: nothing created, changed or worked on. Derived, never stored. */
+export function isDormant(tree: Tree, id: string, lastWorked: ReadonlyMap<string, string>, now = Date.now()): boolean {
+  let latest = "";
+  for (const item of subtree(tree, id)) {
+    for (const value of [tree.get(item)!.createdAt, tree.get(item)!.updatedAt, lastWorked.get(item) ?? ""]) if (value > latest) latest = value;
+  }
+  return Boolean(latest) && now - Date.parse(latest) > DORMANT_DAYS * 86_400_000;
+}
+
+export async function lastWorkedByNode(db: SQLiteDatabase): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  for (const session of await allSessions(db)) {
+    const value = session.endedAt ?? session.startedAt;
+    if (session.nodeId && value > (found.get(session.nodeId) ?? "")) found.set(session.nodeId, value);
+  }
+  return found;
+}
 
 export interface TimelineCard { key: string; nodeId: string; title: string; kind: "done" | "planned" | "unplanned"; when: string | null; detail: string; }
 
