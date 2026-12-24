@@ -14,11 +14,13 @@
 | Recent events and activity feed | Home shows actual work: action, start/end, latest checkpoint and upcoming schedule. Raw node-created/node-updated events stay in item/global History. |
 | Connections visible from hierarchy pages | Connections are explored in Explore; item pages show a connection summary and link to the graph. |
 | People are not a core web-SRS domain | People are removed from the mobile product UI. Legacy records remain only for data-preserving migration. |
+| Starter categories and deletion lifecycle | The web SRS lists life-area examples and a DELETE node endpoint, but does not define starter seeding, subtree deletion or historical time attribution. Mobile seeds seven starter areas once and supports cascading logical deletion while preserving history; deleted-category time/resources are reported as Uncategorised. |
 
 ## Implemented and aligned
 
 - Offline local persistence, encrypted backup and non-destructive restore.
-- Three-level parent-child hierarchy and contextual placeholder creation.
+- Three-level parent-child hierarchy, contextual placeholder creation and seven one-time starter life areas.
+- Cascading logical deletion of life areas, activities and actions; descendant schedules/reminders are withdrawn while historical tracking, resource use and audit records are retained and reported as Uncategorised.
 - Concurrent Focus and Background sessions, Paused/Completed transitions, focus-group membership, inactivity review and historical corrections.
 - Focus/background/gross/unique duration accounting and unclassified time.
 - Actual and planned timelines, calendar schedules, date/time blocks, deadlines, multi-day periods and target hours.
@@ -37,7 +39,8 @@
 5. **Analytics breadth:** resource totals and planned-versus-actual summaries exist, but the full web-SRS analytics suite (global and per-item schedule adherence, start/end variance, target-duration comparisons and configurable date-range reports) is not yet complete.
 6. **Search and graph scale:** contextual search, graph interaction and pinch zoom exist; large-network performance, comprehensive accessibility and extensive device-size testing remain to be validated.
 7. **Native acceptance:** CI emulator flows do not prove behaviour on physical devices for keyboard avoidance, notification permissions, reboot, native file sharing, backup restore or force-stop recovery.
-8. **Release packaging:** the current CI artifact is a test APK, not a signed production release.
+8. **Deletion recovery:** deleted items are removed from active views and cannot currently be restored from the app UI; their records remain in backups/history. An in-app recycle bin/undo is not implemented.
+9. **Release packaging:** the current CI artifact is a test APK, not a signed production release.
 
 ## Intentionally excluded from this comparison
 
