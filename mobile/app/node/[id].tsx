@@ -206,7 +206,7 @@ export default function ItemScreen() {
         {data.log.map((entry) => <Text key={entry.id} style={ui.muted}>{when(entry.occurredAt)} · {entry.eventType}{entry.title ? ` · ${entry.title}` : ""}</Text>)}
       </Collapsible>
 
-      {!archived ? <Collapsible title="Edit, move or archive">
+      {!archived ? <Collapsible title="Edit, move, archive or delete">
         <Input value={draft?.title ?? node.title} onChangeText={(title) => setDraft({ description: data.description, ...draft, title })} placeholder="Title" />
         <Input multiline value={draft?.description ?? data.description} onChangeText={(description) => setDraft({ title: node.title, ...draft, description })} placeholder="Details" />
         {draft ? <Button label="Save changes" onPress={() => void act(async () => { await updateNode(db, id, draft); setDraft(null); })} /> : null}
