@@ -5,20 +5,11 @@ import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
 import * as Notifications from "expo-notifications";
 import { initializeDatabase } from "../src/db/initialize";
 import { markReminderOpened, reconcileScheduledReminders, snoozeReminder } from "../src/notifications";
-import { listCurrentSessions, startLocalSession } from "../src/db/repository";
+import { startPlannedAction } from "../src/notificationActions";
 
 async function initializeLocalApp(db: Parameters<typeof initializeDatabase>[0]): Promise<void> {
   await initializeDatabase(db);
   await reconcileScheduledReminders(db);
-}
-
-/** Starts tracking a reminded action unless it is already running or paused. */
-async function startPlanned(db: Parameters<typeof initializeDatabase>[0], nodeId: string | null): Promise<void> {
-  if (!nodeId) return;
-  const node = await db.getFirstAsync<{ node_type: string; title: string }>("SELECT node_type, title FROM memory_nodes WHERE id = ? AND status = 'active'", nodeId);
-  if (node?.node_type !== "action" && node?.node_type !== "task") return;
-  if ((await listCurrentSessions(db)).some((session) => session.nodeId === nodeId)) return;
-  await startLocalSession(db, { nodeId, title: node.title, mode: "focus" });
 }
 
 function NotificationNavigation() {
@@ -56,7 +47,7 @@ function NotificationNavigation() {
       }
       if (action === "start") {
         await Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => undefined);
-        await startPlanned(db, nodeId);
+        await startPlannedAction(db, nodeId);
       }
       if (nodeId) router.push(`/node/${nodeId}`);
       else router.push("/(tabs)/calendar");
