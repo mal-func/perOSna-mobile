@@ -2,16 +2,26 @@ appId: com.malfun.perosna
 ---
 # Runs after offline-smoke.yaml and reuses its data.
 - launchApp
-# A recent action on Home must open its detail page, and checkpoint entry must
-# remain visible while the Android keyboard is open.
+# Complete the active session so its action appears in Recent work, then
+# verify that the Home recent-work row opens the action detail page.
 - tapOn: "Home"
+- tapOn: "Complete"
 - tapOn: "Draft chapter"
 - assertVisible: "Checkpoints"
+# Checkpoint entry must remain usable while the Android keyboard is open.
 - tapOn: "Add a checkpoint, then press done"
 - inputText: "Keyboard checkpoint"
 - pressKey: ENTER
 - assertVisible: "Keyboard checkpoint"
 - back
+# Quick capture must also allow resource use, filed under the default action.
+- tapOn: "Capture"
+- tapOn: "Resource"
+- tapOn: "Amount"
+- inputText: "125"
+- tapOn: "Save"
+- tapOn: "Resources"
+- assertVisible: "₹125"
 - tapOn: "Timeline"
 - assertVisible: "History log"
 - tapOn: "Resources"
