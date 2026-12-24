@@ -137,7 +137,7 @@ The application shall use SQLite as the source of truth.
 
 **Acceptance:** create records, force-stop and reopen the app, restart the emulator/device, and verify records and history. Test every supported migration path and transaction rollback.
 
-**Reviewed status:** Schema versions 1–9, SQLite migration tests and offline-boundary checks are in the mobile CI workflow; full native Android lifecycle verification remains pending.
+**Reviewed status:** Schema versions 1–10, SQLite migration tests and offline-boundary checks are in the mobile CI workflow; full native Android lifecycle verification remains pending.
 
 ### FR-003 — Node creation and editing (P0)
 
