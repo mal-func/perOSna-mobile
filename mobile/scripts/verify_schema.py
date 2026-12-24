@@ -68,10 +68,6 @@ def main() -> None:
         "change_log",
         "inbox_items",
         "sync_metadata",
-        "resource_types",
-        "resource_entries",
-        "people",
-        "action_people",
     }
     actual_tables = {
         row[0]
@@ -291,6 +287,8 @@ def main() -> None:
     db.executescript(triggers)
     db.executescript(migration_10)
     assert db.execute("PRAGMA user_version").fetchone()[0] == 10
+    current_tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert {"resource_types", "resource_entries", "people", "action_people"} <= current_tables
     assert "idx_memory_nodes_status_type_updated" in {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
 
     # Exercise a file-backed database as well as the in-memory schema. This
