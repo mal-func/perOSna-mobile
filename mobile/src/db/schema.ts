@@ -1,4 +1,4 @@
-export const DATABASE_VERSION = 9;
+export const DATABASE_VERSION = 10;
 
 export const INITIAL_SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -510,6 +510,13 @@ CREATE TABLE IF NOT EXISTS action_people (
 CREATE INDEX IF NOT EXISTS idx_action_people_person ON action_people(person_id);
 INSERT OR IGNORE INTO resource_types (id, name, unit, created_at)
   VALUES ('resource-money', 'Money', '₹', '2026-12-24T00:00:00.000Z');
+`;
+
+/** Version 10 adds an index for lifecycle-aware node views. */
+export const MIGRATION_10 = `
+CREATE INDEX IF NOT EXISTS idx_memory_nodes_status_type_updated
+  ON memory_nodes(status, node_type, updated_at DESC);
+PRAGMA user_version = 10;
 `;
 
 export const HIERARCHY_TRIGGERS = `
