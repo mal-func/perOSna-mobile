@@ -1,6 +1,6 @@
 # PerOSna Mobile — Software Requirements Specification (SRS)
 
-**Document version:** 1.1  
+**Document version:** 1.2  
 **Status:** Current mobile acceptance baseline, with owner-approved product decisions  
 **Target:** Android application, Expo / React Native, local SQLite  
 **Implementation branch:** `mobile/offline-first`  
@@ -72,7 +72,7 @@ Future synchronization must remain an optional adapter over local data. It must 
 
 The primary navigable hierarchy has exactly three levels:
 
-1. **Life area:** broad domain such as Research, Software, Health, Leisure, or Relationships.
+1. **Life area:** broad domain such as Research, Career, Health, Personal, Music, Fitness or Finance. A first-run installation may seed these as starter categories.
 2. **Activity:** an ongoing or bounded pursuit, subject, project, skill or repeatable practice.
 3. **Action:** a concrete task or unit of work belonging to an activity.
 
@@ -420,6 +420,34 @@ There shall be no Inbox or Workspace destination. Life area and activity pages p
 
 **Reviewed status:** Four icon-labelled tabs and secondary routes are implemented. Physical-device checks for system navigation-bar overlap and small-screen usability remain open.
 
+### FR-025 — Starter life areas and deletion with historical preservation (P0)
+
+On a new installation with no user-created life areas, the app shall seed these starter categories once:
+
+- Research
+- Career
+- Health
+- Personal
+- Music
+- Fitness
+- Finance
+
+Starter categories are ordinary user-owned life areas: users may rename, edit, archive or delete them. Seeding shall not re-create a category after the user deletes it. When upgrading an existing database, seed the defaults only if it has no user-created life areas (an Uncategorised placeholder alone does not count as a user-created area).
+
+Users shall be able to delete a life area, activity or action.
+
+- Deleting a life area deletes that life area and all primary descendants (activities, actions and supporting notes/ideas).
+- Deleting an activity deletes that activity and all primary descendants.
+- Deleting an action deletes that action and its supporting records.
+- Deletion is a logical removal, not a physical row deletion. Preserve node identity, hierarchy links, sessions, segments, corrections, resource entries, attachments, event history and backup data.
+- Cancel future schedules and reminders, end recurrence rules, and dismiss pending occurrences belonging to the deleted subtree.
+- Historical sessions retain their original node reference for auditability, but their elapsed intervals are no longer attributed to the removed category. Count those intervals as Uncategorised time in tracking metrics and the global timeline.
+- The timeline shall show the Uncategorised lane and identify the removed category (life area, activity or action) responsible for the historical interval.
+- Resource consumption attached to deleted descendants shall remain in aggregate totals and appear under an Uncategorised (removed categories) row.
+- Active sessions may continue, but Home shall identify them as Uncategorised and must not navigate to a deleted item.
+
+**Reviewed status (2026-12-24):** Implemented with schema v10 starter-category seeding, subtree soft deletion, planning/reminder cancellation, preserved historical rows, unclassified timeline metrics and resource-report aggregation. Automated SQLite regression tests cover seeding, deletion cascades, preserved sessions, unclassified time and resource totals. Physical-device confirmation remains open.
+
 ## 7. Non-functional requirements
 
 ### NFR-001 — Offline independence (P0)
@@ -537,14 +565,16 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 17. **Backup failure cases:** wrong passphrase, tampered file, malformed payload, duplicate data, interrupted restore, and oversized file.
 18. **No-network regression:** repeat core workflows with airplane mode enabled and confirm no network/authentication error is surfaced.
 19. **Release build:** create a signed Android release, install/update it, and verify database migration and backup compatibility.
+20. **Starter categories and deletion:** verify first-run defaults, no duplicate reseeding after deletion, deleting an activity/life area cascades to descendants, future schedules/reminders stop, and historical time/resources remain available as Uncategorised with the removed category identified.
 
 ## 11. Implementation traceability at current branch review
 
 | Requirement area | Current implementation | Remaining verification or gap |
 |---|---|---|
 | Offline startup and local SQLite | Implemented; local database is authoritative and offline-boundary checks exist | Physical-device lifecycle acceptance remains open |
-| Schema migrations and hierarchy integrity | Schema v9; three-level migration and hierarchy triggers; SQLite migration tests | Upgrade from older installed versions on a physical device |
+| Schema migrations and hierarchy integrity | Schema v10; three-level migration, lifecycle-aware views, starter-category seeding and hierarchy triggers | Upgrade from older installed versions on a physical device |
 | Primary hierarchy | Life area → activity → action; notes/ideas remain supporting records | Review all edge cases with realistic user data |
+| Starter categories and deletion | Seven one-time starter life areas; cascading logical deletion; preserved history and Uncategorised time/resources | Physical-device confirmation; no in-app undo for deleted items |
 | Quick capture | Contextual placeholder creation; no Inbox UI or classification queue | Phone usability and capture latency |
 | Concurrent tracking | Multiple Focus/Background sessions, pause/resume/complete, focus groups, inactivity review and corrections | Process death, reboot and long-running session acceptance on device |
 | Duration metrics | Focus, Background, gross, unique and unclassified duration calculations | Cross-check long-range totals on device |
@@ -562,7 +592,7 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 | Cross-device sync | Intentionally deferred | Implement full entity coverage and conflict handling only after offline acceptance |
 ## 12. Release decision
 
-The current branch is suitable for **controlled emulator and local testing**, with disposable/test data until the release gates below pass.
+The current branch includes one-time starter life areas and cascading logical deletion that preserves historical data. Deleted-category time and resource consumption remain available as Uncategorised. The branch is suitable for **controlled emulator and local testing**, with disposable/test data until the release gates below pass.
 
 It is not yet suitable to be treated as the only trusted store for important personal data. The remaining blockers are physical-device lifecycle validation, native notification delivery and recovery, backup/restore round trips and failure cases, upgrade testing from older schemas, and a signed production build. The mobile/web mismatches are tracked in [mobile-web-srd-alignment.md](mobile-web-srd-alignment.md).
 
