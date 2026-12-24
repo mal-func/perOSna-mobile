@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView, Platform } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { searchLocalNodes } from "../../src/db/repository";
@@ -161,8 +161,8 @@ export default function SearchScreen() {
   }, [results]);
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
       <Text style={styles.heading}>Search</Text>
       {scopeNodeId ? (
         <View style={styles.scopeRow}>
@@ -221,7 +221,7 @@ export default function SearchScreen() {
         </Pressable>
       ) : null}
       {query.trim() && !loading && results.length === 0 && !error ? <View style={styles.empty}><Text style={styles.emptyTitle}>No matching items</Text><Text style={styles.meta}>Try a broader term or include archived items.</Text></View> : null}
-      {!query.trim() ? <View style={styles.empty}><Text style={styles.emptyTitle}>Search your whole memory</Text><Text style={styles.meta}>Life areas, activities, actions, notes, ideas, people, places, events, projects and their descriptions.</Text></View> : null}
+      {!query.trim() ? <View style={styles.empty}><Text style={styles.emptyTitle}>Search your whole memory</Text><Text style={styles.meta}>Life areas, activities, actions, notes, ideas and their descriptions.</Text></View> : null}
 
       {selected ? <View style={styles.detail}>
         <Text style={styles.detailEyebrow}>SELECTED ITEM · {TYPE_LABELS[selected.node_type] ?? selected.node_type}</Text>
