@@ -2,7 +2,7 @@
 
 **Reviewed:** December 24, 2026  
 **Branch:** `mobile/offline-first`  
-**Current schema:** v9  
+**Current schema:** v10  
 **Comparison baseline:** [original web-app SRS v3.0](../reference/perosna-webapp-srs-v3.md)
 
 This is the current audit. Older status notes in earlier commits are superseded by this file and [mobile-web-srd-alignment.md](mobile-web-srd-alignment.md).
@@ -23,7 +23,7 @@ The active CI workflow is `.github/workflows/mobile.yml`. The unrelated general 
 
 The mobile workflow covers:
 
-- SQLite schema and migration verification (v1–v9).
+- SQLite schema and migration verification (v1–v10), including the lifecycle index.
 - Offline-boundary static checks.
 - Shared TypeScript domain typecheck and tests.
 - Mobile app typecheck and Vitest tests.
@@ -42,10 +42,13 @@ Additional regression tests added in this review cover:
 - Paused-session re-entry age using the pause time rather than the original start.
 - Home recent-work data retaining the action and completion timestamp.
 - Android keyboard-safe checkpoint entry, Home recent-work navigation and resource quick capture (Maestro emulator scenario).
+- Starter category one-time seeding, no reseeding after deletion, subtree deletion, cancellation of future planning/reminders, retained sessions, Uncategorised time and resource aggregation.
 
 ## Implemented product requirements
 
-- Three-level hierarchy, contextual placeholder capture, archive/restore and hierarchy validation.
+- Three-level hierarchy, contextual placeholder capture, archive/restore, seven one-time starter life areas and hierarchy validation.
+- Cascading logical deletion of life areas, activities and actions; future schedules/recurrences/reminders are withdrawn, while sessions, corrections, resource entries and audit records are retained.
+- Deleted-category session intervals are excluded from assigned Focus/Background totals and appear as Uncategorised in the timeline; resource use remains in aggregate totals under an Uncategorised row.
 - Concurrent Focus and Background sessions, Paused/Completed states, focus groups, inactivity safeguards and historical corrections.
 - Focus/background/gross/unique elapsed metrics and unclassified time.
 - Schedules with date/time, date-only plans, deadlines, multi-day periods, targets, recurrence and local reminders.
@@ -65,7 +68,8 @@ Additional regression tests added in this review cover:
 5. The graph remains a bounded direct-neighbour view; multi-hop exploration, clustering and large-network performance need work.
 6. Accessibility and responsive layout have not had a systematic phone-size/device pass.
 7. Physical Android validation remains open for keyboard avoidance, notifications, reboot recovery, force-stop lifecycle, file sharing/document picker and backup restore.
-8. A signed production APK/AAB and install/upgrade acceptance remain outstanding.
+8. Deleted items have no in-app undo/recycle-bin workflow; records remain preserved in the database and backups.
+9. A signed production APK/AAB and install/upgrade acceptance remain outstanding.
 
 ## Release decision
 
