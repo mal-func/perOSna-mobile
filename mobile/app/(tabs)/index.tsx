@@ -54,7 +54,8 @@ export default function HomeScreen() {
       </Pressable>}>
       {error ? <Text style={ui.error}>{error}</Text> : null}
       {data?.sessions.map((session) => <SessionCard key={session.id} session={session} act={act}
-        onOpen={session.nodeId ? () => open(session.nodeId!) : undefined} />)}
+        titleOverride={session.nodeId && data.tree.get(session.nodeId)?.status === "deleted" ? `Uncategorised · ${session.title}` : undefined}
+        onOpen={session.nodeId && data.tree.get(session.nodeId)?.status === "active" ? () => open(session.nodeId!) : undefined} />)}
 
       <Section title="Coming up" link="Calendar" onLink={() => router.push("/(tabs)/calendar")} />
       {data?.overdue.map((item) => <PlannedRow key={item.key} item={item} tree={data.tree} act={act} />)}
