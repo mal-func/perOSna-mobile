@@ -50,7 +50,7 @@ export default function CalendarScreen() {
       </View>
       {error ? <Text style={ui.error}>{error}</Text> : null}
       <Section title={new Date(`${day}T12:00:00`).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })} />
-      {data ? selected.map((item) => <PlannedRow key={item.key} item={item} tree={data.tree} act={act} />) : null}
+      {data ? selected.map((item) => <PlannedRow key={item.key} item={item} tree={data.tree} act={act} movable />) : null}
       {!selected.length ? <Text style={ui.muted}>Nothing scheduled. Open an action to add a time.</Text> : null}
     </Screen>
   );

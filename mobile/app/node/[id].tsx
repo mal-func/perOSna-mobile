@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { calculateTrackingMetrics } from "@perosna/domain";
 
 import { Attachments } from "../../src/components/Attachments";
 import { CaptureSheet } from "../../src/components/CaptureSheet";
@@ -21,7 +22,7 @@ import {
 } from "../../src/db/repository";
 import { formatAmount, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
 import {
-  childrenOf, containedWith, history, itemTimeline, loadTree, loggedRelations, plannedItems, recentWork, sharedRelations, subtree,
+  allSessions, childrenOf, containedWith, history, itemTimeline, loadTree, loggedRelations, plannedItems, recentWork, sharedRelations, subtree,
 } from "../../src/db/views";
 
 type Record_ = { description: string | null; properties_json: string };
@@ -58,6 +59,10 @@ export default function ItemScreen() {
       timeline: await itemTimeline(db, tree, id),
       report: await resourceReport(db, tree, id),
       types: await listResourceTypes(db),
+      time: calculateTrackingMetrics(
+        (await allSessions(db)).filter((session) => session.nodeId && scope.has(session.nodeId)).flatMap((session) => session.segments),
+        { from: "1970-01-01T00:00:00.000Z", to: new Date().toISOString(), trackingStartedAt: null },
+      ),
       log: await history(db, tree, scope, 40),
     };
   }, [db, id]);
@@ -105,10 +110,11 @@ export default function ItemScreen() {
           <Button subtle label="Schedule" onPress={() => setSheet("schedule")} />
         </View> : null}
         <Checkpoints nodeId={id} archived={archived} />
-        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} />)}
+        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable />)}
         {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
         {openSchedules.length ? <Chip label="Clear one-off schedules" onPress={() => void act(async () => { for (const item of openSchedules) await removeSchedule(db, item.id); })} /> : null}
       </> : childType ? <>
+        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable />)}
         <Section title={level === "life_area" ? "Recent activity" : "Recent actions"} />
         {data.recent.slice(0, 3).map((item) => <Row key={item.sessionId} title={item.title} onPress={() => router.push(`/node/${item.nodeId}`)}
           meta={`${when(item.startedAt)} · ${item.status}${item.checkpoint ? `\nLast checkpoint: ${item.checkpoint}` : ""}`} />)}
@@ -143,8 +149,10 @@ export default function ItemScreen() {
             level === "life_area" ? `${children.length} activities` : null,
             level !== "action" ? `${allActions.filter((item) => item.done).length} of ${allActions.length} actions done` : null,
           ].filter(Boolean).join(" · ") || (node.done ? "Done" : "Open")}</Text>
+          <Text style={ui.muted}>Focus {formatAmount(undefined, TIME, data.time.focusSeconds)} · background {formatAmount(undefined, TIME, data.time.backgroundSeconds)}{data.recent[0] ? ` · last active ${when(data.recent[0].startedAt)}` : ""}</Text>
           <Text style={ui.muted}>Used: {resources.join(" · ") || "nothing yet"}</Text>
           <View style={ui.row}>
+            {childType && !archived ? <Chip label="Schedule" onPress={() => setSheet("schedule")} /> : null}
             <Chip label="Resources" onPress={() => router.push({ pathname: "/(tabs)/resources", params: { scope: id } })} />
             <Chip label={`${data.connections} connected · explore`} onPress={() => router.push({ pathname: "/(tabs)/graph", params: { rootId: id } })} />
           </View>

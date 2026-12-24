@@ -12,7 +12,7 @@ vi.mock("../notifications", () => ({
 
 import { quickCapture } from "./capture";
 import { addPersonToAction, listActionPeople, listPeople, removePersonFromAction } from "./people";
-import { planItem } from "./plan";
+import { planItem, reschedule } from "./plan";
 import { createNode } from "./repository";
 import { addResourceType, logResource, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
@@ -99,5 +99,18 @@ describe("planning", () => {
     expect((await itemTimeline(db, tree, area)).map((card) => [card.nodeId, card.kind])).toEqual([[jog, "planned"], [soup, "unplanned"]]);
     await planItem(db, { nodeId: soup, title: "Soup", start, durationMinutes: 30, repeat: "daily", remindMinutes: null });
     expect((await plannedItems(db, tree, new Set([soup]))).filter((item) => item.repeats).length).toBeGreaterThan(30);
+  });
+
+  it("keeps date-only and deadline plans distinct, and moves one without losing its kind", async () => {
+    const { db, jog, soup } = await world();
+    const start = new Date(Date.now() + 86_400_000);
+    await planItem(db, { nodeId: jog, title: "Jog", start, durationMinutes: 30, repeat: "none", remindMinutes: null, kind: "day" });
+    await planItem(db, { nodeId: soup, title: "Soup", start, durationMinutes: 30, repeat: "none", remindMinutes: null, kind: "deadline" });
+    const tree = await loadTree(db);
+    const before = await plannedItems(db, tree, null);
+    expect(before.map((item) => [item.nodeId, item.allDay, item.deadline]).sort()).toEqual([[jog, true, false], [soup, false, true]].sort());
+    const later = new Date(start.getTime() + 2 * 86_400_000);
+    await reschedule(db, before.find((item) => item.nodeId === soup)!, later);
+    expect((await plannedItems(db, tree, new Set([soup]))).map((item) => [item.at, item.deadline])).toEqual([[later.toISOString(), true]]);
   });
 });

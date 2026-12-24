@@ -1,9 +1,10 @@
 /** Scheduling an item, one-off or repeating, with an optional reminder. */
 import type { SQLiteDatabase } from "expo-sqlite";
+import type { PlannedItem } from "./views";
 
 import {
   cancelLocalSchedule, createLocalRecurrenceRule, createLocalSchedule, listLocalOccurrences, listLocalRecurrenceRules,
-  materializeLocalOccurrences, updateLocalOccurrence, updateLocalRecurrenceRuleStatus,
+  materializeLocalOccurrences, rescheduleLocalOccurrence, updateLocalOccurrence, updateLocalRecurrenceRuleStatus,
 } from "./repository";
 import { cancelOccurrenceReminder, cancelScheduleReminder, reconcileScheduledReminders, scheduleLocalScheduleReminder } from "../notifications";
 
@@ -12,6 +13,11 @@ export interface PlanInput {
   nodeId: string; title: string; start: Date; durationMinutes: number; repeat: Repeat;
   /** Minutes before the start, or null for no reminder. */
   remindMinutes: number | null;
+  /** A time block unless the day matters and not the time, or it is a deadline. */
+  kind?: "block" | "day" | "deadline";
+  /** Weekly repeats: 0 is Monday. Empty means the start's weekday. */
+  weekdays?: number[];
+  until?: Date | null;
 }
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -30,10 +36,13 @@ export async function materializeUpcoming(db: SQLiteDatabase): Promise<void> {
 
 export async function planItem(db: SQLiteDatabase, input: PlanInput): Promise<string> {
   const end = new Date(input.start.getTime() + input.durationMinutes * 60_000);
+  const kind = input.kind ?? "block";
   if (input.repeat === "none") {
     const id = await createLocalSchedule(db, {
-      nodeId: input.nodeId, scheduleKind: "time_block", timezone: zone(),
-      plannedStartAt: input.start.toISOString(), plannedEndAt: end.toISOString(),
+      nodeId: input.nodeId, timezone: zone(),
+      ...(kind === "deadline" ? { scheduleKind: "deadline" as const, deadlineAt: input.start.toISOString() }
+        : kind === "day" ? { scheduleKind: "period" as const, plannedStartDate: localDate(input.start), plannedEndDate: localDate(input.start) }
+        : { scheduleKind: "time_block" as const, plannedStartAt: input.start.toISOString(), plannedEndAt: end.toISOString() }),
     });
     if (input.remindMinutes === null) return "Scheduled.";
     const fireAt = input.start.getTime() - input.remindMinutes * 60_000;
@@ -42,9 +51,10 @@ export async function planItem(db: SQLiteDatabase, input: PlanInput): Promise<st
     return result === "scheduled" ? "Scheduled with a reminder." : "Scheduled. Allow notifications to be reminded.";
   }
   await createLocalRecurrenceRule(db, {
-    nodeId: input.nodeId, frequency: input.repeat, interval: 1, byWeekday: null,
+    nodeId: input.nodeId, frequency: input.repeat, interval: 1,
+    byWeekday: input.repeat === "weekly" && input.weekdays?.length ? input.weekdays : null,
     localTime: `${two(input.start.getHours())}:${two(input.start.getMinutes())}`, timezone: zone(),
-    startDate: localDate(input.start), endDate: null, maxOccurrences: null,
+    startDate: localDate(input.start), endDate: input.until ? localDate(input.until) : null, maxOccurrences: null,
     durationSeconds: input.durationMinutes * 60,
     reminderOffsetSeconds: input.remindMinutes === null ? null : input.remindMinutes * 60,
   });
@@ -56,6 +66,33 @@ export async function planItem(db: SQLiteDatabase, input: PlanInput): Promise<st
 export async function removeSchedule(db: SQLiteDatabase, scheduleId: string): Promise<void> {
   await cancelScheduleReminder(db, scheduleId);
   await cancelLocalSchedule(db, scheduleId);
+}
+
+/** Moves one scheduled time or one occurrence, keeping its length. */
+export async function reschedule(db: SQLiteDatabase, item: PlannedItem, start: Date): Promise<void> {
+  const length = item.end ? Date.parse(item.end) - Date.parse(item.at) : null;
+  const end = length === null ? null : new Date(start.getTime() + length).toISOString();
+  const changes = item.deadline ? { deadlineAt: start.toISOString() }
+    : item.allDay ? { date: localDate(start) } : { startAt: start.toISOString(), endAt: end };
+  if (item.source === "occurrence") {
+    await cancelOccurrenceReminder(db, item.id);
+    await rescheduleLocalOccurrence(db, item.id, {
+      scheduledDate: localDate(start),
+      scheduledStartAt: "startAt" in changes ? changes.startAt : null,
+      scheduledEndAt: "startAt" in changes ? changes.endAt : null,
+      deadlineAt: null,
+    });
+    await reconcileScheduledReminders(db);
+    return;
+  }
+  const id = await createLocalSchedule(db, {
+    nodeId: item.nodeId, timezone: zone(),
+    ...("deadlineAt" in changes ? { scheduleKind: "deadline" as const, deadlineAt: changes.deadlineAt }
+      : "date" in changes ? { scheduleKind: "period" as const, plannedStartDate: changes.date, plannedEndDate: changes.date }
+      : { scheduleKind: "time_block" as const, plannedStartAt: changes.startAt, plannedEndAt: changes.endAt }),
+  });
+  await removeSchedule(db, item.id);
+  if (!item.allDay && start.getTime() > Date.now()) await scheduleLocalScheduleReminder(db, id, item.title, start.toISOString());
 }
 
 export async function finishOccurrence(db: SQLiteDatabase, id: string, status: "completed" | "skipped"): Promise<void> {

@@ -75,7 +75,7 @@ export default function DataScreen() {
     try {
       const { exportedAt, counts } = await verifyEncryptedBackup(await readSelected(), passphrase);
       const count = (table: string) => counts[table] ?? 0;
-      setMessage(`Backup is readable. Made ${new Date(exportedAt).toLocaleString()}: ${count("memory_nodes")} items, ${count("memory_relationships")} links, ${count("tracking_sessions")} sessions, ${count("inbox_items")} captures. Nothing was changed.`);
+      setMessage(`Backup is readable. Made ${new Date(exportedAt).toLocaleString()}: ${count("memory_nodes")} items, ${count("memory_relationships")} links, ${count("tracking_sessions")} sessions. Nothing was changed.`);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not verify backup."); }
     finally { setBusy(false); }
   };

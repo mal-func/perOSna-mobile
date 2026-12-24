@@ -2,35 +2,9 @@
 
 Offline-first Android client built with Expo, React Native and on-device SQLite.
 
-## Current status — 2026-12-23
+## Current status (2026-12-24)
 
-**CI status: passing**
-
-**Branch:** `mobile/offline-first`  
-**Reviewed commit:** [39ce7bbc](https://github.com/mal-func/perOSna-mobile/commit/39ce7bbc376015f921562e85b66960d8884bda20)  
-**Database schema:** SQLite v8  
-**Milestone:** offline-only Android app; synchronization is deferred.
-
-The latest push and pull-request runs both completed successfully:
-
-- [Mobile checks — push run #655](https://github.com/mal-func/perOSna-mobile/actions/runs/51271770349)
-- [Mobile checks — pull-request run #656](https://github.com/mal-func/perOSna-mobile/actions/runs/51271777580)
-- [General CI — push run #618](https://github.com/mal-func/perOSna-mobile/actions/runs/51271769842)
-- [General CI — pull-request run #619](https://github.com/mal-func/perOSna-mobile/actions/runs/51271777529)
-
-The mobile workflow passed all of the following on the reviewed commit:
-
-- SQLite schema/migration verification for versions 1–8 and offline-architecture boundary verification.
-- Shared domain typecheck and tests.
-- Mobile TypeScript typecheck and local persistence tests.
-- Expo dependency compatibility and Expo Doctor.
-- Native Android project generation and standalone test APK assembly.
-- Android emulator smoke test with airplane mode enabled.
-- Test APK artifact upload.
-
-The emulator smoke test creates a life area and activity, enters a Focus session, captures an Inbox item offline, stops and relaunches the app, and confirms the capture remains available. This is a successful basic smoke test, not the full SRS acceptance suite. The general CI push and PR runs also passed frontend lint/tests/production build and FastAPI/MySQL tests; the PR run additionally passed the React/FastAPI/MySQL browser integration suite.
-
-**Interpretation:** the previous runner-allocation blocker is resolved. A working Android CI runner now builds and launches the app in airplane mode. Physical-device verification, full data-recovery testing and production signing are still outstanding. A passing CI run does not establish that every screen and native workflow is production-ready. The SRS section 11 traceability matrix and the 2026-12-22 audit contain older verification notes and should be reconciled with this verified 2026-12-23 status before they are used as the current release dashboard.
+Branch `mobile/offline-first`, SQLite schema v9, offline-only Android app. CI runs schema and boundary checks, type checks, tests, builds a test APK and drives it on an emulator in airplane mode. Nothing here has been verified on a physical phone by CI.
 
 ## Run locally
 
@@ -47,22 +21,21 @@ For Android:
 npm run mobile:android
 ```
 
-## Implemented native workflows
+## Screens
 
-- **Home:** concurrent Focus and Background sessions, focus groups, inactivity review, duration metrics, today's schedule, and active life areas.
-- **Explore:** life-area and activity hierarchy with tracking entry points and drill-down to full node details.
-- **Library:** create and browse the full node vocabulary, with optional parent containment, direct item details, and atomic bulk task/action status changes.
-- **People:** dedicated person workspace for social context, preferred contact channel, last-contact date and follow-up date.
-- **Milestones:** dedicated events and moments workspace with planned/achieved/celebrated/cancelled status and reflection.
-- **Resources:** dedicated resources, artifacts, topics and chapters workspace, with local file attachments stored in SQLite, opened/shared through Android, and included in encrypted backups.
-- **Graph:** spatial overview of direct relationships, search nodes, filter relationship types, zoom/pan the canvas, inspect incoming/outgoing links, create links, and remove links with append-only event/change-log records.
-- **Search:** offline global and hierarchy-scoped search across node titles, descriptions, and properties, grouped by node type, with archived filtering, node-type filters, relationship inspection, and incremental result pagination.
-- **Plan:** time blocks, date-only periods, deadlines, user-level availability windows, recurrence creation/materialization and definition editing, occurrence completion, schedule-kind editing/cancellation, recurrence pause/resume/end lifecycle, seven-day planning, one-off and occurrence reminders, snooze/dismiss/cancel actions, and Android local delivery reconciliation.
-- **Calendar:** month grid and selected-day agenda for schedules, recurrence occurrences and dated milestones, with milestone detail navigation.
-- **Timeline:** horizontally scrollable day/week Actual and Planned views, concurrent session lanes, hierarchy-scoped filtering over primary descendants, event history, and append-only historical corrections. Metrics are explicitly account-wide while a context filter is selected.
-- **Inbox:** offline capture/conversion into Notes, Ideas, or Tasks; edit, archive, restore and browse processed captures.
-- **Data:** passphrase-encrypted backup export, verification and non-destructive merge restore.
-- **Node details:** edit, archive, restore, inspect connected relationships, retain re-entry notes/checkpoints/next steps and per-session context notes, set task status, date-only due dates, priority and effort estimates, assign tasks to people, bulk-update selected task/action statuses, and edit type-specific resource/person/event/place metadata.
+Everything fits three levels: life area, activity, action. Notes and ideas sit under actions.
+
+- **Home:** running sessions, what is scheduled or overdue, recent work with start, end and last checkpoint, and quick capture.
+- **Explore:** life areas, archived items, search and the connections graph.
+- **Item pages:** most recent work (or checkpoints for an action) first, inline adding, scheduling, a horizontal timeline, a summary, and history.
+- **Actions:** focus and background tracking, checkpoints, people and resources involved, notes, "where you left off".
+- **Timeline:** actual and planned day/week views with historical corrections.
+- **Resources:** time, money and custom units, compared by life area, activity and action.
+- **Calendar, Settings, History, Backup:** reached from Home.
+
+Differences from the web SRD are listed in [mobile-web-srd-alignment.md](../docs/architecture/mobile-web-srd-alignment.md).
+
+Data recorded before version 9 is converted on first launch: former subjects and pursuits become activities, other items become notes, Inbox captures move under Uncategorised, and recorded people become records attached to actions. Nothing is deleted.
 
 All records are stored locally in SQLite. The database is the source of truth; screens read from local repositories and domain logic does not require a network request. Home does not automatically attempt authentication or synchronization. The sign-in and sync adapters are retained as dormant future integration points, not prerequisites for using the phone app.
 
@@ -84,7 +57,7 @@ python mobile/scripts/verify_offline_boundary.py
 cd mobile && npx expo install --check && npx expo-doctor
 ```
 
-GitHub Actions additionally generates the native Android project, assembles a standalone test APK and runs the airplane-mode emulator smoke test. The latest run passed; use the linked run above for the exact step results. The APK is a test artifact signed with the debug key, not a production release.
+GitHub Actions additionally generates the native Android project, assembles a standalone test APK and runs the airplane-mode emulator smoke test. The APK is a test artifact signed with the debug key, not a production release.
 
 ## Remaining work
 
@@ -101,22 +74,15 @@ The following items are still open. They are separated into release-safety work 
 - [ ] **Signed production build.** Configure a protected release keystore outside the repository; build a signed APK/AAB; verify clean installation and upgrade. Never distribute the debug-signed test APK.
 - [ ] **Usability pass.** Validate capture speed, hierarchy navigation, contextual search, timeline correction and resumption flows on a phone-sized screen with realistic personal data.
 
-### 2. Added 2026-12-24 (automated tests only, not yet checked by hand)
+### 2. Known gaps
 
-Open tasks with dependency-aware ordering and bulk status/assignment; an Activities workspace; custom fields; activity/project state; a "Picking this back up" summary across everything under an item; follow-up and anniversary reminders; expandable multi-hop connections; and tracking controls. Release signing is supported but needs your own key. See [device testing](../docs/architecture/mobile-device-testing.md).
-
-### 3. Still limited
-
-- Search filters by type, scope and archive state, not by individual property.
-- Anniversary reminders fire once; set the next one after it arrives.
-- Connections expand as a tree up to four steps; there is no whole-graph layout or clustering.
-- People have no multi-entry contact history.
+See the "Still different" list in [mobile-web-srd-alignment.md](../docs/architecture/mobile-web-srd-alignment.md).
 
 ## Offline-only release gates
 
 Cloud authentication and synchronization are intentionally deferred. They are not part of the offline-only acceptance criteria.
 
-Do not treat the current sync code as a complete or verified feature. The current remote-application adapter handles only a subset of node and relationship events; it does not yet implement complete replication for all local entity families or the full conflict/reconciliation contract. Before enabling sync, implement and test coverage for nodes, relationships, tracking sessions/segments/corrections, plans, recurrence, reminders, Inbox, attachments and history; apply remote operations transactionally and idempotently; and preserve ordered tracking/correction history. Local reads and writes must remain available when the server is unavailable.
+Do not treat the current sync code as a complete or verified feature. The current remote-application adapter handles only a subset of node and relationship events; it does not yet implement complete replication for all local entity families or the full conflict/reconciliation contract. Before enabling sync, implement and test coverage for nodes, relationships, tracking sessions/segments/corrections, plans, recurrence, reminders, people, resources, attachments and history; apply remote operations transactionally and idempotently; and preserve ordered tracking/correction history. Local reads and writes must remain available when the server is unavailable.
 
 ## Future synchronization boundary
 
@@ -128,7 +94,7 @@ The product goal is continuity across pursuits: retain what the user is doing, w
 
 1. Open **Backup & restore**. Enter a passphrase of at least 12 characters, twice.
 2. Tap **Create and share backup file** and save it outside the app.
-3. Tap **Choose backup file**, pick the file you just saved, then **Verify file without restoring**. It decrypts the file and shows item, link, session and capture counts without changing anything.
+3. Tap **Choose backup file**, pick the file you just saved, then **Verify file without restoring**. It decrypts the file and shows item, link and session counts without changing anything.
 4. Keep the passphrase somewhere separate. It cannot be recovered.
 
 Restore merges: records already on the device win. A fresh install is the only way to get an exact copy of the file's records.

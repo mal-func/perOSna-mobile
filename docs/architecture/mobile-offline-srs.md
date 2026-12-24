@@ -6,6 +6,8 @@
 **Implementation branch reviewed:** `mobile/offline-first`  
 **Reviewed commit:** `bbbf13148cbbb92c8859b48109bc822dde287870`
 
+> **Superseded in part (2026-12-24, owner request):** the hierarchy is now three levels (life area, activity, action), there is no Inbox, and resources are consumption records. See [mobile-web-srd-alignment.md](mobile-web-srd-alignment.md).
+
 ## 1. Purpose
 
 This document specifies the requirements for the PerOSna mobile application as a self-contained, offline-only Android application. It derives the product requirements from the web application's product philosophy, domain contracts, database design, and planning/recurrence SRS.

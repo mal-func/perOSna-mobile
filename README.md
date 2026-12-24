@@ -16,17 +16,12 @@ PerOSna is a continuity system for activities, pursuits, knowledge and personal 
 The current delivery target is a dependable single-device Android app. SQLite on the phone is authoritative; account setup, hosted services and network access are not required for core use. Synchronization is deliberately deferred.
 
 **Current branch:** `mobile/offline-first`  
-**Status reviewed:** 2026-12-23  
-**Reviewed head:** [39ce7bbc](https://github.com/mal-func/perOSna-mobile/commit/39ce7bbc376015f921562e85b66960d8884bda20)
-
-The latest push and pull-request CI runs both pass. The mobile workflow completed schema/migration verification (SQLite v1–v8), offline-boundary checks, shared-domain tests and typechecking, mobile typechecking and persistence tests, Expo checks, native Android project generation, standalone APK assembly, and the airplane-mode Android emulator smoke test. The smoke test covers basic local creation, tracking entry, Inbox capture and persistence after app relaunch; it is not a substitute for the full acceptance plan or physical-device testing.
+**Status (2026-12-24):** SQLite schema v9, three-level hierarchy (life area, activity, action). CI checks, builds a test APK and runs it on an emulator; physical-device testing is still outstanding.
 
 - [Mobile app guide, feature inventory, verification and remaining work](mobile/README.md)
 - [Offline-first architecture](docs/architecture/mobile-offline-first.md)
 - [Mobile SRS and acceptance plan](docs/architecture/mobile-offline-srs.md)
 - [Offline implementation audit](docs/architecture/mobile-offline-audit.md)
-- [Mobile CI push run](https://github.com/mal-func/perOSna-mobile/actions/runs/51271770349)
-- [Mobile CI pull-request run](https://github.com/mal-func/perOSna-mobile/actions/runs/51271777580)
 - [Pull request #1](https://github.com/mal-func/perOSna-mobile/pull/1)
 
 ### What remains before the offline app is release-ready
@@ -34,7 +29,7 @@ The latest push and pull-request CI runs both pass. The mobile workflow complete
 1. Validate the complete app on a physical Android phone: notification delivery, permission denial/re-enable, reboot/rescheduling, app lifecycle, and native file sharing/document picker.
 2. Exercise full backup/restore round trips on-device, including wrong passphrase, malformed/tampered files, restore into a fresh install, merge into an existing install, and recovery after interruption.
 3. Complete the broader Android acceptance scenarios in the SRS, including tracking across process/device restarts, recurrence/timezone edge cases, historical corrections, hierarchy integrity, search and contextual resumption.
-4. Complete the remaining product workflows listed in [mobile/README.md](mobile/README.md), especially richer resumption, search filters, relationship/graph exploration and task management.
+4. Close the gaps listed in [mobile-web-srd-alignment.md](docs/architecture/mobile-web-srd-alignment.md).
 5. Produce a properly signed production APK/AAB and verify clean install and upgrade/migration behaviour. CI currently produces a test APK signed with the debug key; it is not a distributable release.
 
 The app is suitable for controlled emulator testing now that CI passes, but should not yet be treated as the only trusted store for important personal data. Make and independently verify encrypted backups during testing.

@@ -11,7 +11,13 @@ This build is signed with a public debug key. Use test data only. A build signed
 Record the phone model and Android version, then pass or fail for each.
 
 - [ ] Airplane mode on, first launch works
-- [ ] Create a life area, activity and task; force-stop; reopen; all present
+- [ ] If you had data in the previous build, install over it: nothing is missing and it sits under life area, activity and action
+- [ ] Create a life area, activity and action; force-stop; reopen; all present
+- [ ] The four tabs show icons and sit above the phone's navigation bar
+- [ ] Typing in any lower text box keeps it visible above the keyboard
+- [ ] Schedule an action with the date and time pickers; it shows on Home and in Calendar; reschedule it
+- [ ] Quick capture from Home and from inside an activity lands where the sheet says it will
+- [ ] Add a person and a money amount to two actions; they show as related, and Resources totals match
 - [ ] Start a focus and a background session, leave for 10 minutes, restart the phone; times are right
 - [ ] Set the "still active" threshold to 30 minutes and confirm the prompt appears
 - [ ] Correct a session's start and end in Timeline
@@ -19,7 +25,7 @@ Record the phone model and Android version, then pass or fail for each.
 - [ ] A scheduled reminder still arrives after a phone restart
 - [ ] Export a backup, verify it, uninstall, reinstall, restore
 - [ ] Wrong passphrase and an edited backup file are both rejected
-- [ ] Attach a file to a resource and open it
+- [ ] Attach a file to a note and open it
 - [ ] Text is readable and no button is hidden behind the keyboard or tab bar
 
 ## Using your own signing key
