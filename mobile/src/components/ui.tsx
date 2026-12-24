@@ -45,7 +45,7 @@ export function Screen({ title, subtitle, back, right, children, floating }: {
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: color.bg }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingTop: insets.top + 14, paddingBottom: floating ? 96 : insets.bottom + 32, gap: 12 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 18, paddingTop: insets.top + 14, paddingBottom: floating ? 96 : insets.bottom + 32, gap: 12 }}>
         {back ? <Pressable accessibilityRole="button" hitSlop={10} onPress={back}><Text style={ui.link}>‹ Back</Text></Pressable> : null}
         {title ? <View style={ui.header}>
           <View style={{ flex: 1 }}>
@@ -72,7 +72,7 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
             <Text style={[ui.title, { flex: 1, fontSize: 17 }]}>{title}</Text>
             <Pressable accessibilityRole="button" hitSlop={12} onPress={onClose}><Text style={ui.link}>Close</Text></Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10 }}>{children}</ScrollView>
+          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>{children}</ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>
