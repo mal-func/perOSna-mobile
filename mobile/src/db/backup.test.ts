@@ -24,13 +24,23 @@ class FakeSQLite {
     ["memory_nodes", ["id", "owner_id", "node_type", "title", "description", "properties_json", "status", "created_at", "updated_at"]],
   ]);
 
-  async getAllAsync<T>(sql: string): Promise<T[]> {
+  async getAllAsync<T>(sql: string, ...values: (string | number | null)[]): Promise<T[]> {
     const select = sql.match(/^SELECT \* FROM "([^"]+)"/i);
     if (select) return structuredClone(this.tables.get(select[1]) ?? []) as T[];
     const pragma = sql.match(/^PRAGMA table_info\("([^"]+)"\)/i);
     if (pragma) return (this.columns.get(pragma[1]) ?? []).map((name) => ({ name })) as T[];
     if (sql === "PRAGMA foreign_key_check") return [];
     if (sql === "SELECT id, status FROM tracking_sessions") return [];
+    const nodeById = sql.match(/^SELECT status, title, properties_json FROM memory_nodes WHERE id = \?$/i);
+    if (nodeById) {
+      const row = (this.tables.get("memory_nodes") ?? []).find((item) => item.id === values[0]);
+      return row ? [{ status: row.status, title: row.title, properties_json: row.properties_json }] as T[] : [];
+    }
+    const statusTable = sql.match(/^SELECT status FROM (planning_schedules|recurrence_rules|task_occurrences|reminders) WHERE id = \?$/i);
+    if (statusTable) {
+      const row = (this.tables.get(statusTable[1]!) ?? []).find((item) => item.id === values[0]);
+      return row ? [{ status: row.status }] as T[] : [];
+    }
     // Hierarchy normalisation has its own real-SQLite tests.
     if (/FROM memory_(nodes ORDER BY|relationships WHERE relationship_type IN)/.test(sql)) return [];
     throw new Error(`Unsupported query: ${sql}`);
