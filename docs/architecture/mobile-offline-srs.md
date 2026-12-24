@@ -537,33 +537,32 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 18. **No-network regression:** repeat core workflows with airplane mode enabled and confirm no network/authentication error is surfaced.
 19. **Release build:** create a signed Android release, install/update it, and verify database migration and backup compatibility.
 
-## 11. Implementation traceability at reviewed commit
+## 11. Implementation traceability at current branch review
 
-| Requirement area | Status at latest branch review | Notes |
+| Requirement area | Current implementation | Remaining verification or gap |
 |---|---|---|
-| Offline startup and local SQLite | Implemented; earlier baseline checks passed | Latest branch workflows could not allocate a runner; physical lifecycle test pending |
-| Schema migrations and transaction checks | Implemented; v6 migration tests added but unverified | GitHub Actions runner allocation is blocking execution; native device upgrade test pending |
-| Inbox capture/conversion | Implemented; data layer tested | Native end-to-end test pending |
-| Concurrent Focus/Background tracking | Implemented; domain tests pass | Physical lifecycle test pending |
-| Focus groups and inactivity review | Implemented; repository behaviour automated-tested (configurable threshold, background exemption, join and leave) | Device verification pending; past-group browsing screen not built |
-| Historical corrections and metrics | Implemented; domain tests pass | Usability verification pending |
-| Actual/Planned timeline and calendar | Implemented | Verify date/time edge cases |
-| Recurrence engine and local materialization | Implemented; domain tests pass | Native timezone/reschedule tests pending |
-| Local reminders | Partial | One-off schedule reminders, snooze/dismiss/cancel controls, and local recovery tests added; latest tests unverified because no runner was allocated; physical reboot/delivery pending |
-| Hierarchy model and Explore navigation | Implemented; data layer tested | Screens not UI- or device-tested |
-| Tasks and activity detail fields | Partial | Task/action status, due dates, priority, effort estimates, person assignment, checkpoint, next-step, per-session context notes and atomic bulk status changes exist; latest SQLite tests unverified because no runner was allocated |
-| Search | Partial | Contextual branch scope, type filters and incremental 100-result pagination exist; type-filter and pagination tests added but latest run unverified; property-specific filters remain missing |
-| Resources/people/milestones | Partial | Local backup-aware attachments, contact follow-ups and milestone status/reflection exist; attachment backup and typed metadata tests added but latest run unverified |
-| Graph exploration | Partial | Direct-link overview, type filters, zoom and horizontal pan exist; clustering and multi-hop exploration remain missing |
-| Encrypted backup/restore logic | Implemented; SQLite integration tests extended but latest run unverified | Native share/document picker and device recovery pending |
-| Physical-device validation | Not verified | Required before production use |
-| Signed release and install/update | Not completed | Release signing key is not in the repository |
-| Cross-device sync | Intentionally deferred | Must not be enabled for the offline-only milestone |
-
+| Offline startup and local SQLite | Implemented; local database is authoritative and offline-boundary checks exist | Physical-device lifecycle acceptance remains open |
+| Schema migrations and hierarchy integrity | Schema v9; three-level migration and hierarchy triggers; SQLite migration tests | Upgrade from older installed versions on a physical device |
+| Primary hierarchy | Life area → activity → action; notes/ideas remain supporting records | Review all edge cases with realistic user data |
+| Quick capture | Contextual placeholder creation; no Inbox UI or classification queue | Phone usability and capture latency |
+| Concurrent tracking | Multiple Focus/Background sessions, pause/resume/complete, focus groups, inactivity review and corrections | Process death, reboot and long-running session acceptance on device |
+| Duration metrics | Focus, Background, gross, unique and unclassified duration calculations | Cross-check long-range totals on device |
+| Planning and calendar | Date/time blocks, date-only plans, deadlines, multi-day periods, targets and recurring occurrences | DST/time-zone and long-duration period edge cases |
+| Recurrence and reminders | Daily/weekly/monthly/custom intervals, this-and-future edits, snooze/dismiss and local reminder reconciliation | Physical delivery, permissions and reboot recovery |
+| Home and contextual pages | Recent work, start/end/checkpoint details, pick-up suggestions, ongoing periods, checkpoints-first action pages | UI acceptance across small screens and keyboard-open states |
+| Resources and derived relations | Time/money/custom resource use, aggregate hierarchy drill-down, related-item suggestions from shared resource types | Broader analytics and large-data performance |
+| People | No People UI or creation workflow; legacy rows retained only for migration compatibility | None for the requested mobile product |
+| Search and graph | Contextual search, graph relationships and pinch zoom | Large-network performance, accessibility and device acceptance |
+| Timeline and history | Actual/planned views, horizontal item timeline, unplanned actions and separate event history | Timeline is not a full event-by-event reconstruction of every descendant |
+| Backup and restore | Authenticated encrypted export, verification and non-destructive merge logic | Native share/picker, restore and failure recovery on a physical device |
+| Keyboard and navigation | Android resize mode, keyboard-aware scrolling, icon-labelled tabs and safe-area layout | Physical-device keyboard/system-bar acceptance |
+| CI | Mobile/domain tests, schema and offline-boundary checks, Expo validation, Android build and emulator workflows | Latest code changes must complete the PR workflow; CI is not physical-device verification |
+| Signed release and device validation | Not completed | Production signing, install/upgrade and physical acceptance required |
+| Cross-device sync | Intentionally deferred | Implement full entity coverage and conflict handling only after offline acceptance |
 ## 12. Release decision
 
-The current branch is suitable for **exploratory local testing with disposable/test data** once the Android SDK environment is configured and the app builds locally.
+The current branch is suitable for **controlled emulator and local testing**, with disposable/test data until the release gates below pass.
 
-It is not yet suitable to be treated as the only trusted store for important personal data. Before that, the P0 data-integrity issues in hierarchy handling must be corrected, the local app must pass native lifecycle and backup/restore tests, and the user must successfully create and verify an encrypted backup on a real device.
+It is not yet suitable to be treated as the only trusted store for important personal data. The remaining blockers are physical-device lifecycle validation, native notification delivery and recovery, backup/restore round trips and failure cases, upgrade testing from older schemas, and a signed production build. The mobile/web mismatches are tracked in [mobile-web-srd-alignment.md](mobile-web-srd-alignment.md).
 
-The remaining P1 items determine whether the mobile application matches the intended PerOSna product rather than merely providing a usable offline subset. Authentication and synchronization are not release blockers and must remain deferred.
+Authentication and synchronization are not release blockers for this milestone and must remain deferred. The offline application must remain fully useful if the server is unavailable.
