@@ -34,14 +34,14 @@ The primary hierarchy is exactly three levels:
 Notes, ideas and captured material are supporting records attached beneath an action; they are not additional hierarchy levels or alternative names for the three primary levels.
 
 - **Home:** running/paused sessions, scheduled and overdue work, recent actions with start/end/checkpoint context, pick-up suggestions, and quick capture. Focus groups are not given a dedicated central Home panel.
-- **Explore:** life areas, search, archived items and the relationship graph.
+- **Explore:** life areas, search, archived items and the relationship graph. New installs start with Research, Career, Health, Personal, Music, Fitness and Finance; these are ordinary editable/deletable life areas.
 - **Item pages:** recent activity for life areas, recent actions for activities, checkpoints first for actions, inline child creation, a horizontal timeline, summary statistics and a separate history log.
-- **Timeline:** actual and planned chronology, concurrent session lanes, unclassified time and historical corrections.
+- **Timeline:** actual and planned chronology, concurrent session lanes, Uncategorised time and historical corrections. When a life area/activity/action is deleted, its past tracked intervals appear as Uncategorised with the removed category identified.
 - **Resources:** aggregate tracked time, money and custom resource use, with drill-down from life area to activity to action.
 - **Calendar:** scheduled actions, date/time blocks, periods, deadlines and recurring occurrences.
 - **Settings / History / Backup:** secondary screens reached from Home.
 
-People are not part of the current product UI. Legacy person records are retained only as migration data; they are not exposed as a workflow or used to define new relationships. Some related-item suggestions are derived from shared non-time, non-money resource use; conceptual graph links remain explicit.
+Deleting a life area or activity removes its full primary subtree from active views; deleting an action removes that action. Historical sessions, resource entries, corrections and audit records are preserved. Future schedules, recurrence and reminders are cancelled. Deleted items cannot currently be restored from the app UI, so confirm carefully and keep encrypted backups.\n\nPeople are not part of the current product UI. Legacy person records are retained only as migration data; they are not exposed as a workflow or used to define new relationships. Some related-item suggestions are derived from shared non-time, non-money resource use; conceptual graph links remain explicit.
 
 Quick capture can create an action, note, idea or resource-use entry. It files records into the three-level hierarchy using reusable placeholders. A global capture is placed under Uncategorised → Untitled activity → Untitled action; capture inside a life area or activity reuses that context and fills only the missing levels.
 
@@ -51,7 +51,7 @@ Quick capture can create an action, note, idea or resource-use entry. It files r
 - [Mobile/web SRS alignment](../docs/architecture/mobile-web-srd-alignment.md) — what was changed on request, what is aligned, and what remains different.
 - [Mobile offline acceptance SRS](../docs/architecture/mobile-offline-srs.md) — offline implementation and release requirements.
 
-The web-app SRS remains the comparison baseline. The mobile app intentionally differs where the owner requested a simpler three-level hierarchy, no Inbox, resource-consumption reporting, and no People concept. Online authentication and synchronization are excluded from the mobile release comparison.
+The mobile SRS additionally specifies one-time starter categories and deletion/history semantics. The original web SRS includes a conceptual DELETE node endpoint but does not define cascading deletion or how historical time should be attributed after deletion.\n\nThe web-app SRS remains the comparison baseline. The mobile app intentionally differs where the owner requested a simpler three-level hierarchy, no Inbox, resource-consumption reporting, and no People concept. Online authentication and synchronization are excluded from the mobile release comparison.
 
 ## Local data and architecture
 
