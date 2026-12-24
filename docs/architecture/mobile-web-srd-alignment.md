@@ -1,38 +1,44 @@
-# Mobile app compared with the web SRD (v3.0)
+# Mobile app compared with the original web SRS (v3.0)
 
-The offline/online difference is excluded. "Changed on request" means the owner asked for
-behaviour that differs from the web SRD, and the request wins.
+**Baseline:** [Original PerOSna web-app SRS v3.0](../reference/perosna-webapp-srs-v3.md).  
+**Comparison rule:** ignore online-versus-offline architecture differences. Where the owner gave a later explicit product instruction, that instruction supersedes the web SRS.
 
 ## Changed on request
 
-| Web SRD | Mobile |
+| Original web SRS | Current mobile decision |
 | --- | --- |
-| Life areas, activities, subjects, pursuits, actions, tasks | Three levels only: life area, activity, action |
-| Inbox section | Removed. Quick capture files under Uncategorised / Untitled activity / Untitled action |
-| Focus group on Home | Removed from the screen. Sessions still run concurrently |
-| Resources as reference items | Resources are time (automatic), money and custom units used by activities |
-| Recent events on Home | Home shows what was started and ended, the last checkpoint and what is scheduled. Logs are in History |
-| Network view on detail pages | Connections live under Explore; detail pages show a count |
-| People (not in the web SRD) | Records attached to actions; a shared person relates actions and activities |
+| Life areas with activities, subjects and pursuits as peers; actions/tasks beneath them | Exactly three primary levels: life area → activity → action. Subjects and pursuits are represented as activities; actions/tasks use one canonical action level. |
+| Inbox for unclassified captures | No Inbox destination. Quick capture immediately files into reusable Uncategorised / Untitled activity / Untitled action placeholders, respecting current context. |
+| Focus-group controls and overview | Focus groups remain tracking metadata and are tested in the domain, but are not given a central Home panel. |
+| Resources as objects/reference nodes | Resources are consumption records: tracked time, money and user-defined units. The Resources destination aggregates use and supports hierarchy drill-down. |
+| Recent events and activity feed | Home shows actual work: action, start/end, latest checkpoint and upcoming schedule. Raw node-created/node-updated events stay in item/global History. |
+| Connections visible from hierarchy pages | Connections are explored in Explore; item pages show a connection summary and link to the graph. |
+| People are not a core web-SRS domain | People are removed from the mobile product UI. Legacy records remain only for data-preserving migration. |
 
-## Aligned
+## Implemented and aligned
 
-Five-to-four tabs (Home, Explore, Timeline, Resources) with Settings behind an icon;
-concurrent focus and background sessions; unassigned time on the Timeline; time corrections;
-schedules (time, day, deadline), recurrence with weekdays and end date, reschedule and skip
-of one occurrence; search with breadcrumb, status and date; checkpoints, next step and
-"where you left off"; horizontal timeline per item; append-only history; no relationship
-is inferred from timing.
+- Offline local persistence, encrypted backup and non-destructive restore.
+- Three-level parent-child hierarchy and contextual placeholder creation.
+- Concurrent Focus and Background sessions, Paused/Completed transitions, focus-group membership, inactivity review and historical corrections.
+- Focus/background/gross/unique duration accounting and unclassified time.
+- Actual and planned timelines, calendar schedules, date/time blocks, deadlines, multi-day periods and target hours.
+- Recurrence, individual occurrences, custom intervals, rescheduling/skipping and "this and future" changes.
+- Local reminders, custom lead times, snooze/dismiss and app navigation from notification actions.
+- Home work history, pick-up suggestions, most-active life areas and derived dormancy.
+- Contextual item pages, checkpoints, next-step/re-entry context, horizontal item timelines and separate History.
+- Search, relationship graph, resource summaries and hierarchy drill-down.
 
-## Added after the first comparison
+## Remaining mismatches and limitations
 
-Periods over several days with target hours; planned-versus-actual on item pages; custom repeat
-intervals and "this and future"; Start and Snooze buttons on reminders; custom reminder times;
-most active life areas and pick-up suggestions on Home; a derived "dormant" label after 30 days
-without change; usual times for activities and life areas; pinch zoom on the graph.
+1. **Notification execution:** Start and Snooze require the app to open; they are not autonomous background actions. Android delivery and reboot recovery still need physical-device acceptance.
+2. **Usual-time model:** one weekly time window per life area/activity is supported; different windows per weekday and multiple windows per day are not fully modelled.
+3. **Recurrence time-zone semantics:** the UI exposes daily/weekly/monthly/custom intervals and selected weekdays, but DST/time-zone transition behaviour and full recurrence limits need stronger acceptance tests.
+4. **Timeline completeness:** the item timeline is a compact chronology of tracked sessions, planned items and unplanned actions. It is not a complete event-by-event reconstruction of every descendant event; that remains in History.
+5. **Analytics breadth:** resource totals and planned-versus-actual summaries exist, but the full web-SRS analytics suite (global and per-item schedule adherence, start/end variance, target-duration comparisons and configurable date-range reports) is not yet complete.
+6. **Search and graph scale:** contextual search, graph interaction and pinch zoom exist; large-network performance, comprehensive accessibility and extensive device-size testing remain to be validated.
+7. **Native acceptance:** CI emulator flows do not prove behaviour on physical devices for keyboard avoidance, notification permissions, reboot, native file sharing, backup restore or force-stop recovery.
+8. **Release packaging:** the current CI artifact is a test APK, not a signed production release.
 
-## Still different
+## Intentionally excluded from this comparison
 
-- Start and Snooze open the app to do their work; they do not run in the background.
-- Usual times are one weekly window per activity or area, used as a warning when scheduling.
-- A repeating plan has one time of day; separate times per weekday need separate plans.
+Cloud authentication, server deployment, API hosting, remote push delivery and cross-device synchronization are excluded because the requested milestone is an offline single-device application. The retained web/backend source is not part of mobile CI.
