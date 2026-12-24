@@ -17,7 +17,8 @@
       "./plugins/withReleaseSigning"
     ],
     "android": {
-      "package": "com.malfun.perosna"
+      "package": "com.malfun.perosna",
+      "softwareKeyboardLayoutMode": "resize"
     },
     "experiments": {
       "typedRoutes": true
