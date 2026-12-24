@@ -10,8 +10,8 @@ const clock = (seconds: number) => [Math.floor(seconds / 3600), Math.floor(secon
   .map((part) => String(part).padStart(2, "0")).join(":");
 
 /** A running or paused session with its controls. */
-export function SessionCard({ session, act, onOpen }: {
-  session: TrackingSession; act: (work: () => Promise<unknown>) => Promise<boolean>; onOpen?: () => void;
+export function SessionCard({ session, act, onOpen, titleOverride }: {
+  session: TrackingSession; act: (work: () => Promise<unknown>) => Promise<boolean>; onOpen?: () => void; titleOverride?: string;
 }) {
   const db = useSQLiteContext();
   const [now, setNow] = useState(() => Date.now());
@@ -27,7 +27,7 @@ export function SessionCard({ session, act, onOpen }: {
     <View style={[ui.card, running && { borderColor: color.accent }]}>
       <Pressable accessibilityRole="button" disabled={!onOpen} onPress={onOpen} style={ui.header}>
         <View style={{ flex: 1 }}>
-          <Text style={ui.itemTitle}>{session.title}</Text>
+          <Text style={ui.itemTitle}>{titleOverride ?? session.title}</Text>
           <Text style={ui.muted}>{session.status === "focus" ? "In focus" : session.status === "background" ? "In background" : "Paused"}</Text>
         </View>
         <Text style={{ color: color.accent, fontWeight: "700", fontSize: 17, fontVariant: ["tabular-nums"] }}>{clock(elapsed)}</Text>
