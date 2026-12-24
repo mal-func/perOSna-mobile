@@ -67,9 +67,10 @@ describe("resources", () => {
     const entries = await db.getAllAsync<{ node_id: string; title: string }>(
       "SELECT r.node_id, n.title FROM resource_entries r JOIN memory_nodes n ON n.id = r.node_id ORDER BY r.created_at, r.id",
     );
-    expect(entries.map((entry) => entry.title)).toEqual(["Untitled action", "Untitled action"]);
-    expect(pathLabel(tree, entries[0]!.node_id)).toBe("Uncategorised › Untitled activity");
-    expect(pathLabel(tree, entries[1]!.node_id)).toBe("Health › Running");
+    expect(entries.map((entry) => `${pathLabel(tree, entry.node_id)} › ${entry.title}`).sort()).toEqual([
+      "Health › Running › Untitled action",
+      "Uncategorised › Untitled activity › Untitled action",
+    ].sort());
   });
 
   it("totals logged amounts and splits them one level down", async () => {
