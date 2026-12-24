@@ -352,7 +352,7 @@ async function assertValidParent(
     "SELECT node_type, status FROM memory_nodes WHERE id = ?", parentId,
   );
   if (!parent) throw new Error("That parent item no longer exists.");
-  if (parent.status === "archived") throw new Error("Restore the parent before adding items to it.");
+  if (parent.status !== "active") throw new Error("Only active items can contain new items.");
   if (!canContain(parent.node_type, child.nodeType)) {
     const allowed = allowedParentTypes(child.nodeType).map((type) => type.replace(/_/g, " "));
     throw new Error(allowed.length
@@ -386,7 +386,7 @@ export async function moveNode(db: SQLiteDatabase, nodeId: string, parentId: str
     const node = await transaction.getFirstAsync<{ node_type: string; status: string }>(
       "SELECT node_type, status FROM memory_nodes WHERE id = ?", nodeId,
     );
-    if (!node || node.status === "archived") throw new Error("Active item not found.");
+    if (!node || node.status !== "active") throw new Error("Active item not found.");
     const current = await transaction.getAllAsync<{ id: string; parent_id: string }>(
       "SELECT id, parent_id FROM memory_hierarchy_edges WHERE child_id = ?", nodeId,
     );
