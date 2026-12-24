@@ -38,7 +38,7 @@ export const pathLabel = (tree: Tree, id: string): string => pathOf(tree, id).ma
 export function subtree(tree: Tree, rootId: string): Set<string> {
   const children = new Map<string, string[]>();
   for (const node of tree.values()) {
-    if (node.parentId && node.status !== "archived") children.set(node.parentId, [...(children.get(node.parentId) ?? []), node.id]);
+    if (node.parentId && node.status === "active") children.set(node.parentId, [...(children.get(node.parentId) ?? []), node.id]);
   }
   const found = new Set([rootId]);
   const queue = [rootId];
@@ -51,7 +51,7 @@ export function subtree(tree: Tree, rootId: string): Set<string> {
 }
 
 export const childrenOf = (tree: Tree, id: string | null, type: string): TreeNode[] =>
-  [...tree.values()].filter((node) => node.type === type && node.status !== "archived" && (id === null || node.parentId === id));
+  [...tree.values()].filter((node) => node.type === type && node.status === "active" && (id === null || node.parentId === id));
 
 export const allSessions = (db: SQLiteDatabase): Promise<TrackingSession[]> =>
   listSessionsInRange(db, "1970-01-01T00:00:00.000Z", "9999-01-01T00:00:00.000Z");
@@ -65,7 +65,7 @@ export interface RecentItem {
 export async function recentWork(db: SQLiteDatabase, tree: Tree, scope: ReadonlySet<string> | null, limit = 8): Promise<RecentItem[]> {
   const latest = new Map<string, TrackingSession>();
   for (const session of await allSessions(db)) {
-    if (!session.nodeId || !tree.has(session.nodeId) || (scope && !scope.has(session.nodeId))) continue;
+    if (!session.nodeId || !tree.has(session.nodeId) || tree.get(session.nodeId)!.status !== "active" || (scope && !scope.has(session.nodeId))) continue;
     const current = latest.get(session.nodeId);
     if (!current || session.startedAt > current.startedAt) latest.set(session.nodeId, session);
   }
@@ -104,7 +104,7 @@ const dayAfter = (date: string) => {
 export async function plannedItems(db: SQLiteDatabase, tree: Tree, scope: ReadonlySet<string> | null): Promise<PlannedItem[]> {
   const items: PlannedItem[] = [];
   const wanted = (nodeId: string | null): nodeId is string =>
-    Boolean(nodeId && tree.get(nodeId) && tree.get(nodeId)!.status !== "archived" && (!scope || scope.has(nodeId)));
+    Boolean(nodeId && tree.get(nodeId) && tree.get(nodeId)!.status === "active" && (!scope || scope.has(nodeId)));
   for (const item of await listLocalSchedules(db)) {
     if (item.status !== "active" || !wanted(item.nodeId)) continue;
     const at = item.plannedStartAt ?? item.deadlineAt ?? (item.plannedStartDate ? localMidnight(item.plannedStartDate) : null);
@@ -218,7 +218,7 @@ export async function loggedRelations(db: SQLiteDatabase, tree: Tree, id: string
   );
   return rows.flatMap((row) => {
     const other = tree.get(row.source_id === id ? row.target_id : row.source_id);
-    return other && other.status !== "archived"
+    return other && other.status === "active"
       ? [{ id: other.id, title: other.title, reason: row.relationship_type, relationshipId: row.id }] : [];
   });
 }
@@ -239,7 +239,7 @@ export async function sharedRelations(db: SQLiteDatabase, tree: Tree, id: string
   const shared = new Map<string, Set<string>>();
   for (const row of rows) {
     const other = groupOf(row.node_id);
-    if (other === id || !mine.has(row.thing) || !tree.get(other) || tree.get(other)!.status === "archived") continue;
+    if (other === id || !mine.has(row.thing) || !tree.get(other) || tree.get(other)!.status !== "active") continue;
     shared.set(other, (shared.get(other) ?? new Set()).add(row.name));
   }
   return [...shared].map(([other, names]) => ({ id: other, title: tree.get(other)!.title, reason: `shares ${[...names].slice(0, 3).join(", ")}` }));
