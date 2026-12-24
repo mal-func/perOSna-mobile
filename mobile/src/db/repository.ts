@@ -618,7 +618,7 @@ export async function listLibraryNodes(
         (SELECT p.title FROM memory_hierarchy_edges e JOIN memory_nodes p ON p.id = e.parent_id
           WHERE e.child_id = n.id LIMIT 1) AS parent_title
        FROM memory_nodes n
-      WHERE (? IS NULL OR n.node_type = ?) AND (n.status = 'archived') = ? AND n.title LIKE ? ESCAPE '\\'
+      WHERE n.status IN ('active', 'archived') AND (? IS NULL OR n.node_type = ?) AND (n.status = 'archived') = ? AND n.title LIKE ? ESCAPE '\\'
       ORDER BY n.updated_at DESC, n.title COLLATE NOCASE, n.id LIMIT ?`,
     type, type, options.status === "archived" ? 1 : 0, escapeLike(options.query ?? ""), limit + 1,
   ));
