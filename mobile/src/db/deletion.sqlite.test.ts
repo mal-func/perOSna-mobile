@@ -12,6 +12,7 @@ vi.mock("../notifications", () => ({
 
 import { createLocalRecurrenceRule, createLocalSchedule, createNode, deleteNode, getTrackingMetricsForRange, listSessionsInRange, startLocalSession, transitionLocalSession } from "./repository";
 import { DEFAULT_LIFE_AREAS, seedDefaultLifeAreas } from "./threeLevels";
+import { addResourceType, logResource, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
 import { childrenOf, loadTree } from "./views";
 import { MIGRATION_10 } from "./schema";
@@ -52,6 +53,9 @@ describe("deleting hierarchy categories", () => {
     const siblingArea = await createNode(db, { title: "Health", nodeType: "life_area" });
     const siblingActivity = await createNode(db, { title: "Running", nodeType: "activity", parentId: siblingArea });
     const siblingAction = await createNode(db, { title: "Jog", nodeType: "action", parentId: siblingActivity });
+
+    const bookResource = await addResourceType(db, "Books", "items");
+    await logResource(db, { contextId: action, typeId: bookResource, amount: 2 });
 
     const sessionId = await startLocalSession(db, { nodeId: action, title: "Read paper", mode: "focus" });
     const session = await db.getFirstAsync<{ started_at: string }>("SELECT started_at FROM tracking_sessions WHERE id = ?", sessionId);
@@ -111,6 +115,8 @@ describe("deleting hierarchy categories", () => {
     expect(metrics.unassignedIntervals).toHaveLength(1);
 
     const tree = await loadTree(db);
+    const report = await resourceReport(db, tree, null);
+    expect(report.rows.find((row) => row.id === "uncategorised-removed")?.usage[bookResource]).toBe(2);
     expect(childrenOf(tree, null, "life_area").map((node) => node.id)).toContain(siblingArea);
     expect(childrenOf(tree, null, "life_area").map((node) => node.id)).not.toContain(area);
     const deletedEvents = await db.getAllAsync<{ event_type: string }>(
