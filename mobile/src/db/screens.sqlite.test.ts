@@ -11,7 +11,6 @@ vi.mock("../notifications", () => ({
 }));
 
 import { quickCapture } from "./capture";
-import { addPersonToAction, listActionPeople, listPeople, removePersonFromAction } from "./people";
 import { adherence, mostActiveAreas, pickUp } from "./insights";
 import { changeFromHere, planItem, reschedule } from "./plan";
 import { createNode, listLocalRecurrenceRules, setAvailability, startLocalSession, transitionLocalSession, updateNode } from "./repository";
@@ -44,33 +43,18 @@ describe("quick capture", () => {
   });
 });
 
-describe("people and relations", () => {
-  it("relates actions and activities through a shared person, and keeps equal names apart", async () => {
+describe("derived relations", () => {
+  it("relates actions and activities through shared non-time, non-money resource use", async () => {
     const { db, running, cooking, jog, soup } = await world();
-    const ravi = await addPersonToAction(db, jog, { name: "Ravi" });
-    const otherRavi = await addPersonToAction(db, soup, { name: "Ravi" });
-    expect(otherRavi).not.toBe(ravi);
-    let tree = await loadTree(db);
-    expect(await sharedRelations(db, tree, jog)).toEqual([]);
-    await addPersonToAction(db, soup, { personId: ravi });
-    tree = await loadTree(db);
+    const fuel = await addResourceType(db, "Fuel", "litres");
+    await logResource(db, { contextId: jog, typeId: fuel, amount: 2 });
+    await logResource(db, { contextId: soup, typeId: fuel, amount: 1 });
+    // Shared money use must not create a conceptual relationship.
+    await logResource(db, { contextId: jog, typeId: "resource-money", amount: 20 });
+    await logResource(db, { contextId: soup, typeId: "resource-money", amount: 35 });
+    const tree = await loadTree(db);
     expect((await sharedRelations(db, tree, jog)).map((item) => item.id)).toEqual([soup]);
     expect((await sharedRelations(db, tree, running)).map((item) => item.id)).toEqual([cooking]);
-    expect(containedWith(tree, running).map((item) => item.id)).toEqual([cooking]);
-    expect((await listPeople(db)).find((person) => person.id === ravi)?.actions).toBe(2);
-    await removePersonFromAction(db, soup, ravi);
-    expect((await listActionPeople(db, soup)).map((person) => person.id)).toEqual([otherRavi]);
-    await expect(addPersonToAction(db, running, { name: "Sam" })).rejects.toThrow("actions");
-  });
-
-  it("carries people recorded before version 9 onto the actions they belonged to", async () => {
-    const adapter = await testDatabase(8);
-    const insert = (id: string, type: string, properties = "{}") => adapter.raw.run(
-      "INSERT INTO memory_nodes (id, node_type, title, properties_json, created_at, updated_at) VALUES (?, ?, ?, ?, 'now', 'now')", [id, type, id, properties]);
-    insert("Asha", "person");
-    insert("Ring", "task", '{"assignedPersonId":"Asha"}');
-    await applyThreeLevels(adapter.asExpoDatabase());
-    expect((await listActionPeople(adapter.asExpoDatabase(), "Ring")).map((person) => person.name)).toEqual(["Asha"]);
   });
 });
 
