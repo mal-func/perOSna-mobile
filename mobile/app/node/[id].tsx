@@ -18,9 +18,10 @@ import { SessionCard } from "../../src/components/Sessions";
 import { HorizontalTimeline } from "../../src/components/Timeline";
 import { AddRow, Button, Card, Chip, Collapsible, color, Input, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
 import { adherence } from "../../src/db/insights";
+import { reconcileScheduledReminders } from "../../src/notifications";
 import { materializeUpcoming, stopRepeating } from "../../src/db/plan";
 import {
-  archiveNode, createNode, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, updateNode,
+  archiveNode, createNode, deleteNode, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, updateNode,
   type Availability,
 } from "../../src/db/repository";
 import { formatAmount, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
@@ -210,6 +211,20 @@ export default function ItemScreen() {
         <Input multiline value={draft?.description ?? data.description} onChangeText={(description) => setDraft({ title: node.title, ...draft, description })} placeholder="Details" />
         {draft ? <Button label="Save changes" onPress={() => void act(async () => { await updateNode(db, id, draft); setDraft(null); })} /> : null}
         <MoveControl nodeId={id} nodeType={node.type} onMoved={() => void reload()} />
+        {["life_area", "activity", "action", "task"].includes(node.type) ? <Button subtle
+          label={node.type === "life_area" || node.type === "activity" ? "Delete category and everything inside it" : "Delete action"}
+          onPress={() => Alert.alert(
+            node.type === "life_area" || node.type === "activity" ? "Delete this category and its contents?" : "Delete this action?",
+            "It will disappear from active views. Its historical tracking time will remain in the timeline as Uncategorised, labelled with the removed category. Future schedules and reminders will be cancelled. This cannot be undone from the app.",
+            [
+              { text: "Cancel", style: "cancel" },
+              { text: "Delete", style: "destructive", onPress: () => void act(async () => {
+                await deleteNode(db, id);
+                await reconcileScheduledReminders(db);
+                router.back();
+              }) },
+            ],
+          )} /> : null}
         <Button subtle label="Archive" onPress={() => Alert.alert("Archive this item?", "It is hidden from active views. Its history stays.", [
           { text: "Cancel", style: "cancel" },
           { text: "Archive", style: "destructive", onPress: () => void act(() => archiveNode(db, id)).then((ok) => { if (ok) router.back(); }) },
