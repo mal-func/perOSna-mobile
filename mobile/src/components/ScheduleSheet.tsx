@@ -40,6 +40,12 @@ export function ScheduleSheet({ visible, nodeId, title, usual, series, onClose, 
   const [target, setTarget] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  // A custom reminder keeps its lead time when the start moves.
+  const moveStart = (next: Date) => {
+    if (remindAt) setRemindAt(new Date(remindAt.getTime() + next.getTime() - start.getTime()));
+    setStart(next);
+  };
+
   const save = async () => {
     try {
       const every = Number(everyText || "1");
@@ -69,7 +75,7 @@ export function ScheduleSheet({ visible, nodeId, title, usual, series, onClose, 
     <Sheet visible={visible} title={series ? "Change this and future" : "Schedule"} onClose={onClose}>
       {series ? null : <View style={ui.row}>{([["block", "At a time"], ["day", "On a day"], ["deadline", "Deadline"], ["period", "Period"]] as const).map(([value, label]) =>
         <Chip key={value} label={label} selected={kind === value} onPress={() => setKind(value)} />)}</View>}
-      <DateTimeField label={kind === "period" ? "FIRST DAY" : "WHEN"} value={start} onChange={setStart} dateOnly={kind === "day" || kind === "period"} />
+      <DateTimeField label={kind === "period" ? "FIRST DAY" : "WHEN"} value={start} onChange={moveStart} dateOnly={kind === "day" || kind === "period"} />
       {kind === "period" ? <>
         <DateTimeField label="LAST DAY" value={periodEnd ?? inDays(start, 7)} onChange={setPeriodEnd} dateOnly />
         <Input value={target} onChangeText={setTarget} keyboardType="decimal-pad" placeholder="Target hours (optional)" />

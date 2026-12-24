@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView, Platform, PanResponder, type GestureResponderEvent } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView, PanResponder, type GestureResponderEvent } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { createRelationship, deleteRelationship, updateRelationship, listNodeRelationships, type LocalRelationship } from "../../src/db/repository";
@@ -142,8 +142,8 @@ export default function GraphScreen() {
   const incoming = visibleRelationships.filter((item) => item.direction === "incoming");
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Text style={styles.eyebrow}>EXPLORE</Text>
       <Text style={styles.heading}>Connections</Text>
       <Text style={styles.description}>Links you add, plus those that follow from where items sit and what they share.</Text>
