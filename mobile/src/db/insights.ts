@@ -89,7 +89,7 @@ export async function pickUp(db: SQLiteDatabase, tree: Tree, now = Date.now()): 
   return [...last.values()]
     .filter((session) => {
       const node = tree.get(session.nodeId!);
-      return node && node.status !== "archived" && !node.done && now - Date.parse(sessionLastWorkedAt(session)) > DAY
+      return node && node.status === "active" && !node.done && now - Date.parse(sessionLastWorkedAt(session)) > DAY
         && !["focus", "background"].includes(session.status) && (nextStep.get(node.id) || session.status === "paused");
     })
     .sort((a, b) => sessionLastWorkedAt(b).localeCompare(sessionLastWorkedAt(a))).slice(0, 3)
