@@ -43,7 +43,7 @@ Notes, ideas and captured material are supporting records attached beneath an ac
 
 People are not part of the current product UI. Legacy person records are retained only as migration data; they are not exposed as a workflow or used to define new relationships. Some related-item suggestions are derived from shared non-time, non-money resource use; conceptual graph links remain explicit.
 
-Quick capture files records into the three-level hierarchy using reusable placeholders. A global capture is placed under Uncategorised → Untitled activity → Untitled action; capture inside a life area or activity reuses that context and fills only the missing levels.
+Quick capture can create an action, note, idea or resource-use entry. It files records into the three-level hierarchy using reusable placeholders. A global capture is placed under Uncategorised → Untitled activity → Untitled action; capture inside a life area or activity reuses that context and fills only the missing levels.
 
 ## SRS documents
 
