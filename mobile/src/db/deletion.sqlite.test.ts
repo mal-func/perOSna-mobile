@@ -14,6 +14,7 @@ import { createLocalRecurrenceRule, createLocalSchedule, createNode, createRelat
 import { DEFAULT_LIFE_AREAS, ensureAction, seedDefaultLifeAreas } from "./threeLevels";
 import { addResourceType, logResource, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
+import { exportLocalBackup, importLocalBackup } from "./backup";
 import { childrenOf, loadTree, recentWork } from "./views";
 import { MIGRATION_10 } from "./schema";
 
@@ -41,6 +42,22 @@ describe("starter life areas", () => {
     const areas = await db.getAllAsync<{ title: string }>("SELECT title FROM memory_nodes WHERE node_type = 'life_area'");
     expect(areas.map((item) => item.title)).toContain("Uncategorised");
     for (const starter of DEFAULT_LIFE_AREAS) expect(areas.map((item) => item.title)).toContain(starter.title);
+  });
+
+  it("restores starter-category deletion without duplicating defaults", async () => {
+    const source = (await testDatabase(10)).asExpoDatabase();
+    const target = (await testDatabase(10)).asExpoDatabase();
+    const deleted = await source.getFirstAsync<{ id: string }>(
+      "SELECT id FROM memory_nodes WHERE title = ? AND node_type = ?", "Research", "life_area",
+    );
+    await deleteNode(source, deleted!.id);
+    await importLocalBackup(target, await exportLocalBackup(source));
+    const areas = await target.getAllAsync<{ id: string; title: string; status: string }>(
+      "SELECT id, title, status FROM memory_nodes WHERE node_type = ? ORDER BY title", "life_area",
+    );
+    expect(areas).toHaveLength(DEFAULT_LIFE_AREAS.length);
+    expect(areas.find((area) => area.id === deleted!.id)?.status).toBe("deleted");
+    expect(areas.find((area) => area.id === deleted!.id)?.title).toBe("Research");
   });
 
   it("does not add starter categories to an existing database with user-created life areas", async () => {
