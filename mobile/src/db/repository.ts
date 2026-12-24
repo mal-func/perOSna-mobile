@@ -1726,6 +1726,13 @@ export async function closeLocalFocusGroup(db: SQLiteDatabase, groupId: string):
   });
 }
 
+/** Deleted-category sessions remain in history but are treated as unclassified elapsed time. */
+async function excludeDeletedNodeSessions(db: SQLiteDatabase, sessions: TrackingSession[]): Promise<TrackingSession[]> {
+  const rows = await db.getAllAsync<{ id: string }>("SELECT id FROM memory_nodes WHERE status = 'deleted'");
+  const deleted = new Set(rows.map((row) => row.id));
+  return sessions.filter((session) => !session.nodeId || !deleted.has(session.nodeId));
+}
+
 export async function getTodayTrackingMetrics(db: SQLiteDatabase): Promise<TrackingMetrics> {
   return withLocalDatabaseLock(async () => {
     const current = new Date();
@@ -1741,7 +1748,8 @@ export async function getTodayTrackingMetrics(db: SQLiteDatabase): Promise<Track
       "SELECT id, session_id, mode, started_at, ended_at FROM tracking_session_segments ORDER BY started_at ASC",
     );
     const sessions = await attachCorrections(db, sessionRows.map((row) => mapSession(row, segmentRows)));
-    const segments = sessions.flatMap((session) => session.segments);
+    const classified = await excludeDeletedNodeSessions(db, sessions);
+    const segments = classified.flatMap((session) => session.segments);
     return calculateTrackingMetrics(segments, {
       from, to, trackingStartedAt: state?.tracking_started_at ?? null,
     });
@@ -1784,11 +1792,12 @@ export async function getTrackingMetricsForRange(
       "SELECT id, session_id, mode, started_at, ended_at FROM tracking_session_segments ORDER BY started_at ASC",
     );
     const sessions = await attachCorrections(db, sessionRows.map((row) => mapSession(row, segmentRows)));
+    const classified = await excludeDeletedNodeSessions(db, sessions);
     const range = { from, to, trackingStartedAt: state?.tracking_started_at ?? null };
-    const all = calculateTrackingMetrics(sessions.flatMap((session) => session.segments), range);
+    const all = calculateTrackingMetrics(classified.flatMap((session) => session.segments), range);
     if (!nodeIds) return all;
     const scoped = calculateTrackingMetrics(
-      sessions.filter((session) => session.nodeId && nodeIds.has(session.nodeId)).flatMap((session) => session.segments),
+      classified.filter((session) => session.nodeId && nodeIds.has(session.nodeId)).flatMap((session) => session.segments),
       range,
     );
     return { ...scoped, unassignedSeconds: all.unassignedSeconds, unassignedIntervals: all.unassignedIntervals };
