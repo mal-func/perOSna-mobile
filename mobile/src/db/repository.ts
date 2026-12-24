@@ -1238,7 +1238,7 @@ export async function startLocalSession(
     const node = await transaction.getFirstAsync<{ status: string }>(
       "SELECT status FROM memory_nodes WHERE id = ?", input.nodeId,
     );
-    if (!node || node.status !== "active") throw new Error("Tracking requires an active action.");
+    if (!node || node.status !== "active") throw new Error("Tracking requires an active item.");
     const trackingState = await transaction.getFirstAsync<{ tracking_started_at: string | null; current_focus_group_id: string | null }>(
       "SELECT tracking_started_at, current_focus_group_id FROM user_tracking_state WHERE user_id = 'local-user'",
     );
