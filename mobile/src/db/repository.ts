@@ -1079,6 +1079,7 @@ export async function restoreNode(db: SQLiteDatabase, nodeId: string): Promise<v
     );
     if (!current) throw new Error("Node not found.");
     if (current.status === "active") return;
+    if (current.status !== "archived") throw new Error("Deleted items cannot be restored from the app.");
     await transaction.runAsync(
       "UPDATE memory_nodes SET status = 'active', updated_at = ? WHERE id = ?",
       timestamp, nodeId,
