@@ -63,6 +63,22 @@ export interface ResourceReport {
   entries: ResourceEntry[];
 }
 
+/** Includes archived/deleted descendants when reporting historical consumption. */
+function historicalSubtree(tree: Tree, rootId: string): Set<string> {
+  const children = new Map<string, string[]>();
+  for (const node of tree.values()) {
+    if (node.parentId) children.set(node.parentId, [...(children.get(node.parentId) ?? []), node.id]);
+  }
+  const found = new Set([rootId]);
+  const queue = [rootId];
+  while (queue.length) {
+    for (const child of children.get(queue.pop()!) ?? []) {
+      if (!found.has(child)) { found.add(child); queue.push(child); }
+    }
+  }
+  return found;
+}
+
 /** Totals for a scope (null = everything), split by the next level down. */
 export async function resourceReport(db: SQLiteDatabase, tree: Tree, scopeId: string | null): Promise<ResourceReport> {
   const sessions = await allSessions(db);
@@ -79,14 +95,21 @@ export async function resourceReport(db: SQLiteDatabase, tree: Tree, scopeId: st
     }
     return result;
   };
-  // Archived items still used what they used, so totals include them.
-  const within = (id: string) => subtree(tree, id);
+  // Historical consumption remains reportable after a category is archived or deleted.
+  const within = (id: string) => historicalSubtree(tree, id);
   const scope = scopeId ? within(scopeId) : null;
   const childType = !scopeId ? "life_area" : tree.get(scopeId)?.type === "life_area" ? "activity" : "action";
   const children = tree.get(scopeId ?? "")?.type === "action" ? [] : childrenOf(tree, scopeId, childType);
+  const removedIds = new Set([...tree.values()]
+    .filter((node) => node.status === "deleted" && (!scope || scope.has(node.id))
+    .map((node) => node.id));
+  const removedUsage = usage(removedIds);
+  const hasRemovedUsage = Object.values(removedUsage).some((amount) => amount > 0);
+  const rows = children.map((node) => ({ id: node.id, title: node.title, type: node.type, usage: usage(within(node.id)) }));
+  if (hasRemovedUsage) rows.push({ id: "uncategorised-removed", title: "Uncategorised (removed categories)", type: "uncategorised", usage: removedUsage });
   return {
     total: usage(scope),
-    rows: children.map((node) => ({ id: node.id, title: node.title, type: node.type, usage: usage(within(node.id)) })),
+    rows,
     entries: entries.filter((entry) => !scope || scope.has(entry.node_id)),
   };
 }
