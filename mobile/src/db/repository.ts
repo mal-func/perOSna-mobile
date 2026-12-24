@@ -1109,13 +1109,13 @@ export async function listNodeRelationships(db: SQLiteDatabase, nodeId: string):
             r.relationship_type AS relationshipType, 'outgoing' AS direction,
             n.id AS relatedNodeId, n.title AS relatedNodeTitle, n.node_type AS relatedNodeType
        FROM memory_relationships r JOIN memory_nodes n ON n.id = r.target_id
-      WHERE r.source_id = ?
+      WHERE r.source_id = ? AND n.status = 'active'
       UNION ALL
      SELECT r.id, r.source_id AS sourceId, r.target_id AS targetId,
             r.relationship_type AS relationshipType, 'incoming' AS direction,
             n.id AS relatedNodeId, n.title AS relatedNodeTitle, n.node_type AS relatedNodeType
        FROM memory_relationships r JOIN memory_nodes n ON n.id = r.source_id
-      WHERE r.target_id = ?
+      WHERE r.target_id = ? AND n.status = 'active'
       ORDER BY relationshipType, relatedNodeTitle COLLATE NOCASE`,
     nodeId, nodeId,
   ));
@@ -1135,7 +1135,7 @@ export async function createRelationship(
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
     const nodes = await transaction.getAllAsync<{ id: string }>(
-      "SELECT id FROM memory_nodes WHERE id IN (?, ?)",
+      "SELECT id FROM memory_nodes WHERE id IN (?, ?) AND status = 'active'",
       input.sourceId, input.targetId,
     );
     if (nodes.length !== 2) throw new Error("Both relationship endpoints must exist.");
