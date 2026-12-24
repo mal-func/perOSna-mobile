@@ -13,7 +13,7 @@ type Kind = NonNullable<PlanInput["kind"]>;
 
 /** `series` replaces a repeating plan from one of its occurrences onwards. */
 export interface Series {
-  occurrenceId: string; at: string; repeat: Repeat; interval: number; minutes: number; weekdays: number[];
+  occurrenceId: string; at: string; repeat: Repeat; interval: number; minutes: number; weekdays: number[]; reminderOffsetSeconds: number | null;
 }
 
 export function ScheduleSheet({ visible, nodeId, title, usual, series, onClose, onSaved }: {
@@ -27,8 +27,16 @@ export function ScheduleSheet({ visible, nodeId, title, usual, series, onClose, 
   const [minutes, setMinutes] = useState(series?.minutes ?? 60);
   const [repeat, setRepeat] = useState<Repeat>(series?.repeat ?? "none");
   const [everyText, setEvery] = useState(String(series?.interval ?? 1));
-  const [remind, setRemind] = useState<number | null | "custom">(0);
-  const [remindAt, setRemindAt] = useState<Date | null>(null);
+  const [remind, setRemind] = useState<number | null | "custom">(() => {
+    if (!series) return 0;
+    if (series.reminderOffsetSeconds === null) return null;
+    const minutesBefore = series.reminderOffsetSeconds / 60;
+    return [0, 10, 60, 1440].includes(minutesBefore) ? minutesBefore : "custom";
+  });
+  const [remindAt, setRemindAt] = useState<Date | null>(() =>
+    series && series.reminderOffsetSeconds !== null
+      ? new Date(Date.parse(series.at) - series.reminderOffsetSeconds * 1000) : null
+  );
   const [chosenKind, setKind] = useState<Kind>("block");
   const kind = series ? "block" : chosenKind;
   const [weekdays, setWeekdays] = useState<number[]>(series?.weekdays ?? []);
