@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
 
-import { changeFromHere, planItem, type PlanInput, type Repeat } from "../db/plan";
+import { changeFromHere, planItem, reminderChoiceFromOffset, type PlanInput, type Repeat } from "../db/plan";
 import type { Availability } from "../db/repository";
 import { insideWindow, windowLabel } from "./UsualTimes";
 import { Button, Chip, DateTimeField, Input, Sheet, ui } from "./ui";
@@ -27,12 +27,7 @@ export function ScheduleSheet({ visible, nodeId, title, usual, series, onClose, 
   const [minutes, setMinutes] = useState(series?.minutes ?? 60);
   const [repeat, setRepeat] = useState<Repeat>(series?.repeat ?? "none");
   const [everyText, setEvery] = useState(String(series?.interval ?? 1));
-  const [remind, setRemind] = useState<number | null | "custom">(() => {
-    if (!series) return 0;
-    if (series.reminderOffsetSeconds === null) return null;
-    const minutesBefore = series.reminderOffsetSeconds / 60;
-    return [0, 10, 60, 1440].includes(minutesBefore) ? minutesBefore : "custom";
-  });
+  const [remind, setRemind] = useState<number | null | "custom">(() => reminderChoiceFromOffset(series?.reminderOffsetSeconds));
   const [remindAt, setRemindAt] = useState<Date | null>(() =>
     series && series.reminderOffsetSeconds !== null
       ? new Date(Date.parse(series.at) - series.reminderOffsetSeconds * 1000) : null
