@@ -59,6 +59,16 @@ describe("derived relations", () => {
 });
 
 describe("resources", () => {
+  it("files global and contextual resource use under the correct placeholder action", async () => {
+    const { db, running } = await world();
+    await logResource(db, { typeId: "resource-money", amount: 15 });
+    await logResource(db, { contextId: running, typeId: "resource-money", amount: 10 });
+    const tree = await loadTree(db);
+    const entries = await db.getAllAsync<{ node_id: string }>("SELECT node_id FROM resource_entries ORDER BY created_at, id");
+    expect(pathLabel(tree, entries[0]!.node_id)).toBe("Uncategorised › Untitled activity › Untitled action");
+    expect(pathLabel(tree, entries[1]!.node_id)).toBe("Health › Running › Untitled action");
+  });
+
   it("totals logged amounts and splits them one level down", async () => {
     const { db, area, running, cooking, jog, soup } = await world();
     const fuel = await addResourceType(db, "Fuel", "litres");
