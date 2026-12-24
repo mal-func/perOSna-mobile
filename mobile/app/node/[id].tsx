@@ -220,8 +220,8 @@ export default function ItemScreen() {
               { text: "Cancel", style: "cancel" },
               { text: "Delete", style: "destructive", onPress: () => void act(async () => {
                 await deleteNode(db, id);
-                await reconcileScheduledReminders(db);
                 router.back();
+                await reconcileScheduledReminders(db);
               }) },
             ],
           )} /> : null}
