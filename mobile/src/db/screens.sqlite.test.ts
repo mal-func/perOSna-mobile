@@ -12,7 +12,7 @@ vi.mock("../notifications", () => ({
 
 import { quickCapture } from "./capture";
 import { adherence, homePlanSections, mostActiveAreas, pickUp } from "./insights";
-import { changeFromHere, planItem, reschedule } from "./plan";
+import { changeFromHere, planItem, reminderChoiceFromOffset, reschedule } from "./plan";
 import { createNode, listLocalRecurrenceRules, setAvailability, startLocalSession, transitionLocalSession, updateNode } from "./repository";
 import { addResourceType, logResource, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
@@ -85,6 +85,16 @@ describe("resources", () => {
 });
 
 describe("planning", () => {
+  it("restores the reminder choice when editing a recurring plan", () => {
+    expect(reminderChoiceFromOffset(undefined)).toBe(0);
+    expect(reminderChoiceFromOffset(null)).toBeNull();
+    expect(reminderChoiceFromOffset(0)).toBe(0);
+    expect(reminderChoiceFromOffset(600)).toBe(10);
+    expect(reminderChoiceFromOffset(3600)).toBe(60);
+    expect(reminderChoiceFromOffset(86400)).toBe(1440);
+    expect(reminderChoiceFromOffset(900)).toBe("custom");
+  });
+
   it("shows scheduled and repeating actions, with unplanned ones after them on the timeline", async () => {
     const { db, area, jog, soup } = await world();
     const start = new Date(Date.now() + 86_400_000);
