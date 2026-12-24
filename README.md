@@ -1,48 +1,57 @@
 # PerOSna
 
-PerOSna is a continuity system for activities, pursuits, knowledge and personal history. It combines a React web client and FastAPI backend with an offline-first Android application.
+PerOSna is a continuity system for activities, pursuits, knowledge and personal history. This repository currently contains the offline-first Android client, shared TypeScript domain logic, and retained web/backend code for future integration.
 
 ## Repository layout
 
-- `front-end/react/` — existing React web application.
-- `back-end/fastapi/` — FastAPI service and future synchronization API.
 - `mobile/` — Expo / React Native Android application.
-- `packages/domain/` — platform-independent TypeScript domain logic.
-- `docs/architecture/` — architecture decisions, mobile SRS and implementation audit.
-- `deployment/` — Docker Compose and deployment configuration.
+- `packages/domain/` — platform-independent TypeScript domain logic used by the mobile app.
+- `docs/reference/perosna-webapp-srs-v3.md` — original web-app Software Requirements Document, version 3.0.
+- `docs/architecture/` — mobile architecture, acceptance plan and SRS alignment.
+- `front-end/react/`, `back-end/fastapi/`, `deployment/` — retained web/backend/deployment sources; not part of the offline mobile verification pipeline.
 
 ## Mobile app: offline-only milestone
 
-The current delivery target is a dependable single-device Android app. SQLite on the phone is authoritative; account setup, hosted services and network access are not required for core use. Synchronization is deliberately deferred.
+The delivery target is a dependable single-device Android app. SQLite on the phone is authoritative; account setup, hosted services and network access are not required for core use. Synchronization is deliberately deferred.
 
-**Current branch:** `mobile/offline-first`  
-**Status (2026-12-24):** SQLite schema v9, three-level hierarchy (life area, activity, action). CI checks, builds a test APK and runs it on an emulator; physical-device testing is still outstanding.
+**Working branch:** `mobile/offline-first`  
+**Current implementation:** three primary levels (life area → activity → action), four destinations (Home, Explore, Timeline, Resources), local schedules and reminders, concurrent tracking, local history, and encrypted backup/restore.
 
-- [Mobile app guide, feature inventory, verification and remaining work](mobile/README.md)
+- [Mobile app guide, verification and remaining work](mobile/README.md)
+- [Original web-app SRS v3.0](docs/reference/perosna-webapp-srs-v3.md)
+- [Mobile/web SRS alignment and remaining mismatches](docs/architecture/mobile-web-srd-alignment.md)
 - [Offline-first architecture](docs/architecture/mobile-offline-first.md)
-- [Mobile SRS and acceptance plan](docs/architecture/mobile-offline-srs.md)
+- [Mobile offline acceptance SRS](docs/architecture/mobile-offline-srs.md)
 - [Offline implementation audit](docs/architecture/mobile-offline-audit.md)
 - [Pull request #1](https://github.com/mal-func/perOSna-mobile/pull/1)
 
+### Verification scope
+
+The dedicated `Mobile checks` workflow is the CI pipeline for this repository's active mobile branch. It runs shared-domain tests, mobile typechecking and tests, SQLite migration/offline-boundary checks, Expo validation, Android project generation, APK assembly, and airplane-mode emulator flows.
+
+The unrelated React web, FastAPI, MySQL and browser integration jobs have been removed from the mobile repository's automatic CI. Their source code remains in the repository, but it is not a gate for the offline Android app.
+
 ### What remains before the offline app is release-ready
 
-1. Validate the complete app on a physical Android phone: notification delivery, permission denial/re-enable, reboot/rescheduling, app lifecycle, and native file sharing/document picker.
-2. Exercise full backup/restore round trips on-device, including wrong passphrase, malformed/tampered files, restore into a fresh install, merge into an existing install, and recovery after interruption.
-3. Complete the broader Android acceptance scenarios in the SRS, including tracking across process/device restarts, recurrence/timezone edge cases, historical corrections, hierarchy integrity, search and contextual resumption.
-4. Close the gaps listed in [mobile-web-srd-alignment.md](docs/architecture/mobile-web-srd-alignment.md).
-5. Produce a properly signed production APK/AAB and verify clean install and upgrade/migration behaviour. CI currently produces a test APK signed with the debug key; it is not a distributable release.
+1. Complete physical Android device validation: app lifecycle, notification delivery and actions, permission denial/re-enable, reboot/rescheduling, and native file sharing/document picker.
+2. Exercise backup/restore round trips on-device, including wrong passphrase, malformed/tampered files, fresh-install restore, merge restore, and interrupted recovery.
+3. Complete native acceptance scenarios for tracking through process death, recurrence/timezone edge cases, historical corrections, hierarchy integrity, search and contextual resumption.
+4. Close the product mismatches listed in [mobile/web SRS alignment](docs/architecture/mobile-web-srd-alignment.md).
+5. Produce a properly signed production APK/AAB and verify clean installation and upgrade/migration behaviour. CI's APK is a test artifact, not a distributable release.
 
-The app is suitable for controlled emulator testing now that CI passes, but should not yet be treated as the only trusted store for important personal data. Make and independently verify encrypted backups during testing.
+Do not treat the app as the only trusted store for important personal data until the physical-device and backup/restore gates pass. Keep independently verified encrypted backups during testing.
 
-### Future synchronization
+## Future synchronization
 
-Do not enable or depend on the existing sync adapters for the offline-only milestone. The current adapter code is a starting point, not a complete sync implementation: it applies only a subset of node and relationship events. A future sync phase must cover every entity family, transactional application, idempotency, ordered tracking/correction history and domain-specific conflict handling while keeping all local reads and writes independent of the server.
+Do not enable or depend on the existing sync adapters for the offline-only milestone. The current adapter code is a starting point, not a complete sync implementation. A future sync phase must cover every entity family, transactional application, idempotency, ordered tracking/correction history and domain-specific conflict handling while keeping all local reads and writes independent of the server.
 
-## Existing web application
+## Retained web application
 
-The web client and FastAPI service remain in the repository and are checked by the regular CI workflow. Their existing Docker/deployment documentation remains under `deployment/`, `front-end/react/` and `back-end/fastapi/`.
+The web client, FastAPI service and deployment files remain available as future integration/reference code. They are not tested by the mobile workflow. Run their own CI in the web application repository or a separately maintained web/backend pipeline.
 
-For local mobile development, from the repository root:
+## Local mobile development
+
+From the repository root:
 
 ```bash
 npm install
