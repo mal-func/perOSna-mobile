@@ -34,13 +34,12 @@ function NotificationNavigation() {
         nodeId = occurrence?.node_id ?? null;
       }
       if (nodeId) router.push(`/node/${nodeId}`);
-      else if (typeof data.scheduleId === "string") router.push({ pathname: "/(tabs)/plan", params: { scheduleId: data.scheduleId } });
-      else router.push("/(tabs)/plan");
+      else router.push("/(tabs)/calendar");
       await Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
     };
 
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      void openResponse(response).catch(() => router.push("/(tabs)/plan"));
+      void openResponse(response).catch(() => router.push("/(tabs)/calendar"));
     });
     const appStateSubscription = AppState.addEventListener("change", (state) => {
       if (state === "active") void reconcileScheduledReminders(db);

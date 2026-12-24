@@ -1,16 +1,23 @@
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { Chip, DateTimeField } from "../../src/components/ui";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TaskOccurrence, TrackingSession } from "@perosna/domain";
 import { fromDraft, toDraft, type SegmentDraft } from "../../src/timeline/segmentDraft";
-import { correctLocalSession, getTrackingMetricsForRange, listDomainEvents, listLocalOccurrences, listLocalSchedules, listSessionsInRange, type LocalDomainEvent, type LocalSchedule } from "../../src/db/repository";
+import { correctLocalSession, getTrackingMetricsForRange, listLocalOccurrences, listLocalSchedules, listSessionsInRange, type LocalSchedule } from "../../src/db/repository";
 
 type Scale = "day" | "week";
 type TimelineView = "actual" | "planned";
 type PlannedLane = { id: string; nodeId: string | null; title: string; kind: string; status: string; startMs: number; endMs: number; deadline: boolean };
 type ScopeNode = { id: string; title: string; node_type: string };
 type ScopeRelationship = { source_id: string; target_id: string; relationship_type: string };
+const draftDate = (value: string) => {
+  const date = new Date(value.replace(" ", "T"));
+  return Number.isNaN(date.getTime()) ? new Date() : date;
+};
+const draftText = (mode: SegmentDraft["mode"], date: Date) => toDraft(mode, date.toISOString(), date.toISOString()).start;
+
 function descendants(rootId: string | null, nodes: ScopeNode[], relationships: ScopeRelationship[]): Set<string> | null {
   if (!rootId) return null;
   const valid = new Set(nodes.map((node) => node.id));
@@ -65,9 +72,9 @@ function Button({ title, onPress, quiet = false }: { title: string; onPress: () 
 
 export default function TimelineScreen() {
   const db = useSQLiteContext();
+  const router = useRouter();
   const [sessions, setSessions] = useState<TrackingSession[]>([]);
   const [metrics, setMetrics] = useState<import("@perosna/domain").TrackingMetrics | null>(null);
-  const [events, setEvents] = useState<LocalDomainEvent[]>([]);
   const [plannedLanes, setPlannedLanes] = useState<PlannedLane[]>([]);
   const [scopeNodes, setScopeNodes] = useState<ScopeNode[]>([]);
   const [scopeRelationships, setScopeRelationships] = useState<ScopeRelationship[]>([]);
@@ -87,10 +94,9 @@ export default function TimelineScreen() {
     const end = Math.max(start, Math.min(start + (scale === "week" ? 7 : 1) * DAY_MS, Date.now()));
     const from = new Date(start).toISOString();
     const to = new Date(start + (scale === "week" ? 7 : 1) * DAY_MS).toISOString();
-    const [nextSessions, nextMetrics, nextEvents, schedules, occurrences, nodes] = await Promise.all([
+    const [nextSessions, nextMetrics, schedules, occurrences, nodes] = await Promise.all([
       listSessionsInRange(db, from, to),
       getTrackingMetricsForRange(db, from, new Date(end).toISOString(), scopedNodeIds),
-      listDomainEvents(db, from, to),
       listLocalSchedules(db),
       listLocalOccurrences(db),
       db.getAllAsync<ScopeNode>("SELECT id, title, node_type FROM memory_nodes WHERE status = 'active'"),
@@ -127,7 +133,6 @@ export default function TimelineScreen() {
     }).filter((item) => item.startMs > 0);
     setSessions(nextSessions);
     setMetrics(nextMetrics);
-    setEvents(nextEvents);
     setPlannedLanes([...scheduleLanes, ...occurrenceLanes]);
   }, [db, anchor, scale, scopedNodeIds]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
@@ -146,7 +151,6 @@ export default function TimelineScreen() {
 
   const visiblePlanned = plannedLanes.filter((item) => item.startMs < rangeEnd && item.endMs > rangeStart
     && (!scopedNodeIds || item.nodeId === null || scopedNodeIds.has(item.nodeId)));
-  const visibleEvents = events.filter((event) => !scopedNodeIds || (event.node_id !== null && scopedNodeIds.has(event.node_id)));
 
   const navigate = (direction: number) => setAnchor((current) => new Date(current.getTime() + direction * days * DAY_MS));
   const today = () => setAnchor(scale === "week" ? startOfLocalWeek(new Date()) : startOfLocalDay(new Date()));
@@ -179,10 +183,14 @@ export default function TimelineScreen() {
   };
 
   return (
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.eyebrow}>CHRONOLOGY</Text>
       <Text style={styles.heading}>Timeline</Text>
-      <Text style={styles.description}>Actual engagement across concurrent sessions. Planned time remains separate from recorded activity.</Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Chip label="Calendar" onPress={() => router.push("/(tabs)/calendar")} />
+        <Chip label="History log" onPress={() => router.push("/(tabs)/history")} />
+      </View>
 
       <View style={styles.toolbar}>
         <View style={styles.scaleSwitch}>
@@ -204,7 +212,7 @@ export default function TimelineScreen() {
         <Text style={styles.scopeLabel}>CONTEXT</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scopeChoices}>
           <Pressable onPress={() => setScopeNodeId(null)} style={[styles.scopeChip, scopeNodeId === null && styles.scopeChipActive]}><Text style={[styles.scopeChipText, scopeNodeId === null && styles.scopeChipTextActive]}>All activity</Text></Pressable>
-          {scopeNodes.map((node) => <Pressable key={node.id} onPress={() => setScopeNodeId(node.id)} style={[styles.scopeChip, scopeNodeId === node.id && styles.scopeChipActive]}><Text style={[styles.scopeChipText, scopeNodeId === node.id && styles.scopeChipTextActive]}>{node.title}</Text></Pressable>)}
+          {scopeNodes.filter((node) => node.node_type === "life_area" || node.node_type === "activity").map((node) => <Pressable key={node.id} onPress={() => setScopeNodeId(node.id)} style={[styles.scopeChip, scopeNodeId === node.id && styles.scopeChipActive]}><Text style={[styles.scopeChipText, scopeNodeId === node.id && styles.scopeChipTextActive]}>{node.title}</Text></Pressable>)}
         </ScrollView>
         {scopeNodeId ? <Text style={styles.scopeHint}>Includes this item and all primary descendants. Availability remains visible in Planned.</Text> : null}
       </View>
@@ -241,7 +249,7 @@ export default function TimelineScreen() {
             {visible.length ? visible.map((session) => (
               <View key={session.id} style={styles.laneRow}>
                 <View style={styles.laneName}>
-                  <Text numberOfLines={2} style={styles.laneTitle}>{session.title}</Text>
+                  <Text numberOfLines={2} style={styles.laneTitle} onPress={() => session.nodeId && router.push(`/node/${session.nodeId}`)}>{session.title}</Text>
                   <Text style={styles.laneMeta}>{session.status.toUpperCase()} · {session.segments.length} segment{session.segments.length === 1 ? "" : "s"}</Text>
                   <Pressable onPress={() => beginCorrection(session)} hitSlop={8}><Text style={styles.editLink}>Edit history</Text></Pressable>
                 </View>
@@ -281,7 +289,7 @@ export default function TimelineScreen() {
               const left = ((start - rangeStart) / (days * DAY_MS)) * timelineWidth;
               const width = Math.max(item.deadline ? 5 : 3, ((Math.max(end, start + 1) - start) / (days * DAY_MS)) * timelineWidth);
               return <View key={item.id} style={styles.laneRow}>
-                <View style={styles.laneName}><Text numberOfLines={2} style={styles.laneTitle}>{item.title}</Text><Text style={styles.laneMeta}>{item.kind} · {item.status}</Text></View>
+                <View style={styles.laneName}><Text numberOfLines={2} style={styles.laneTitle} onPress={() => item.nodeId && router.push(`/node/${item.nodeId}`)}>{item.title}</Text><Text style={styles.laneMeta}>{item.kind} · {item.status}</Text></View>
                 <View style={[styles.track, { width: timelineWidth }]}>
                   {Array.from({ length: days }, (_, index) => <View key={index} style={[styles.dayGridLine, { left: index * DAY_WIDTH }]} />)}
                   <View style={[styles.plannedSegment, { left, width }]} />
@@ -294,22 +302,12 @@ export default function TimelineScreen() {
       </ScrollView>
 
       <Text style={styles.scrollHint}>Swipe horizontally to move across the time axis. Scroll vertically to move between sessions.</Text>
-      {view === "actual" ? <View style={styles.eventSection}>
-        <View style={styles.eventHeader}><Text style={styles.eventTitle}>Event history</Text><Text style={styles.eventCount}>{visibleEvents.length}</Text></View>
-        {visibleEvents.length ? visibleEvents.slice().reverse().slice(0, 30).map((event) => <View key={event.id} style={styles.eventRow}>
-          <View style={styles.eventDot} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.eventName}>{event.event_type.replace(/_/g, " ")}</Text>
-            <Text style={styles.eventMeta}>{event.entity_type} · {timeLabel(event.occurred_at)}</Text>
-          </View>
-        </View>) : <Text style={styles.eventEmptyText}>No domain events recorded in this period.</Text>}
-      </View> : null}
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       {view === "actual" && selected ? <View style={styles.editor}>
         <Text style={styles.editorTitle}>Correct: {selected.title}</Text>
-        <Text style={styles.hint}>Times are in this device’s timezone, written as YYYY-MM-DD HH:MM. Segments cannot overlap or end in the future.</Text>
+        <Text style={styles.hint}>Segments cannot overlap or end in the future.</Text>
         <Text style={styles.label}>REASON</Text>
         <TextInput value={reason} onChangeText={setReason} placeholder="Why is this history being corrected?" placeholderTextColor="#77757D" style={styles.input} />
         {drafts.map((draft, index) => <View key={index} style={styles.draft}>
@@ -318,15 +316,13 @@ export default function TimelineScreen() {
             <Button title="Background" quiet={draft.mode !== "background"} onPress={() => editDraft(index, { mode: "background" })} />
             <Button title="Remove" quiet onPress={() => setDrafts((current) => current.filter((_, at) => at !== index))} />
           </View>
-          <Text style={styles.label}>START</Text>
-          <TextInput accessibilityLabel={`Segment ${index + 1} start`} value={draft.start} onChangeText={(start) => editDraft(index, { start })} style={styles.input} />
-          <Text style={styles.label}>END</Text>
-          <TextInput accessibilityLabel={`Segment ${index + 1} end`} value={draft.end} onChangeText={(end) => editDraft(index, { end })} style={styles.input} />
+          <DateTimeField label="START" value={draftDate(draft.start)} onChange={(date) => editDraft(index, { start: draftText(draft.mode, date) })} />
+          <DateTimeField label="END" value={draftDate(draft.end)} onChange={(date) => editDraft(index, { end: draftText(draft.mode, date) })} />
         </View>)}
-        <Button title="Add segment" quiet onPress={() => setDrafts((current) => [...current, { mode: "focus", start: current.at(-1)?.end ?? "", end: "" }])} />
+        <Button title="Add segment" quiet onPress={() => setDrafts((current) => [...current, { mode: "focus", start: current.at(-1)?.end ?? "", end: current.at(-1)?.end ?? "" }])} />
         <View style={styles.editorActions}><Button title="Save correction" onPress={() => void saveCorrection()} /><Button title="Close" quiet onPress={() => setSelectedId(null)} /></View>
       </View> : null}
-    </ScrollView>
+    </ScrollView></KeyboardAvoidingView>
   );
 }
 

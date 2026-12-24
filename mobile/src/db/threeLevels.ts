@@ -187,7 +187,29 @@ export async function normalizeHierarchy(db: SQLiteDatabase): Promise<{ changed:
       });
     }
   }
+  await recordPeople(db);
   return { changed, demoted };
+}
+
+/**
+ * People recorded as their own items (before version 9) stay as notes and also
+ * become people, with the same ID, on every action they were connected to.
+ */
+async function recordPeople(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    INSERT OR IGNORE INTO people (id, name, note, created_at)
+      SELECT id, title, description, created_at FROM memory_nodes
+       WHERE properties_json LIKE '%"originalType":"person"%' AND length(trim(title)) > 0;
+    INSERT OR IGNORE INTO action_people (id, node_id, person_id, created_at)
+      SELECT n.id || ':' || p.id, n.id, p.id, n.created_at FROM memory_nodes n JOIN people p
+        ON n.properties_json LIKE '%"assignedPersonId":"' || p.id || '"%'
+       WHERE n.node_type = 'action';
+    INSERT OR IGNORE INTO action_people (id, node_id, person_id, created_at)
+      SELECT n.id || ':' || p.id, n.id, p.id, r.created_at FROM memory_relationships r
+        JOIN people p ON p.id IN (r.source_id, r.target_id)
+        JOIN memory_nodes n ON n.id IN (r.source_id, r.target_id) AND n.id <> p.id
+       WHERE n.node_type = 'action' AND r.relationship_type NOT IN ('contains', 'part of');
+  `);
 }
 
 /** Schema version 9. Call inside a transaction. */

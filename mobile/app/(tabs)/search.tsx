@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { searchLocalNodes } from "../../src/db/repository";
+import { loadTree, pathLabel, type Tree } from "../../src/db/views";
 
 type SearchResult = {
   id: string;
@@ -16,10 +17,7 @@ type SearchResult = {
 type RelatedNode = { id: string; title: string; node_type: string; relationship_type: string; direction: "outgoing" | "incoming" };
 
 const TYPE_LABELS: Record<string, string> = {
-  life_area: "Life area", activity: "Activity", subject: "Subject", pursuit: "Pursuit",
-  action: "Action", task: "Task", resource: "Resource", note: "Note", idea: "Idea",
-  person: "Person", place: "Place", event: "Event", artifact: "Artifact", moment: "Moment",
-  topic: "Topic", chapter: "Chapter", project: "Project", thing: "Thing",
+  life_area: "Life area", activity: "Activity", action: "Action", note: "Note", idea: "Idea",
 };
 
 export default function SearchScreen() {
@@ -38,6 +36,8 @@ export default function SearchScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tree, setTree] = useState<Tree | null>(null);
+  useFocusEffect(useCallback(() => { void loadTree(db).then(setTree).catch(() => setTree(null)); }, [db]));
   const searchRevision = useRef(0);
   const relationshipRevision = useRef(0);
 
@@ -161,10 +161,9 @@ export default function SearchScreen() {
   }, [results]);
 
   return (
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.eyebrow}>GLOBAL + CONTEXTUAL DISCOVERY</Text>
       <Text style={styles.heading}>Search</Text>
-      <Text style={styles.description}>Search across every stored node type, description and property. Open a result to inspect its connected relationships.</Text>
       {scopeNodeId ? (
         <View style={styles.scopeRow}>
           <Text style={styles.scopeText}>Within {scopeTitle ?? "selected item"} and its descendants</Text>
@@ -209,7 +208,7 @@ export default function SearchScreen() {
               <View style={styles.resultMain}>
                 <Text style={styles.resultTitle}>{item.title}</Text>
                 {item.description ? <Text numberOfLines={2} style={styles.resultDescription}>{item.description}</Text> : null}
-                <Text style={styles.resultMeta}>{item.status.toUpperCase()} · Updated {new Date(item.updated_at).toLocaleDateString()}</Text>
+                <Text style={styles.resultMeta}>{[tree && pathLabel(tree, item.id), item.status, `updated ${new Date(item.updated_at).toLocaleDateString()}`].filter(Boolean).join(" · ")}</Text>
               </View>
               <Text style={styles.chevron}>›</Text>
             </Pressable>
@@ -222,7 +221,7 @@ export default function SearchScreen() {
         </Pressable>
       ) : null}
       {query.trim() && !loading && results.length === 0 && !error ? <View style={styles.empty}><Text style={styles.emptyTitle}>No matching items</Text><Text style={styles.meta}>Try a broader term or include archived items.</Text></View> : null}
-      {!query.trim() ? <View style={styles.empty}><Text style={styles.emptyTitle}>Search your whole memory</Text><Text style={styles.meta}>Life areas, activities, tasks, notes, ideas, resources, people, places, events, projects and their descriptions.</Text></View> : null}
+      {!query.trim() ? <View style={styles.empty}><Text style={styles.emptyTitle}>Search your whole memory</Text><Text style={styles.meta}>Life areas, activities, actions, notes, ideas, people, places, events, projects and their descriptions.</Text></View> : null}
 
       {selected ? <View style={styles.detail}>
         <Text style={styles.detailEyebrow}>SELECTED ITEM · {TYPE_LABELS[selected.node_type] ?? selected.node_type}</Text>
@@ -249,7 +248,7 @@ export default function SearchScreen() {
           </Pressable>
         )) : <Text style={styles.meta}>No relationships recorded for this item.</Text>}
       </View> : null}
-    </ScrollView>
+    </ScrollView></KeyboardAvoidingView>
   );
 }
 

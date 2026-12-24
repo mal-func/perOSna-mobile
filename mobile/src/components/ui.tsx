@@ -1,4 +1,118 @@
-import { Pressable, StyleSheet, Text } from "react-native";
+import { useCallback, useState, type ReactNode } from "react";
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import { Ionicons } from "@expo/vector-icons";
+
+export const color = {
+  bg: "#101014", card: "#1C1B21", raised: "#2A2930", line: "#34323A", text: "#F4F1EA",
+  soft: "#C0BBC2", muted: "#908D97", accent: "#D9B77E", onAccent: "#17161A", danger: "#E7A19A", good: "#9EC6A7", blue: "#8296A8",
+};
+
+/** Loads on every focus; `reload` after a change. */
+export function useData<T>(load: () => Promise<T>, deps: readonly unknown[]) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const reload = useCallback(async () => {
+    try {
+      setData(await load());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load this.");
+    }
+  }, deps);
+  useFocusEffect(useCallback(() => { setError(null); void reload(); }, [reload]));
+  /** Runs a change, reports its error, then reloads. */
+  const act = async (work: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      await work();
+      setError(null);
+      await reload();
+      return true;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save.");
+      return false;
+    }
+  };
+  return { data, error, reload, act };
+}
+
+/** A scrolling page that stays above the keyboard and clear of system bars. */
+export function Screen({ title, subtitle, back, right, children, floating }: {
+  title?: string; subtitle?: string; back?: () => void; right?: ReactNode; children: ReactNode; floating?: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: color.bg }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingTop: insets.top + 14, paddingBottom: floating ? 96 : insets.bottom + 32, gap: 12 }}>
+        {back ? <Pressable accessibilityRole="button" hitSlop={10} onPress={back}><Text style={ui.link}>‹ Back</Text></Pressable> : null}
+        {title ? <View style={ui.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={ui.heading}>{title}</Text>
+            {subtitle ? <Text style={ui.muted}>{subtitle}</Text> : null}
+          </View>
+          {right}
+        </View> : null}
+        {children}
+      </ScrollView>
+      {floating}
+    </KeyboardAvoidingView>
+  );
+}
+
+export function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+      <KeyboardAvoidingView behavior="padding" style={ui.backdrop}>
+        <Pressable style={{ flex: 1 }} accessibilityLabel="Close" onPress={onClose} />
+        <View style={[ui.sheet, { paddingBottom: insets.bottom + 14, maxHeight: "85%" }]}>
+          <View style={ui.header}>
+            <Text style={[ui.title, { flex: 1, fontSize: 17 }]}>{title}</Text>
+            <Pressable accessibilityRole="button" hitSlop={12} onPress={onClose}><Text style={ui.link}>Close</Text></Pressable>
+          </View>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10 }}>{children}</ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+export function Card({ title, children, onPress }: { title?: string; children?: ReactNode; onPress?: () => void }) {
+  const body = <>{title ? <Text style={ui.title}>{title}</Text> : null}{children}</>;
+  return onPress
+    ? <Pressable accessibilityRole="button" onPress={onPress} style={ui.card}>{body}</Pressable>
+    : <View style={ui.card}>{body}</View>;
+}
+
+export const Section = ({ title, link, onLink }: { title: string; link?: string; onLink?: () => void }) => (
+  <View style={[ui.header, { marginTop: 8 }]}>
+    <Text style={[ui.title, { flex: 1, fontSize: 16 }]}>{title}</Text>
+    {link ? <Pressable accessibilityRole="button" hitSlop={10} onPress={onLink}><Text style={ui.link}>{link}</Text></Pressable> : null}
+  </View>
+);
+
+export function Row({ title, meta, right, onPress }: { title: string; meta?: string | null; right?: ReactNode; onPress?: () => void }) {
+  return (
+    <Pressable accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={onPress} style={ui.item}>
+      <View style={{ flex: 1 }}>
+        <Text style={ui.itemTitle}>{title}</Text>
+        {meta ? <Text style={ui.muted}>{meta}</Text> : null}
+      </View>
+      {right ?? (onPress ? <Text style={{ color: color.accent, fontSize: 20 }}>›</Text> : null)}
+    </Pressable>
+  );
+}
+
+export function Button({ label, onPress, subtle, disabled }: { label: string; onPress: () => void; subtle?: boolean; disabled?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
+      style={[ui.button, subtle && { backgroundColor: color.raised }, disabled && { opacity: 0.5 }]}>
+      <Text style={[ui.buttonText, subtle && { color: color.accent }]}>{label}</Text>
+    </Pressable>
+  );
+}
 
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
   return (
@@ -9,18 +123,94 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
   );
 }
 
+export const Input = (props: TextInputProps) => (
+  <TextInput placeholderTextColor="#77757D" {...props} style={[ui.input, props.multiline && { minHeight: 80, textAlignVertical: "top" }, props.style]} />
+);
+
+/** One line to add something: type and press done, or tap +. */
+export function AddRow({ placeholder, onAdd }: { placeholder: string; onAdd: (value: string) => Promise<boolean> }) {
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    if (!value.trim() || busy) return;
+    setBusy(true);
+    if (await onAdd(value.trim())) setValue("");
+    setBusy(false);
+  };
+  return (
+    <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+      <Input value={value} onChangeText={setValue} placeholder={placeholder} returnKeyType="done" onSubmitEditing={() => void add()} style={{ flex: 1 }} />
+      <Pressable accessibilityRole="button" accessibilityLabel={`Add: ${placeholder}`} onPress={() => void add()} style={ui.plus}>
+        <Ionicons name="add" size={22} color={color.onAccent} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** A date and time chosen with the system pickers, never typed. */
+export function DateTimeField({ label, value, onChange, dateOnly }: { label: string; value: Date; onChange: (next: Date) => void; dateOnly?: boolean }) {
+  const pick = (mode: "date" | "time", current: Date, then?: (next: Date) => void) => DateTimePickerAndroid.open({
+    mode, value: current, is24Hour: false,
+    onChange: (event, next) => {
+      if (event.type !== "set" || !next) return;
+      onChange(next);
+      then?.(next);
+    },
+  });
+  return (
+    <View style={{ gap: 5 }}>
+      <Text style={ui.label}>{label}</Text>
+      <View style={ui.row}>
+        <Chip label={value.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" })} onPress={() => pick("date", value)} />
+        {dateOnly ? null : <Chip label={value.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} onPress={() => pick("time", value)} />}
+      </View>
+    </View>
+  );
+}
+
+export function Collapsible({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: 9 }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={ui.item}>
+        <Text style={[ui.itemTitle, { flex: 1 }]}>{title}</Text>
+        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={color.accent} />
+      </Pressable>
+      {open ? children : null}
+    </View>
+  );
+}
+
+export const when = (value: string | Date, allDay = false): string => {
+  const date = new Date(value);
+  const days = Math.round((new Date(date).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000);
+  const day = days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday"
+    : date.toLocaleDateString([], { day: "numeric", month: "short" });
+  return allDay ? day : `${day}, ${date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+};
+
 export const ui = StyleSheet.create({
-  card: { backgroundColor: "#242329", borderRadius: 13, padding: 14, gap: 8, borderWidth: 1, borderColor: "#4A4238" },
-  title: { color: "#EAE5DC", fontSize: 14, fontWeight: "700" },
-  label: { color: "#A7A1A9", fontSize: 10, letterSpacing: 1, fontWeight: "700" },
-  text: { color: "#C0BBC2", fontSize: 12, lineHeight: 18 },
-  muted: { color: "#85828B", fontSize: 11, lineHeight: 16 },
-  error: { color: "#E7A19A", fontSize: 11 },
-  success: { color: "#9EC6A7", fontSize: 11 },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 7, alignItems: "center" },
-  input: { color: "#F4F1EA", backgroundColor: "#17161B", borderColor: "#3A3841", borderWidth: 1, borderRadius: 9, padding: 10, fontSize: 12 },
-  chip: { borderWidth: 1, borderColor: "#514B40", borderRadius: 20, paddingHorizontal: 11, paddingVertical: 8, backgroundColor: "#302F36" },
-  chipOn: { backgroundColor: "#4A3E2D", borderColor: "#D9B77E" },
-  chipText: { color: "#D9B77E", fontSize: 11 },
+  header: { flexDirection: "row", alignItems: "center", gap: 10 },
+  heading: { color: color.text, fontSize: 26, fontWeight: "700" },
+  card: { backgroundColor: color.card, borderRadius: 14, padding: 14, gap: 8, borderWidth: 1, borderColor: color.line },
+  title: { color: color.text, fontSize: 15, fontWeight: "700" },
+  label: { color: color.muted, fontSize: 11, letterSpacing: 0.8, fontWeight: "700" },
+  text: { color: color.soft, fontSize: 14, lineHeight: 20 },
+  muted: { color: color.muted, fontSize: 12, lineHeight: 17 },
+  link: { color: color.accent, fontSize: 13, fontWeight: "600" },
+  error: { color: color.danger, fontSize: 13 },
+  success: { color: color.good, fontSize: 13 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
+  item: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, backgroundColor: color.card, borderColor: color.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 9 },
+  itemTitle: { color: color.text, fontSize: 14, fontWeight: "600" },
+  input: { color: color.text, backgroundColor: "#151419", borderColor: "#3A3841", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, minHeight: 46, fontSize: 14 },
+  button: { minHeight: 44, borderRadius: 10, backgroundColor: color.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  buttonText: { color: color.onAccent, fontWeight: "700", fontSize: 13 },
+  plus: { width: 46, height: 46, borderRadius: 10, backgroundColor: color.accent, alignItems: "center", justifyContent: "center" },
+  chip: { borderWidth: 1, borderColor: "#514B40", borderRadius: 20, paddingHorizontal: 13, paddingVertical: 9, backgroundColor: color.raised },
+  chipOn: { backgroundColor: "#4A3E2D", borderColor: color.accent },
+  chipText: { color: color.accent, fontSize: 12 },
   chipTextOn: { color: "#F0D4A5", fontWeight: "700" },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
+  sheet: { backgroundColor: "#18171D", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 12 },
 });

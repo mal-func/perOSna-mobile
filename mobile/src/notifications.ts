@@ -106,7 +106,7 @@ export async function scheduleOccurrenceReminder(
     const notificationId = await Notifications.scheduleNotificationAsync({
       content: {
         title,
-        body: "Your planned activity is coming up in 10 minutes.",
+        body: "Your planned activity is coming up.",
         sound: "default",
         data: { occurrenceId: occurrence.id, nodeId: occurrence.nodeId, reminderId },
       },
@@ -352,7 +352,7 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
         const notificationId = await Notifications.scheduleNotificationAsync({
           content: {
             title: row.title ?? "PerOSna reminder",
-            body: "Your planned activity is coming up in 10 minutes.",
+            body: "Your planned activity is coming up.",
             sound: "default",
             data: { occurrenceId: row.occurrence_id, scheduleId: row.schedule_id, reminderId: row.id, nodeId: row.node_id },
           },

@@ -493,6 +493,21 @@ CREATE TABLE IF NOT EXISTS resource_entries (
   removed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_resource_entries_node ON resource_entries(node_id, resource_type_id);
+CREATE TABLE IF NOT EXISTS people (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  note TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS action_people (
+  id TEXT PRIMARY KEY NOT NULL,
+  node_id TEXT NOT NULL REFERENCES memory_nodes(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES people(id),
+  created_at TEXT NOT NULL,
+  removed_at TEXT,
+  UNIQUE (node_id, person_id)
+);
+CREATE INDEX IF NOT EXISTS idx_action_people_person ON action_people(person_id);
 INSERT OR IGNORE INTO resource_types (id, name, unit, created_at)
   VALUES ('resource-money', 'Money', '₹', '2026-12-24T00:00:00.000Z');
 `;

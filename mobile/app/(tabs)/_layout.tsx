@@ -1,36 +1,36 @@
+import type { ColorValue } from "react-native";
 import { Tabs } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+const icon = (name: keyof typeof Ionicons.glyphMap) => ({ color, size }: { color: ColorValue; size: number }) =>
+  <Ionicons name={name} color={color as string} size={size} />;
 
 export default function TabLayout() {
+  const { bottom } = useSafeAreaInsets();
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
+        tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: "#D9B77E",
         tabBarInactiveTintColor: "#85858C",
-        tabBarStyle: {
-          backgroundColor: "#17171B",
-          borderTopColor: "#303036",
-          height: 64,
-          paddingTop: 8,
-          paddingBottom: 8,
-        },
+        // The phone's navigation bar sits below the tabs, not on top of them.
+        tabBarStyle: { backgroundColor: "#17171B", borderTopColor: "#303036", height: 62 + bottom, paddingTop: 6, paddingBottom: bottom + 6 },
         tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Home" }} />
-      <Tabs.Screen name="explore" options={{ title: "Explore" }} />
-      <Tabs.Screen name="timeline" options={{ title: "Timeline" }} />
-      <Tabs.Screen name="library" options={{ href: null }} />
-      <Tabs.Screen name="people" options={{ href: null }} />
-      <Tabs.Screen name="milestones" options={{ href: null }} />
-      <Tabs.Screen name="resources" options={{ href: null }} />
-      <Tabs.Screen name="graph" options={{ href: null }} />
-      <Tabs.Screen name="search" options={{ href: null }} />
-      <Tabs.Screen name="plan" options={{ href: null }} />
+      <Tabs.Screen name="index" options={{ title: "Home", tabBarIcon: icon("home-outline") }} />
+      <Tabs.Screen name="explore" options={{ title: "Explore", tabBarIcon: icon("compass-outline") }} />
+      <Tabs.Screen name="timeline" options={{ title: "Timeline", tabBarIcon: icon("time-outline") }} />
+      <Tabs.Screen name="resources" options={{ title: "Resources", tabBarIcon: icon("pie-chart-outline") }} />
       <Tabs.Screen name="calendar" options={{ href: null }} />
+      <Tabs.Screen name="search" options={{ href: null }} />
+      <Tabs.Screen name="graph" options={{ href: null }} />
       <Tabs.Screen name="data" options={{ href: null }} />
-      <Tabs.Screen name="tasks" options={{ href: null }} />
-      <Tabs.Screen name="activities" options={{ href: null }} />
+      <Tabs.Screen name="settings" options={{ href: null }} />
+      <Tabs.Screen name="history" options={{ href: null }} />
     </Tabs>
   );
 }

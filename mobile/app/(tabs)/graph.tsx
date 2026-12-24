@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { createRelationship, deleteRelationship, updateRelationship, listNodeRelationships, type LocalRelationship } from "../../src/db/repository";
 
 import { NeighbourTree } from "../../src/components/NeighbourTree";
+import { Row } from "../../src/components/ui";
+import { containedWith, loadTree, sharedRelations, type Related } from "../../src/db/views";
 
 type NodeItem = { id: string; title: string; node_type: string; description: string | null };
 const RELATION_TYPES = ["related to", "prerequisite for", "supports", "depends on", "uses", "explains", "contradicts", "inspired by", "derived from", "relevant to", "references", "continues", "about", "created by", "located at"];
@@ -28,6 +30,17 @@ export default function GraphScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const root = nodes.find((node) => node.id === rootId) ?? null;
+  const [derived, setDerived] = useState<Related[]>([]);
+  useEffect(() => {
+    if (!rootId) return setDerived([]);
+    void loadTree(db).then(async (tree) => {
+      const inside = tree.get(rootId)?.parentId ? tree.get(tree.get(rootId)!.parentId!)!.title : "";
+      setDerived([
+        ...await sharedRelations(db, tree, rootId),
+        ...containedWith(tree, rootId).map((node) => ({ id: node.id, title: node.title, reason: `also in ${inside}` })),
+      ].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index));
+    }).catch(() => setDerived([]));
+  }, [db, rootId, relationships]);
   const target = nodes.find((node) => node.id === targetId) ?? null;
   const crossLinks = relationships.filter((item) =>
     !["contains", "part of"].includes(item.relationshipType.toLocaleLowerCase()),
@@ -108,10 +121,11 @@ export default function GraphScreen() {
   const incoming = visibleRelationships.filter((item) => item.direction === "incoming");
 
   return (
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.eyebrow}>MEMORY GRAPH</Text>
+      <Text style={styles.eyebrow}>EXPLORE</Text>
       <Text style={styles.heading}>Connections</Text>
-      <Text style={styles.description}>Explore direct relationships between any PerOSna items. Relationship changes are persisted with domain events and sync-log entries.</Text>
+      <Text style={styles.description}>Links you add, plus those that follow from where items sit and what they share.</Text>
       <Pressable onPress={() => setSelectingRoot((value) => !value)} style={styles.rootPicker}>
         <View style={{ flex: 1 }}>
           <Text style={styles.rootLabel}>FOCUS NODE</Text>
@@ -132,7 +146,12 @@ export default function GraphScreen() {
         <Text style={styles.nodeTitle}>{root.title}</Text>
         {root.description ? <Text style={styles.nodeDescription}>{root.description}</Text> : null}
         <Text style={styles.nodeType}>{titleCase(root.node_type)}</Text>
-      </View> : <Text style={styles.empty}>Create items in Library to begin building your graph.</Text>}
+      </View> : <Text style={styles.empty}>Create a life area in Explore first.</Text>}
+
+      {derived.length ? <View style={styles.panel}>
+        <Text style={styles.sectionTitle}>Related automatically</Text>
+        {derived.map((item) => <Row key={item.id} title={item.title} meta={item.reason} onPress={() => void openNode(item.id)} />)}
+      </View> : null}
 
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -230,7 +249,7 @@ export default function GraphScreen() {
           onSaveEdit={() => void saveRelationshipEdit()} onCancelEdit={() => setEditingRelationshipId(null)} />)}
         {!incoming.length ? <Text style={styles.emptySmall}>No incoming relationships.</Text> : null}
       </View> : null}
-    </ScrollView>
+    </ScrollView></KeyboardAvoidingView>
   );
 }
 

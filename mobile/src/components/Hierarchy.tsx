@@ -1,28 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import {
-  getBreadcrumbs, listChildren, listParentCandidates, moveNode, type HierarchyItem,
+  getBreadcrumbs, listParentCandidates, moveNode, 
 } from "../db/repository";
 
 export const typeLabel = (value: string) => value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-
-export function HierarchyRow({ item, onPress }: { item: HierarchyItem; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.row}>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.rowTitle}>{item.title}</Text>
-        <Text style={styles.meta}>
-          {typeLabel(item.node_type)}
-          {item.status !== "active" ? ` · ${item.status}` : ""}
-          {item.child_count ? ` · ${item.child_count} inside` : ""}
-        </Text>
-      </View>
-      <Text style={styles.chevron}>›</Text>
-    </Pressable>
-  );
-}
 
 export function Breadcrumbs({ nodeId, refreshKey }: { nodeId: string; refreshKey: unknown }) {
   const db = useSQLiteContext();
@@ -41,38 +25,6 @@ export function Breadcrumbs({ nodeId, refreshKey }: { nodeId: string; refreshKey
           <Text style={styles.crumb}>› {item.title}</Text>
         </Pressable>
       ))}
-    </View>
-  );
-}
-
-export function ChildList({ nodeId, refreshKey }: { nodeId: string; refreshKey: unknown }) {
-  const db = useSQLiteContext();
-  const router = useRouter();
-  const [query, setQuery] = useState("");
-  const [includeArchived, setIncludeArchived] = useState(false);
-  const [limit, setLimit] = useState(50);
-  const [result, setResult] = useState<{ items: HierarchyItem[]; hasMore: boolean }>({ items: [], hasMore: false });
-  const [error, setError] = useState<string | null>(null);
-
-  useFocusEffect(useCallback(() => {
-    listChildren(db, nodeId, { query, includeArchived, limit })
-      .then((next) => { setResult(next); setError(null); })
-      .catch(() => setError("Could not load the items inside this one."));
-  }, [db, nodeId, query, includeArchived, limit, refreshKey]));
-
-  return (
-    <View style={styles.section}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Inside this item</Text>
-        <Pressable accessibilityRole="switch" accessibilityState={{ checked: includeArchived }} hitSlop={8} onPress={() => setIncludeArchived((value) => !value)}>
-          <Text style={styles.link}>{includeArchived ? "Hide archived" : "Show archived"}</Text>
-        </Pressable>
-      </View>
-      <TextInput value={query} onChangeText={setQuery} placeholder="Filter by title" placeholderTextColor="#77757D" style={styles.input} />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {result.items.map((item) => <HierarchyRow key={item.id} item={item} onPress={() => router.push(`/node/${item.id}`)} />)}
-      {!result.items.length && !error ? <Text style={styles.meta}>{query ? "Nothing matches that filter." : "Nothing is inside this item yet."}</Text> : null}
-      {result.hasMore ? <Pressable onPress={() => setLimit((value) => value + 50)} style={styles.button}><Text style={styles.link}>Show more</Text></Pressable> : null}
     </View>
   );
 }

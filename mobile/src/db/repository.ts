@@ -92,7 +92,7 @@ async function withLocalDatabaseLock<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-async function withLocalTransaction<T>(
+export async function withLocalTransaction<T>(
   db: SQLiteDatabase,
   work: (transaction: SQLiteDatabase) => Promise<T>,
 ): Promise<T> {

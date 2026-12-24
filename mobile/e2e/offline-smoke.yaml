@@ -3,34 +3,40 @@ appId: com.malfun.perosna
 - launchApp:
     clearState: true
 - tapOn: "Explore"
-- assertVisible: "New life area"
 - tapOn: "New life area"
 - inputText: "Research"
-- tapOn: "Add area"
-# The confirmation proves the area was saved, not just typed into the field.
-- assertVisible: "Life area added."
-- hideKeyboard
-- scrollUntilVisible:
-    element: "Add activity"
-- tapOn: "Add activity"
+- pressKey: ENTER
+- assertVisible: "Research"
+- tapOn: "Research"
+- tapOn: "New activity"
 - inputText: "Writing"
 - pressKey: ENTER
-- assertVisible: "Writing"
-- tapOn: "Focus"
+- tapOn: "Writing"
+- tapOn: "New action"
+- inputText: "Draft chapter"
+- pressKey: ENTER
+- tapOn: "Draft chapter"
+- tapOn: "Start"
+- assertVisible: "In focus"
+- back
+- back
+- back
 - tapOn: "Home"
-# Running sessions sit below the summary cards on small screens.
-- scrollUntilVisible:
-    element: "Writing"
-- tapOn: "Inbox"
-- tapOn: "A thought, task, idea or reminder…"
-- inputText: "Offline capture survives restart"
+- assertVisible: "Draft chapter"
 - tapOn: "Capture"
-- assertVisible: "Captured locally."
-- hideKeyboard
-- scrollUntilVisible:
-    element: "Offline capture survives restart"
+- inputText: "Offline capture survives restart"
+- tapOn: "Save"
 - stopApp
 - launchApp
-- tapOn: "Inbox"
+# The running session and the capture both survive a restart.
+- assertVisible: "Draft chapter"
+- tapOn: "Explore"
+- tapOn: "Uncategorised"
+- scrollUntilVisible:
+    element: "Untitled activity"
+- tapOn: "Untitled activity"
+- scrollUntilVisible:
+    element: "Untitled action"
+- tapOn: "Untitled action"
 - scrollUntilVisible:
     element: "Offline capture survives restart"

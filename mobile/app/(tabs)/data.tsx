@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
 import { File, Paths } from "expo-file-system";
 import * as DocumentPicker from "expo-document-picker";
@@ -94,7 +94,8 @@ export default function DataScreen() {
     finally { setBusy(false); }
   };
 
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+  return <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <Text style={styles.eyebrow}>LOCAL DATA</Text>
     <Text style={styles.heading}>Backup & restore</Text>
     <Text style={styles.description}>Export an encrypted snapshot of on-device SQLite data or merge a previous backup file. No account or server required.</Text>
@@ -127,7 +128,7 @@ export default function DataScreen() {
     </View>
     {message ? <Text style={styles.success}>{message}</Text> : null}
     {error ? <Text style={styles.error}>{error}</Text> : null}
-  </ScrollView>;
+  </ScrollView></KeyboardAvoidingView>;
 }
 
 const styles = StyleSheet.create({
