@@ -101,7 +101,7 @@ export async function resourceReport(db: SQLiteDatabase, tree: Tree, scopeId: st
   const childType = !scopeId ? "life_area" : tree.get(scopeId)?.type === "life_area" ? "activity" : "action";
   const children = tree.get(scopeId ?? "")?.type === "action" ? [] : childrenOf(tree, scopeId, childType);
   const removedIds = new Set([...tree.values()]
-    .filter((node) => node.status === "deleted" && (!scope || scope.has(node.id))
+    .filter((node) => node.status === "deleted" && (!scope || scope.has(node.id)))
     .map((node) => node.id));
   const removedUsage = usage(removedIds);
   const hasRemovedUsage = Object.values(removedUsage).some((amount) => amount > 0);
