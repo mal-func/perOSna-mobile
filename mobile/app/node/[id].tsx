@@ -130,24 +130,24 @@ export default function ItemScreen() {
 
       {/* Most important first: where things stand. */}
       {level === "action" ? <>
+        <Checkpoints nodeId={id} archived={archived} />
         {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
         {!archived ? <View style={ui.row}>
           {!data.sessions.length ? <><Button label="Start" onPress={() => start("focus")} /><Button subtle label="In background" onPress={() => start("background")} /></> : null}
           <Button subtle label={node.done ? "✓ Done" : "Mark done"} onPress={() => void act(() => setTaskStatus(db, id, node.done ? "todo" : "completed"))} />
           <Button subtle label="Schedule" onPress={() => setSheet("schedule")} />
         </View> : null}
-        <Checkpoints nodeId={id} archived={archived} />
         {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
         {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
       </> : childType ? <>
-        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
-        {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
         <Section title={level === "life_area" ? "Recent activity" : "Recent actions"} />
         {data.recent.slice(0, 3).map((item) => <Row key={item.sessionId} title={item.title} onPress={() => router.push(`/node/${item.nodeId}`)}
           meta={`${when(item.startedAt)} · ${item.status}${item.checkpoint ? `\nLast checkpoint: ${item.checkpoint}` : ""}`} />)}
         {!data.recent.length ? <Text style={ui.muted}>No work recorded here yet.</Text> : null}
 
         {!archived ? <AddRow placeholder={`New ${childType}`} onAdd={(title) => act(() => createNode(db, { title, nodeType: childType, parentId: id }))} /> : null}
+        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
+        {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
         {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child) => <Row key={child.id}
           title={`${child.done ? "✓ " : ""}${child.title}`} onPress={() => router.push(`/node/${child.id}`)}
           meta={[data.dormant.has(child.id) ? "Dormant" : "", lastSeen.has(child.id) ? `Last started ${when(lastSeen.get(child.id)!)}` : ""].filter(Boolean).join(" · ") || null} />)}
