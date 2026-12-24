@@ -137,7 +137,7 @@ The application shall use SQLite as the source of truth.
 
 **Acceptance:** create records, force-stop and reopen the app, restart the emulator/device, and verify records and history. Test every supported migration path and transaction rollback.
 
-**Reviewed status:** Schema versions 1–7 and SQLite persistence checks pass in CI; full native Android lifecycle verification remains pending.
+**Reviewed status:** Schema versions 1–9, SQLite migration tests and offline-boundary checks are in the mobile CI workflow; full native Android lifecycle verification remains pending.
 
 ### FR-003 — Node creation and editing (P0)
 
@@ -150,35 +150,35 @@ The user shall be able to create, inspect, edit, archive, and restore supported 
 - Restoring shall return the item to active views.
 - A task/activity completion state shall be distinct from archival.
 
-**Reviewed status (updated 2026-12-22):** Create/edit/archive/restore exists. Task/action nodes now have a separate to-do/in-progress/completed lifecycle, distinct from archival, and due dates are editable with date-only validation. The full structured-property editor and a separate completion lifecycle for ordinary activity nodes remain incomplete.
+**Reviewed status (updated 2026-12-24):** Create/edit/archive/restore and the three-level node model are implemented. Action completion is distinct from archival. Item pages expose the requested contextual summary, schedules, checkpoints and supporting records; a broader structured-property editor remains outside the current mobile scope.
 
 ### FR-004 — Hierarchy navigation and integrity (P0)
 
-The user shall be able to navigate life areas, subjects/pursuits, activities, and optional tasks through their parent-child hierarchy.
+The user shall be able to navigate exactly three primary levels: life areas, activities and actions.
 
-- The user shall be able to create a subject/pursuit under a life area.
-- The user shall be able to create an activity under a subject/pursuit or directly under a life area.
-- The user shall be able to create optional tasks/actions under an activity.
-- The user shall be able to inspect descendants and navigate back to ancestors.
+- Activities may represent subjects, pursuits, projects or practices, but these are not additional hierarchy levels or alternate UI categories.
+- Actions represent concrete tasks or units of work under an activity.
+- Notes and ideas are supporting records under actions, not additional hierarchy levels.
 - A node shall have at most one primary parent.
 - Parent changes shall validate node types, reject cycles, and preserve a valid hierarchy.
 - The same node shall appear in different views without being duplicated.
 
-**Acceptance:** create a three-level hierarchy; navigate in both directions; move/reparent a node; reject invalid parent types, multiple parents, and cycles; confirm that cross-links do not change hierarchy navigation.
+**Acceptance:** create a life area, activity and action; navigate in both directions; move/reparent a node; reject invalid parent types, multiple parents and cycles; confirm that cross-links do not change hierarchy navigation.
 
-**Reviewed status (updated 2026-12-22):** Implemented and automated-tested at the data layer: shared rules, SQLite triggers (schema 5), repository validation, restore handling, breadcrumbs, child listing and unfiled items (`rules.test.ts`, `hierarchy.sqlite.test.ts`). The item screen provides recursive navigation, breadcrumbs, child filtering, archived toggle and Move; Library filters, paginates and opens items. Screens have no UI tests and are not device-tested. Hierarchy rows already invalid before schema 5 are preserved, not repaired.
+**Reviewed status (updated 2026-12-24):** Three-level normalization, parent-type rules, one-parent constraints and hierarchy triggers are implemented and SQLite-tested. Explore and item pages provide life-area → activity → action navigation; reparenting and cross-links remain separate. Physical-device and large-data acceptance remain open.
 
 ### FR-005 — Typed cross-relationships (P1)
 
-The user shall be able to create, inspect, edit, and remove typed cross-links between nodes.
+The user shall be able to create, inspect, edit and remove typed cross-links between nodes.
 
-- Relationships shall have stable IDs, source, target, type, and optional properties.
-- Incoming and outgoing relationships shall be inspectable from item details.
+- Relationships shall have stable IDs, source, target, type and optional properties.
+- Incoming and outgoing relationships shall be inspectable from Explore and item context.
 - Relationship changes and deletions shall be recorded in append-only history.
-- Relationship editing shall not accidentally mutate primary parentage.
-- The supported vocabulary shall include the product's semantic relationships, including related-to, prerequisite-for, uses, explains, contradicts, inspired-by, derived-from, relevant-to, references, and continues; custom relationship types may be supported.
+- Relationship editing shall not mutate primary parentage.
+- Derived related-item suggestions may be shown when actions in different activities share a non-time, non-money resource type. These suggestions must be distinguishable from explicit user-created graph edges.
+- Temporal proximity alone must never create a conceptual relationship.
 
-**Reviewed status:** Basic create/edit/remove and local change history exist. The graph UI exposes a smaller fixed relationship vocabulary and does not fully enforce the distinction between hierarchy and cross-links.
+**Reviewed status:** Explicit typed cross-links and derived shared-resource suggestions are implemented. SQLite tests cover resource-derived relationships and ensure money use does not create spurious links.
 
 ### FR-006 — Contextual quick capture (P0)
 
@@ -326,42 +326,42 @@ The user shall be able to inspect a month grid and a selected-day agenda contain
 
 ### FR-017 — Global and contextual search (P1)
 
-The user shall be able to search locally across node titles, descriptions, and structured properties.
+The user shall be able to search locally across node titles, descriptions and structured properties.
 
 - Results shall be grouped or filterable by node type.
 - Archived items shall be optionally included.
 - Selecting a result shall expose its details and connected items.
 - Search shall not require a server or network.
-- Contextual search shall support narrowing results to a selected life area, subject/pursuit, or activity.
+- Contextual search shall support narrowing results to a selected life area, activity or action.
 
-**Reviewed status (updated 2026-12-22):** Global local search covers titles, descriptions and properties with archived filtering, hierarchy scoping, and incremental 100-result pages. Item details provide a "Search within this branch" entry point. SQLite integration tests verify pagination beyond the first 100 results without duplicates. Dedicated type-filter controls and richer contextual filters remain unimplemented.
+**Reviewed status (updated 2026-12-24):** Global local search covers titles/descriptions, type filters, archived filtering, hierarchy scope and incremental 100-result pages. Results expose hierarchy breadcrumbs and connected items. Property-specific query filters and physical-device usability remain to be validated.
 
 ### FR-018 — Item detail and contextual resumption (P0)
 
-An item detail screen shall help the user resume an older pursuit.
+An item detail screen shall help the user resume older work.
 
 It shall expose:
-- Description and durable notes.
-- Recent activity/session history.
-- Re-entry note.
-- Current/last tracking state and resume action where appropriate.
-- Next step/checkpoint.
-- Child tasks/actions.
-- Relevant resources and cross-links.
-- Useful chronology and time totals.
+- Recent actual work and session start/end context.
+- Re-entry note and next step.
+- Checkpoints first on action pages.
+- Child activities/actions where applicable.
+- Relevant resources and connection counts.
+- A horizontal chronology of tracked sessions, planned work and unplanned actions.
+- A separate event history rather than raw node-created/node-updated events in Home.
 
-**Reviewed status (updated 2026-12-22):** Partial. Item details expose description, re-entry note, next step, checkpoint/success criterion, last session metadata and an editable per-session context note, recent events, child creation, relationships, hierarchy navigation, task status, task due date, and local resource attachments. A fuller resumption summary and more comprehensive chronological aggregation remain incomplete. Update 2026-12-23: structured checkpoints with completion timestamps are implemented and automated-tested (`checkpoints.sqlite.test.ts`).
+**Reviewed status (updated 2026-12-24):** Item pages expose recent work, start/end/checkpoint context, re-entry note, next step, action checkpoints, planned work, resource totals, connection counts and a horizontal timeline. Actions put checkpoints before secondary details. The contextual timeline is a compact view of sessions, planned items and unplanned actions; it does not reproduce every descendant event, which remains in History.
 
 ### FR-019 — Activity and task management (P1)
 
-Activities shall support optional tasks/actions without forcing every activity into a checklist.
+Activities shall support optional actions without forcing every activity into a checklist.
 
-- Users shall be able to create, edit, complete, reopen where appropriate, and archive tasks.
-- Tasks shall remain connected to their parent activity.
-- Task status shall be distinct from node archival.
-- Activities shall expose notes, checkpoints, next steps, sessions, time totals, and linked resources.
+- Users shall be able to create, edit, complete, reopen where appropriate and archive actions.
+- Actions shall remain connected to their parent activity.
+- Action status shall be distinct from node archival.
+- Activities shall expose recent work, checkpoints where applicable, next steps, sessions, time totals and linked resources.
+- Scheduling an action shall be optional and shall support a date and time.
 
-**Reviewed status (updated 2026-12-22):** Task/action nodes can be created, tracked, reparented, and assigned a separate to-do/in-progress/completed status. Task due dates, priority, estimated effort and assignment to an active person are editable and validated. Library supports atomic bulk status changes across selected tasks/actions; SQLite tests cover rollback, idempotency, assignment validation, date/priority/effort validation and metadata preservation. Bulk reassignment and dependency-aware prioritization remain unimplemented.
+**Reviewed status (updated 2026-12-24):** Actions can be created under activities, scheduled, tracked, completed/reopened and given checkpoints, notes and next-step context. The mobile product has no People assignment workflow. Richer task prioritisation and bulk task management are not part of the current mobile UI.
 
 ### FR-020 — Resource consumption and reporting (P1)
 
@@ -380,17 +380,18 @@ Resources shall represent use/consumption associated with activities and their a
 The user shall be able to inspect the graph as an alternate view of the same records.
 
 - Users shall be able to select a focus node and inspect incoming/outgoing connections.
-- Relationship types shall be visible and editable.
+- Explicit relationship types shall be visible and editable.
+- Derived resource-based suggestions shall remain distinguishable from explicit graph edges.
 - The graph shall support progressive detail and remain usable as the graph grows.
 - The graph shall not replace chronological navigation as the default.
 
-**Reviewed status (updated 2026-12-22):** Partial. The graph now supports the full named relationship vocabulary, type filtering, node search, zoom controls and horizontal panning of the enlarged canvas. It still shows a bounded direct-neighbour overview; multi-hop exploration, clustering and a scalable whole-graph layout remain unimplemented.
+**Reviewed status (updated 2026-12-24):** Explore contains explicit typed relationships and a bounded direct-neighbour graph with search, filtering, pinch zoom and panning. Derived related-item suggestions use shared non-time/non-money resource types. Multi-hop exploration, clustering and large-graph performance remain incomplete.
 
 ### FR-022 — Encrypted backup export (P0)
 
 The user shall be able to export a consistent encrypted snapshot of local data.
 
-- The export shall include all user data required to reconstruct the local database, including nodes, relationships, tracking sessions/segments, corrections, schedules, recurrence, occurrences, reminders, events, change log, and Inbox.
+- The export shall include all user data required to reconstruct the local database, including nodes, relationships, tracking sessions/segments, corrections, schedules, recurrence, occurrences, reminders, events and change log. Legacy Inbox tables may remain in backup compatibility data, but there is no active Inbox workflow.
 - Export shall read a consistent SQLite snapshot.
 - Encryption shall use authenticated encryption and a password-based key derivation function.
 - The passphrase shall not be stored by the app.
@@ -452,7 +453,7 @@ The live SQLite database is stored in the Android app's private storage. The rev
 - Large result sets shall use explicit limits with pagination or continuation rather than silently hiding older records.
 - Graph and timeline queries shall be scoped where practical.
 
-Search and the reusable node workspaces now use local query-aware pagination. Graph node selection and full-graph exploration remain bounded and require additional scale testing.
+Search and history lists use local pagination. The graph remains a bounded direct-neighbour view and requires additional large-network scale testing.
 
 ### NFR-006 — Reliability (P0)
 
@@ -486,7 +487,7 @@ The local database shall persist at least the following logical entities:
 - Reminders and native delivery metadata.
 - Append-only domain events.
 - Local change log/outbox operations.
-- Inbox captures.
+- Legacy Inbox table rows retained only for migration/backup compatibility; no current Inbox workflow.
 - Schema and backup-format version metadata.
 
 A mutation that changes domain state and requires history shall commit the entity mutation, domain event, and change-log operation in one transaction.
