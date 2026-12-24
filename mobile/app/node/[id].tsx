@@ -100,13 +100,14 @@ export default function ItemScreen() {
   const usual = (properties.availability as Availability | undefined) ?? null;
   // Starts from how it repeats now, so only what is changed changes.
   const editSeries = (item: PlannedItem) => void act(async () => {
-    const rule = await db.getFirstAsync<{ frequency: string; interval: number; duration_seconds: number | null; by_weekday_json: string | null }>(
-      "SELECT r.frequency, r.interval, r.duration_seconds, r.by_weekday_json FROM task_occurrences o JOIN recurrence_rules r ON r.id = o.recurrence_rule_id WHERE o.id = ?", item.id);
+    const rule = await db.getFirstAsync<{ frequency: string; interval: number; duration_seconds: number | null; by_weekday_json: string | null; reminder_offset_seconds: number | null }>(
+      "SELECT r.frequency, r.interval, r.duration_seconds, r.by_weekday_json, r.reminder_offset_seconds FROM task_occurrences o JOIN recurrence_rules r ON r.id = o.recurrence_rule_id WHERE o.id = ?", item.id);
     if (!rule) throw new Error("That repeating plan no longer exists.");
     setSeries({
       occurrenceId: item.id, at: item.at, repeat: rule.frequency === "custom" ? "weekly" : rule.frequency as Series["repeat"],
       interval: rule.interval, minutes: Math.round((rule.duration_seconds ?? 3600) / 60),
       weekdays: rule.by_weekday_json ? JSON.parse(rule.by_weekday_json) as number[] : [],
+      reminderOffsetSeconds: rule.reminder_offset_seconds,
     });
     setSheet("schedule");
   });
