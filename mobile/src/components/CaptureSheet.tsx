@@ -3,19 +3,25 @@ import { Text, View } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
 
 import { quickCapture, type CaptureKind } from "../db/capture";
+import { LogResourceSheet } from "./LogResourceSheet";
 import { Button, Chip, Input, Sheet, ui } from "./ui";
 
-const KINDS: Array<[CaptureKind, string]> = [["note", "Note"], ["action", "Action"], ["idea", "Idea or link"]];
+type CaptureChoice = CaptureKind | "resource";
+const KINDS: Array<[CaptureChoice, string]> = [["note", "Note"], ["action", "Action"], ["idea", "Idea or link"], ["resource", "Resource"]];
 
 /** Quick capture. `place` names where it will be filed. */
 export function CaptureSheet({ visible, contextId, place, onClose, onSaved }: {
   visible: boolean; contextId?: string | null; place?: string; onClose: () => void; onSaved: () => void;
 }) {
   const db = useSQLiteContext();
-  const [kind, setKind] = useState<CaptureKind>("note");
+  const [kind, setKind] = useState<CaptureChoice>("note");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  if (kind === "resource") {
+    return <LogResourceSheet visible={visible} contextId={contextId} onClose={onClose} onSaved={onSaved} />;
+  }
 
   const save = async () => {
     try {
