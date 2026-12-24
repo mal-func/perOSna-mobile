@@ -8,11 +8,11 @@ import { CaptureSheet } from "../../src/components/CaptureSheet";
 import { PlannedRow } from "../../src/components/Planned";
 import { SessionCard } from "../../src/components/Sessions";
 import { Chip, color, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
-import { mostActiveAreas, pickUp } from "../../src/db/insights";
+import { homePlanSections, mostActiveAreas, pickUp } from "../../src/db/insights";
 import { materializeUpcoming } from "../../src/db/plan";
 import { formatAmount, TIME } from "../../src/db/resources";
 import { listCurrentSessions } from "../../src/db/repository";
-import { loadTree, plannedEnd, plannedItems, recentWork } from "../../src/db/views";
+import { loadTree, plannedItems, recentWork } from "../../src/db/views";
 
 export default function HomeScreen() {
   const db = useSQLiteContext();
@@ -22,13 +22,13 @@ export default function HomeScreen() {
     await materializeUpcoming(db);
     const tree = await loadTree(db);
     const sessions = await listCurrentSessions(db);
-    const planned = (await plannedItems(db, tree, null)).filter((item) => item.status !== "completed");
+    const planned = await plannedItems(db, tree, null);
+    const planSections = homePlanSections(planned);
     const running = new Set(sessions.map((session) => session.nodeId));
     return {
       tree, sessions,
-      // Anything missed in the last week stays visible until it is dealt with.
-      overdue: planned.filter((item) => plannedEnd(item) < Date.now() && plannedEnd(item) > Date.now() - 7 * 86_400_000).slice(-3),
-      upcoming: planned.filter((item) => plannedEnd(item) >= Date.now() && !(item.period && Date.parse(item.at) < Date.now())).slice(0, 4),
+      overdue: planSections.overdue,
+      upcoming: planSections.upcoming,
       suggestions: await pickUp(db, tree),
       active: await mostActiveAreas(db, tree),
       recent: (await recentWork(db, tree, null, 10)).filter((item) => !running.has(item.nodeId)).slice(0, 6),
