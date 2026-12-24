@@ -9,6 +9,16 @@ import {
 import { cancelOccurrenceReminder, cancelScheduleReminder, reconcileScheduledReminders, scheduleLocalScheduleReminder } from "../notifications";
 
 export type Repeat = "none" | "daily" | "weekly" | "monthly";
+
+export type ReminderChoice = number | null | "custom";
+
+/** Maps a persisted recurrence reminder offset back to the editor's choices. */
+export function reminderChoiceFromOffset(offsetSeconds: number | null | undefined): ReminderChoice {
+  if (offsetSeconds === undefined) return 0;
+  if (offsetSeconds === null) return null;
+  const minutes = offsetSeconds / 60;
+  return [0, 10, 60, 1440].includes(minutes) ? minutes : "custom";
+}
 export interface PlanInput {
   nodeId: string; title: string; start: Date; durationMinutes: number; repeat: Repeat;
   /** Minutes before the start, or null for no reminder. */
