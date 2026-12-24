@@ -49,7 +49,7 @@ export default function ResourcesScreen() {
         <Section title={`By ${childName}`} />
         {rows.map((row) => {
           const value = row.usage[typeId] ?? 0;
-          return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`${row.title}, ${amount(typeId, value)}`} onPress={() => setScope(row.id)} style={{ gap: 4, paddingVertical: 4 }}>
+          return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`${row.title}, ${amount(typeId, value)}`} disabled={row.type === "uncategorised"} onPress={row.type === "uncategorised" ? undefined : () => setScope(row.id)} style={{ gap: 4, paddingVertical: 4 }}>
             <View style={ui.header}>
               <Text style={[ui.text, { flex: 1 }]}>{row.title} ›</Text>
               <Text style={ui.muted}>{amount(typeId, value)}</Text>
@@ -65,9 +65,12 @@ export default function ResourcesScreen() {
       <Section title="Logged" />
       {report.entries.slice(0, 50).map((entry) => {
         const type = types.find((item) => item.id === entry.resource_type_id);
+        const entryNode = tree.get(entry.node_id);
+        const removedAncestor = [...pathOf(tree, entry.node_id), ...(entryNode ? [entryNode] : [])].find((item) => item.status === "deleted");
+        const context = removedAncestor ? `Uncategorised · removed ${removedAncestor.type.replace(/_/g, " ")}: ${removedAncestor.title}` : entryNode?.title;
         return <Row key={entry.id} title={`${type?.name ?? "Resource"}: ${amount(entry.resource_type_id, entry.amount)}`}
-          meta={[when(entry.occurred_at), tree.get(entry.node_id)?.title, entry.note].filter(Boolean).join(" · ")}
-          onPress={() => router.push(`/node/${entry.node_id}`)}
+          meta={[when(entry.occurred_at), context, entry.note].filter(Boolean).join(" · ")}
+          onPress={entryNode?.status === "deleted" ? undefined : () => router.push(`/node/${entry.node_id}`)}
           right={<Chip label="Remove" onPress={() => Alert.alert("Remove this entry?", undefined, [
             { text: "Keep", style: "cancel" },
             { text: "Remove", style: "destructive", onPress: () => void act(() => removeResourceEntry(db, entry.id)) },
