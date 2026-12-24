@@ -99,6 +99,86 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
       for (const source of rows) {
         if (Object.keys(source).some((key) => !allowed.has(key))) throw new Error(`Unknown column in ${table}.`);
         const row = remapOccurrence(source, occurrenceIds);
+
+        // Deletion is a tombstone: when a backup carries it, it must also
+        // remove an already-present local copy from active views.
+        if (table === "memory_nodes") {
+          const existing = await transaction.getFirstAsync<{ status: string; title: string; properties_json: string }>(
+            "SELECT status, title, properties_json FROM memory_nodes WHERE id = ?", row.id ?? null,
+          );
+          if (existing && row.status === "deleted") {
+            let incomingProperties: Record<string, unknown> = {};
+            let localProperties: Record<string, unknown> = {};
+            try { incomingProperties = JSON.parse(String(row.properties_json ?? "{}")) as Record<string, unknown>; } catch { /* preserve local metadata */ }
+            try { localProperties = JSON.parse(existing.properties_json) as Record<string, unknown>; } catch { /* preserve local metadata */ }
+            if (incomingProperties.starterCategory === true && localProperties.starterCategory === true) {
+              await transaction.runAsync(
+                "UPDATE memory_nodes SET title = ?, description = ?, properties_json = ?, status = 'deleted', updated_at = ? WHERE id = ?",
+                row.title ?? existing.title, row.description ?? null, row.properties_json ?? existing.properties_json,
+                row.updated_at ?? new Date().toISOString(), row.id!,
+              );
+            } else {
+              await transaction.runAsync(
+                "UPDATE memory_nodes SET status = 'deleted', updated_at = ? WHERE id = ?",
+                row.updated_at ?? new Date().toISOString(), row.id!,
+              );
+            }
+            skipped += 1;
+            continue;
+          }
+          if (existing && row.status === "archived" && existing.status === "active") {
+            await transaction.runAsync(
+              "UPDATE memory_nodes SET status = 'archived', updated_at = ? WHERE id = ?",
+              row.updated_at ?? new Date().toISOString(), row.id!,
+            );
+            skipped += 1;
+            continue;
+          }
+          if (existing && existing.status !== "deleted") {
+            let incomingProperties: Record<string, unknown> = {};
+            let localProperties: Record<string, unknown> = {};
+            try { incomingProperties = JSON.parse(String(row.properties_json ?? "{}")) as Record<string, unknown>; } catch { /* ignore malformed optional metadata */ }
+            try { localProperties = JSON.parse(existing.properties_json) as Record<string, unknown>; } catch { /* ignore malformed optional metadata */ }
+            if (incomingProperties.starterCategory === true && localProperties.starterCategory === true
+              && existing.title === localProperties.starterCategorySeedTitle) {
+              await transaction.runAsync(
+                "UPDATE memory_nodes SET title = ?, description = ?, properties_json = ?, updated_at = ? WHERE id = ?",
+                row.title ?? existing.title, row.description ?? null, row.properties_json ?? existing.properties_json,
+                row.updated_at ?? new Date().toISOString(), row.id!,
+              );
+              skipped += 1;
+              continue;
+            }
+          }
+        }
+        if (table === "planning_schedules" && row.status === "cancelled") {
+          const existing = await transaction.getFirstAsync<{ status: string }>("SELECT status FROM planning_schedules WHERE id = ?", row.id ?? null);
+          if (existing?.status === "active") {
+            await transaction.runAsync("UPDATE planning_schedules SET status = 'cancelled', updated_at = ? WHERE id = ?", row.updated_at ?? new Date().toISOString(), row.id!);
+            skipped += 1; continue;
+          }
+        }
+        if (table === "recurrence_rules" && row.status === "ended") {
+          const existing = await transaction.getFirstAsync<{ status: string }>("SELECT status FROM recurrence_rules WHERE id = ?", row.id ?? null);
+          if (existing && (existing.status === "active" || existing.status === "paused")) {
+            await transaction.runAsync("UPDATE recurrence_rules SET status = 'ended', updated_at = ? WHERE id = ?", row.updated_at ?? new Date().toISOString(), row.id!);
+            skipped += 1; continue;
+          }
+        }
+        if (table === "task_occurrences" && row.status === "dismissed") {
+          const existing = await transaction.getFirstAsync<{ status: string }>("SELECT status FROM task_occurrences WHERE id = ?", row.id ?? null);
+          if (existing && ["pending", "in_progress", "overdue"].includes(existing.status)) {
+            await transaction.runAsync("UPDATE task_occurrences SET status = 'dismissed', updated_at = ? WHERE id = ?", row.updated_at ?? new Date().toISOString(), row.id!);
+            skipped += 1; continue;
+          }
+        }
+        if (table === "reminders" && row.status === "cancelled") {
+          const existing = await transaction.getFirstAsync<{ status: string }>("SELECT status FROM reminders WHERE id = ?", row.id ?? null);
+          if (existing && ["scheduled", "due", "snoozed", "failed"].includes(existing.status)) {
+            await transaction.runAsync("UPDATE reminders SET status = 'cancelled', updated_at = ? WHERE id = ?", row.updated_at ?? new Date().toISOString(), row.id!);
+            skipped += 1; continue;
+          }
+        }
         if (table === "resource_types") {
           const twin = await transaction.getFirstAsync<{ id: string }>(
             "SELECT id FROM resource_types WHERE name = ? AND id <> ?", row.name ?? null, row.id ?? null,
