@@ -15,9 +15,9 @@ const timestamp = () => new Date().toISOString();
 
 export async function insertNode(
   db: SQLiteDatabase,
-  input: { nodeType: string; title: string; parentId?: string | null; description?: string | null; properties?: Record<string, unknown> },
+  input: { id?: string; nodeType: string; title: string; parentId?: string | null; description?: string | null; properties?: Record<string, unknown> },
 ): Promise<string> {
-  const id = randomUUID();
+  const id = input.id ?? randomUUID();
   const at = timestamp();
   await db.runAsync(
     `INSERT INTO memory_nodes (id, node_type, title, description, properties_json, status, created_at, updated_at)
@@ -214,13 +214,13 @@ async function recordPeople(db: SQLiteDatabase): Promise<void> {
 
 /** Starter categories are inserted once, only when the database has no life areas. */
 export const DEFAULT_LIFE_AREAS = [
-  { title: "Research", description: "Reading, experiments, analysis and academic writing." },
-  { title: "Career", description: "Employment, professional work and career development." },
-  { title: "Health", description: "Physical health, sleep and general wellbeing." },
-  { title: "Personal", description: "Personal development and everyday life." },
-  { title: "Music", description: "Music practice, listening and creative work." },
-  { title: "Fitness", description: "Exercise, sports and physical training." },
-  { title: "Finance", description: "Income, spending, savings and financial administration." },
+  { id: "00000000-0000-5000-8000-000000000001", title: "Research", description: "Reading, experiments, analysis and academic writing." },
+  { id: "00000000-0000-5000-8000-000000000002", title: "Career", description: "Employment, professional work and career development." },
+  { id: "00000000-0000-5000-8000-000000000003", title: "Health", description: "Physical health, sleep and general wellbeing." },
+  { id: "00000000-0000-5000-8000-000000000004", title: "Personal", description: "Personal development and everyday life." },
+  { id: "00000000-0000-5000-8000-000000000005", title: "Music", description: "Music practice, listening and creative work." },
+  { id: "00000000-0000-5000-8000-000000000006", title: "Fitness", description: "Exercise, sports and physical training." },
+  { id: "00000000-0000-5000-8000-000000000007", title: "Finance", description: "Income, spending, savings and financial administration." },
 ] as const;
 
 export async function seedDefaultLifeAreas(db: SQLiteDatabase): Promise<boolean> {
@@ -229,7 +229,7 @@ export async function seedDefaultLifeAreas(db: SQLiteDatabase): Promise<boolean>
   const existing = await db.getFirstAsync<{ count: number }>("SELECT COUNT(*) AS count FROM memory_nodes WHERE node_type = 'life_area' AND properties_json NOT LIKE '%placeholder%'");
   if (!existing?.count) {
     for (const area of DEFAULT_LIFE_AREAS) {
-      await insertNode(db, { nodeType: "life_area", title: area.title, description: area.description, properties: { starterCategory: true } });
+      await insertNode(db, { id: area.id, nodeType: "life_area", title: area.title, description: area.description, properties: { starterCategory: true } });
     }
   }
   await db.runAsync("INSERT OR REPLACE INTO sync_metadata (key, value, updated_at) VALUES ('starter_life_areas_seeded', '1', ?)", timestamp());
