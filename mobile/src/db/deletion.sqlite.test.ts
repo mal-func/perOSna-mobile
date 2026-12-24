@@ -10,7 +10,7 @@ vi.mock("../notifications", () => ({
   scheduleLocalScheduleReminder: vi.fn(async () => "scheduled"),
 }));
 
-import { createLocalRecurrenceRule, createLocalSchedule, createNode, deleteNode, getTrackingMetricsForRange, listSessionsInRange, startLocalSession, transitionLocalSession } from "./repository";
+import { createLocalRecurrenceRule, createLocalSchedule, createNode, createRelationship, deleteNode, getTrackingMetricsForRange, listNodeRelationships, listSessionsInRange, startLocalSession, transitionLocalSession } from "./repository";
 import { DEFAULT_LIFE_AREAS, ensureAction, seedDefaultLifeAreas } from "./threeLevels";
 import { addResourceType, logResource, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
@@ -64,6 +64,7 @@ describe("deleting hierarchy categories", () => {
     const siblingArea = await createNode(db, { title: "Health", nodeType: "life_area" });
     const siblingActivity = await createNode(db, { title: "Running", nodeType: "activity", parentId: siblingArea });
     const siblingAction = await createNode(db, { title: "Jog", nodeType: "action", parentId: siblingActivity });
+    await createRelationship(db, { sourceId: siblingAction, targetId: action, relationshipType: "related to" });
 
     const bookResource = await addResourceType(db, "Books", "items");
     await logResource(db, { contextId: action, typeId: bookResource, amount: 2 });
@@ -109,6 +110,8 @@ describe("deleting hierarchy categories", () => {
     expect(statuses.every((row) => row.status === "deleted")).toBe(true);
     expect((await db.getFirstAsync<{ status: string }>("SELECT status FROM memory_nodes WHERE id = ?", siblingArea))?.status).toBe("active");
     expect((await db.getFirstAsync<{ status: string }>("SELECT status FROM memory_nodes WHERE id = ?", siblingAction))?.status).toBe("active");
+    expect(await listNodeRelationships(db, siblingAction)).toEqual([]);
+    await expect(createRelationship(db, { sourceId: siblingAction, targetId: action, relationshipType: "related to" })).rejects.toThrow("Both relationship endpoints must exist.");
 
     expect((await db.getFirstAsync<{ status: string }>("SELECT status FROM planning_schedules WHERE id = ?", scheduleId))?.status).toBe("cancelled");
     expect((await db.getFirstAsync<{ status: string }>("SELECT status FROM recurrence_rules WHERE id = ?", ruleId))?.status).toBe("ended");
