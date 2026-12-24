@@ -11,7 +11,7 @@ vi.mock("../notifications", () => ({
 }));
 
 import { createLocalRecurrenceRule, createLocalSchedule, createNode, deleteNode, getTrackingMetricsForRange, listSessionsInRange, startLocalSession, transitionLocalSession } from "./repository";
-import { DEFAULT_LIFE_AREAS, seedDefaultLifeAreas } from "./threeLevels";
+import { DEFAULT_LIFE_AREAS, ensureAction, seedDefaultLifeAreas } from "./threeLevels";
 import { addResourceType, logResource, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
 import { childrenOf, loadTree } from "./views";
@@ -30,6 +30,17 @@ describe("starter life areas", () => {
     expect(await seedDefaultLifeAreas(db)).toBe(false);
     expect(await db.getFirstAsync<{ count: number }>("SELECT COUNT(*) AS count FROM memory_nodes WHERE node_type = 'life_area'"))
       .toEqual({ count: DEFAULT_LIFE_AREAS.length });
+  });
+
+  it("still seeds starter categories when an existing install only has the Uncategorised placeholder", async () => {
+    const adapter = await testDatabase(9);
+    const db = adapter.asExpoDatabase();
+    await ensureAction(db);
+    await db.execAsync(MIGRATION_10);
+    expect(await seedDefaultLifeAreas(db)).toBe(true);
+    const areas = await db.getAllAsync<{ title: string }>("SELECT title FROM memory_nodes WHERE node_type = 'life_area'");
+    expect(areas.map((item) => item.title)).toContain("Uncategorised");
+    for (const starter of DEFAULT_LIFE_AREAS) expect(areas.map((item) => item.title)).toContain(starter.title);
   });
 
   it("does not add starter categories to an existing database with user-created life areas", async () => {
