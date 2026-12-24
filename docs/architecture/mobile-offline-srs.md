@@ -444,6 +444,7 @@ Users shall be able to delete a life area, activity or action.
 - Historical sessions retain their original node reference for auditability, but their elapsed intervals are no longer attributed to the removed category. Count those intervals as Uncategorised time in tracking metrics and the global timeline.
 - The timeline shall show the Uncategorised lane and identify the removed category (life area, activity or action) responsible for the historical interval.
 - Resource consumption attached to deleted descendants shall remain in aggregate totals and appear under an Uncategorised (removed categories) row.
+- Starter life areas shall use stable identifiers across installations so backup restore does not duplicate them. A restored deletion tombstone shall keep the corresponding starter category and its descendants removed.
 - Active sessions may continue, but Home shall identify them as Uncategorised and must not navigate to a deleted item.
 
 **Reviewed status (2026-12-24):** Implemented with schema v10 starter-category seeding, subtree soft deletion, planning/reminder cancellation, preserved historical rows, unclassified timeline metrics and resource-report aggregation. Automated SQLite regression tests cover seeding, deletion cascades, preserved sessions, unclassified time and resource totals. Physical-device confirmation remains open.
@@ -565,7 +566,7 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 17. **Backup failure cases:** wrong passphrase, tampered file, malformed payload, duplicate data, interrupted restore, and oversized file.
 18. **No-network regression:** repeat core workflows with airplane mode enabled and confirm no network/authentication error is surfaced.
 19. **Release build:** create a signed Android release, install/update it, and verify database migration and backup compatibility.
-20. **Starter categories and deletion:** verify first-run defaults, no duplicate reseeding after deletion, deleting an activity/life area cascades to descendants, future schedules/reminders stop, and historical time/resources remain available as Uncategorised with the removed category identified.
+20. **Starter categories and deletion:** verify first-run defaults, no duplicate reseeding after deletion, deleting an activity/life area cascades to descendants, future schedules/reminders stop, historical time/resources remain available as Uncategorised with the removed category identified, and restoring an encrypted backup to a fresh install preserves deletion tombstones without duplicating starter areas.
 
 ## 11. Implementation traceability at current branch review
 
