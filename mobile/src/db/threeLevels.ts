@@ -229,7 +229,7 @@ export async function seedDefaultLifeAreas(db: SQLiteDatabase): Promise<boolean>
   const existing = await db.getFirstAsync<{ count: number }>("SELECT COUNT(*) AS count FROM memory_nodes WHERE node_type = 'life_area' AND properties_json NOT LIKE '%placeholder%'");
   if (!existing?.count) {
     for (const area of DEFAULT_LIFE_AREAS) {
-      await insertNode(db, { id: area.id, nodeType: "life_area", title: area.title, description: area.description, properties: { starterCategory: true } });
+      await insertNode(db, { id: area.id, nodeType: "life_area", title: area.title, description: area.description, properties: { starterCategory: true, starterCategorySeedTitle: area.title } });
     }
   }
   await db.runAsync("INSERT OR REPLACE INTO sync_metadata (key, value, updated_at) VALUES ('starter_life_areas_seeded', '1', ?)", timestamp());
