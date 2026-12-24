@@ -17,7 +17,7 @@ import { createNode, listLocalRecurrenceRules, setAvailability, startLocalSessio
 import { addResourceType, logResource, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
 import { applyThreeLevels } from "./threeLevels";
-import { containedWith, isDormant, itemTimeline, loadTree, pathLabel, plannedItems, recentWork, sharedRelations } from "./views";
+import { containedWith, isDormant, itemTimeline, lastWorkedByNode, loadTree, pathLabel, plannedItems, recentWork, sharedRelations } from "./views";
 
 async function world() {
   const adapter = await testDatabase();
@@ -178,6 +178,23 @@ describe("home suggestions and dormancy", () => {
     expect((await mostActiveAreas(db, tree, later)).map((item) => item.id)).toEqual([area]);
     expect(isDormant(tree, running, new Map())).toBe(false);
     expect(isDormant(tree, running, new Map(), Date.now() + 40 * 86_400_000)).toBe(true);
+  });
+
+  it("ages paused work from the pause time rather than the original session start", async () => {
+    const { db, running, jog } = await world();
+    const now = Date.now();
+    const oldStart = new Date(now - 3 * 86_400_000).toISOString();
+    const pausedAt = new Date(now - 10 * 60_000).toISOString();
+    const session = await startLocalSession(db, { nodeId: jog, title: "Jog", mode: "focus" });
+    await db.runAsync("UPDATE tracking_sessions SET started_at = ?, current_state_since = ? WHERE id = ?", oldStart, oldStart, session);
+    await db.runAsync("UPDATE tracking_session_segments SET started_at = ? WHERE session_id = ?", oldStart, session);
+    await transitionLocalSession(db, session, { action: "pause", at: pausedAt });
+
+    const tree = await loadTree(db);
+    expect((await lastWorkedByNode(db)).get(jog)).toBe(pausedAt);
+    expect(await pickUp(db, tree, now)).toEqual([]);
+    expect(await pickUp(db, tree, now + 2 * 86_400_000)).toEqual([{ nodeId: jog, title: "Jog", reason: "Paused" }]);
+    expect(isDormant(tree, running, await lastWorkedByNode(db), now + 20 * 86_400_000)).toBe(false);
   });
 
   it("stores usual times on activities only", async () => {
