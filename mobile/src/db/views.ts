@@ -215,16 +215,14 @@ export async function loggedRelations(db: SQLiteDatabase, tree: Tree, id: string
 }
 
 /**
- * Actions or activities related because their actions share a person or a
- * resource. Money and time are left out: they would relate nearly everything.
+ * Actions or activities related because their actions use the same resource type.
+ * Time and money are excluded because they would relate nearly everything.
  */
 export async function sharedRelations(db: SQLiteDatabase, tree: Tree, id: string): Promise<Related[]> {
   const node = tree.get(id);
   if (!node || (node.type !== "action" && node.type !== "activity")) return [];
   const rows = await db.getAllAsync<{ node_id: string; thing: string; name: string }>(
-    `SELECT a.node_id, p.id AS thing, p.name FROM action_people a JOIN people p ON p.id = a.person_id WHERE a.removed_at IS NULL
-     UNION
-     SELECT e.node_id, t.id, t.name FROM resource_entries e JOIN resource_types t ON t.id = e.resource_type_id
+    `SELECT e.node_id, t.id AS thing, t.name FROM resource_entries e JOIN resource_types t ON t.id = e.resource_type_id
       WHERE e.removed_at IS NULL AND t.id <> 'resource-money'`,
   );
   const groupOf = (nodeId: string) => (node.type === "action" ? nodeId : tree.get(nodeId)?.parentId ?? "");
