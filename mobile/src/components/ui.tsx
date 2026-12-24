@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
@@ -44,7 +44,7 @@ export function Screen({ title, subtitle, back, right, children, floating }: {
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: color.bg }}>
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: color.bg }}>
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 18, paddingTop: insets.top + 14, paddingBottom: floating ? 96 : insets.bottom + 32, gap: 12 }}>
         {back ? <Pressable accessibilityRole="button" hitSlop={10} onPress={back}><Text style={ui.link}>‹ Back</Text></Pressable> : null}
         {title ? <View style={ui.header}>
@@ -65,7 +65,7 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <KeyboardAvoidingView behavior="padding" style={ui.backdrop}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={ui.backdrop}>
         <Pressable style={{ flex: 1 }} accessibilityLabel="Close" onPress={onClose} />
         <View style={[ui.sheet, { paddingBottom: insets.bottom + 14, maxHeight: "85%" }]}>
           <View style={ui.header}>
