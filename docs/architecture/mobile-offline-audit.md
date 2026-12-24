@@ -42,7 +42,7 @@ Additional regression tests added in this review cover:
 - Paused-session re-entry age using the pause time rather than the original start.
 - Home recent-work data retaining the action and completion timestamp.
 - Android keyboard-safe checkpoint entry, Home recent-work navigation and resource quick capture (Maestro emulator scenario).
-- Starter category one-time seeding, no reseeding after deletion, subtree deletion, cancellation of future planning/reminders, retained sessions, Uncategorised time and resource aggregation.
+- Starter category one-time seeding, no reseeding after deletion, subtree deletion, cancellation of future planning/reminders, retained sessions, Uncategorised time/resource aggregation, and fresh-install backup restore without duplicate starter areas or lost deletion tombstones.
 
 ## Implemented product requirements
 
