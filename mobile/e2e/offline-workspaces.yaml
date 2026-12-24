@@ -12,7 +12,7 @@ appId: com.malfun.perosna
 - tapOn: "Add a checkpoint, then press done"
 - inputText: "Keyboard checkpoint"
 - pressKey: ENTER
-- assertVisible: "Keyboard checkpoint"
+- assertVisible: "☐ Keyboard checkpoint"
 - back
 # Quick capture must also allow resource use, filed under the default action.
 - tapOn: "Capture"
