@@ -42,7 +42,7 @@ export function Checkpoints({ nodeId, archived }: { nodeId: string; archived: bo
         </View>
       ))}
       {!items.length ? <Text style={styles.meta}>No checkpoints yet.</Text> : null}
-      {!archived ? <TextInput value={title} onChangeText={setTitle} placeholder="Add a checkpoint, then press done" placeholderTextColor="#77757D" style={styles.input} returnKeyType="done"
+      {!archived ? <TextInput value={title} onChangeText={setTitle} placeholder="Add a checkpoint, then press done" placeholderTextColor="#857A6B" style={styles.input} returnKeyType="done"
         onSubmitEditing={() => { if (title.trim()) void act(async () => { await addCheckpoint(db, nodeId, title); setTitle(""); }); }} /> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
@@ -50,12 +50,12 @@ export function Checkpoints({ nodeId, archived }: { nodeId: string; archived: bo
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: "#1C1B21", borderColor: "#34323A", borderWidth: 1, borderRadius: 15, padding: 14, gap: 9 },
-  title: { color: "#EAE5DC", fontSize: 15, fontWeight: "700" },
+  card: { backgroundColor: "#1E1A16", borderColor: "#3A322A", borderWidth: 1, borderRadius: 15, padding: 14, gap: 9 },
+  title: { color: "#E9E0D0", fontSize: 15, fontWeight: "700" },
   row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 },
   check: { flex: 1 },
-  body: { color: "#F4F1EA", fontSize: 13 },
-  meta: { color: "#96939B", fontSize: 11, lineHeight: 17 },
-  input: { color: "#F4F1EA", backgroundColor: "#151419", borderWidth: 1, borderColor: "#39363F", borderRadius: 9, paddingHorizontal: 11, minHeight: 44, fontSize: 12 },
-  error: { color: "#E7A19A", fontSize: 11 },
+  body: { color: "#F3ECDF", fontSize: 13 },
+  meta: { color: "#9F9484", fontSize: 11, lineHeight: 17 },
+  input: { color: "#F3ECDF", backgroundColor: "#191511", borderWidth: 1, borderColor: "#3F362D", borderRadius: 9, paddingHorizontal: 11, minHeight: 44, fontSize: 12 },
+  error: { color: "#D08A6E", fontSize: 11 },
 });

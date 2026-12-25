@@ -17,17 +17,17 @@ import { ScheduleSheet, type Series } from "../../src/components/ScheduleSheet";
 import { UsualTimes, windowLabel } from "../../src/components/UsualTimes";
 import { SessionCard } from "../../src/components/Sessions";
 import { TimeAxis } from "../../src/components/TimeAxis";
-import { AddRow, Button, Card, Chip, Collapsible, color, Input, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
-import { adherence } from "../../src/db/insights";
+import { AddRow, AREA_ACCENTS, Button, Card, Chip, Collapsible, color, Input, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
+import { adherence, returnCandidates } from "../../src/db/insights";
 import { reconcileScheduledReminders } from "../../src/notifications";
 import { materializeUpcoming, stopRepeating } from "../../src/db/plan";
 import {
   archiveNode, createNode, deleteNode, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, updateNode,
-  type Availability,
+  type Availability, setAccent,
 } from "../../src/db/repository";
 import { formatAmount, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
 import {
-  allSessions, childrenOf, containedWith, history, isDormant, lastWorkedByNode, loadTree, loggedRelations, plannedItems, recentWork, sharedRelations, subtree,
+  allSessions, childrenOf, containedWith, history, isDormant, lastWorkedByNode, loadTree, loggedRelations, pathOf, plannedItems, recentWork, sharedRelations, subtree,
   type PlannedItem,
 } from "../../src/db/views";
 
@@ -68,6 +68,9 @@ export default function ItemScreen() {
     return {
       node, tree, properties, parentUsual, description: record?.description ?? "", connections: connections.size,
       sessions: (await listCurrentSessions(db)).filter((session) => session.nodeId === id),
+      saved: (await returnCandidates(db, tree, Date.now(), 1000)).find((item) => scope.has(item.nodeId) && (item.nextStep || item.checkpoint)) ?? null,
+      items: await db.getAllAsync<{ id: string; name: string; node_id: string }>(
+        "SELECT i.id, i.name, a.node_id FROM item_action_links a JOIN items i ON i.id = a.item_id WHERE a.removed_at IS NULL ORDER BY i.name"),
       recent: await recentWork(db, tree, scope, 5),
       planned: (await plannedItems(db, tree, new Set([id]))).filter((item) => item.status !== "completed").slice(0, 4),
       report: await resourceReport(db, tree, id),
@@ -97,6 +100,9 @@ export default function ItemScreen() {
   const allActions = [...subtree(tree, id)].map((item) => tree.get(item)!).filter((item) => item.type === "action" && item.id !== id);
   const resources = Object.entries(data.report.total).filter(([, amount]) => amount > 0)
     .map(([typeId, amount]) => formatAmount(data.types.find((type) => type.id === typeId), typeId, amount));
+  const chain = [...pathOf(tree, id), node];
+  const accent = chain.find((item) => item.accent)?.accent ?? color.accent;
+  const usedItems = [...new Map(data.items.filter((item) => subtree(tree, id).has(item.node_id)).map((item) => [item.id, item])).values()];
   const whereLeft = left ?? { reentryNote: text("reentryNote"), nextStep: text("nextStep") };
   const usual = (properties.availability as Availability | undefined) ?? null;
   // Starts from how it repeats now, so only what is changed changes.
@@ -115,7 +121,7 @@ export default function ItemScreen() {
   const start = (mode: "focus" | "background") => void act(() => startLocalSession(db, { nodeId: id, title: node.title, mode }));
 
   return (
-    <Screen back={() => router.back()} title={node.title} subtitle={`${typeLabel(level)}${data.dormant.has(id) && (properties.lifecycle ?? "ongoing") === "ongoing" ? " · dormant" : ""}${archived ? " · archived" : ""}`}
+    <Screen back={() => router.back()} title={node.title} eyebrow={typeLabel(level).toLocaleUpperCase()} accent={accent} subtitle={[data.dormant.has(id) && (properties.lifecycle ?? "ongoing") === "ongoing" ? "Dormant" : "", archived ? "Archived" : ""].filter(Boolean).join(" · ") || undefined}
       floating={!archived && childType ? <Pressable accessibilityRole="button" accessibilityLabel="Quick capture" onPress={() => setSheet("capture")}
         style={[ui.button, { position: "absolute", right: 18, bottom: insets.bottom + 16, flexDirection: "row", gap: 6, borderRadius: 26, minHeight: 52 }]}>
         <Ionicons name="add" size={20} color={color.onAccent} /><Text style={ui.buttonText}>Capture</Text>
@@ -130,46 +136,66 @@ export default function ItemScreen() {
           <Chip key={state} label={label} selected={(properties.lifecycle ?? "ongoing") === state} onPress={() => void act(() => setLifecycle(db, id, state))} />)}
       </View> : null}
 
-      {/* Most important first: where things stand. */}
+      {/* Each level leads with what it is for. */}
       {level === "action" ? <>
-        <Checkpoints nodeId={id} archived={archived} />
         {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
         {!archived ? <View style={ui.row}>
           {!data.sessions.length ? <><Button label="Start" onPress={() => start("focus")} /><Button subtle label="In background" onPress={() => start("background")} /></> : null}
           <Button subtle label={node.done ? "✓ Done" : "Mark done"} onPress={() => void act(() => setTaskStatus(db, id, node.done ? "todo" : "completed"))} />
-          <Button subtle label="Schedule" onPress={() => setSheet("schedule")} />
         </View> : null}
-        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
-        {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
-      </> : childType ? <>
-        <Section title={level === "life_area" ? "Recent activity" : "Recent actions"} />
-        {data.recent.slice(0, 3).map((item) => <Row key={item.sessionId} title={item.title} onPress={() => router.push(`/node/${item.nodeId}`)}
-          meta={`${when(item.startedAt)} · ${item.status}${item.checkpoint ? `\nLast checkpoint: ${item.checkpoint}` : ""}`} />)}
-        {!data.recent.length ? <Text style={ui.muted}>No work recorded here yet.</Text> : null}
-
-        {!archived ? <AddRow placeholder={`New ${childType}`} onAdd={(title) => act(() => createNode(db, { title, nodeType: childType, parentId: id }))} /> : null}
-        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
-        {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
-        {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child) => <Row key={child.id}
-          title={`${child.done ? "✓ " : ""}${child.title}`} onPress={() => router.push(`/node/${child.id}`)}
-          meta={[data.dormant.has(child.id) ? "Dormant" : "", lastSeen.has(child.id) ? `Last started ${when(lastSeen.get(child.id)!)}` : ""].filter(Boolean).join(" · ") || null} />)}
-      </> : <>
-        {draft ? null : <Card><Text style={ui.text}>{data.description || "No details yet."}</Text></Card>}
-        <Attachments nodeId={id} archived={archived} />
-      </>}
-
-      {level === "action" ? <>
-        <ItemsCard nodeId={id} archived={archived} />
-        <Involved nodeId={id} archived={archived} />
-        <Section title="Notes and ideas" />
-        {!archived ? <AddRow placeholder="New note" onAdd={(title) => act(() => createNode(db, { title, nodeType: "note", parentId: id }))} /> : null}
-        {notes.map((note) => <Row key={note.id} title={note.title} onPress={() => router.push(`/node/${note.id}`)} />)}
+        <Checkpoints nodeId={id} archived={archived} />
         <Card title="Where you left off">
           <Input multiline editable={!archived} value={whereLeft.reentryNote} onChangeText={(reentryNote) => setLeft({ ...whereLeft, reentryNote })} placeholder="What happened, what was on your mind" />
           <Input editable={!archived} value={whereLeft.nextStep} onChangeText={(nextStep) => setLeft({ ...whereLeft, nextStep })} placeholder="Next step" />
           {left ? <Button label="Save" onPress={() => void act(async () => { await updateNode(db, id, { title: node.title, ...left }); setLeft(null); })} /> : null}
         </Card>
-      </> : null}
+        <Section title="Schedule" link={archived ? undefined : "+ Add time"} onLink={() => setSheet("schedule")} />
+        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
+        {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
+        <ItemsCard nodeId={id} archived={archived} />
+        <Involved nodeId={id} archived={archived} />
+        <Section title="Notes and ideas" />
+        {!archived ? <AddRow placeholder="New note" onAdd={(title) => act(() => createNode(db, { title, nodeType: "note", parentId: id }))} /> : null}
+        {notes.map((note) => <Row key={note.id} title={note.title} onPress={() => router.push(`/node/${note.id}`)} />)}
+      </> : level === "activity" ? <>
+        {/* A pursuit: where it stands, then its actions. */}
+        <View style={{ borderLeftWidth: 3, borderLeftColor: accent, paddingLeft: 12, gap: 4 }}>
+          <Text style={ui.text}>{data.recent[0] ? `Last engaged ${when(data.recent[0].startedAt)} in ${data.recent[0].title}` : "Not worked on yet."}</Text>
+          {data.saved ? <Pressable accessibilityRole="button" onPress={() => router.push(`/node/${data.saved!.nodeId}`)}>
+            {data.saved.nextStep ? <Text style={[ui.text, { color: color.text }]}>Next step: {data.saved.nextStep}</Text> : null}
+            {data.saved.checkpoint ? <Text style={ui.muted}>Checkpoint in {data.saved.title}: {data.saved.checkpoint}</Text> : null}
+          </Pressable> : null}
+        </View>
+        {!archived ? <AddRow placeholder="New action" onAdd={(title) => act(() => createNode(db, { title, nodeType: "action", parentId: id }))} /> : null}
+        {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child) => <Row key={child.id}
+          title={`${child.done ? "☑" : "☐"}  ${child.title}`} onPress={() => router.push(`/node/${child.id}`)}
+          meta={lastSeen.has(child.id) ? `Last started ${when(lastSeen.get(child.id)!)}` : null} />)}
+        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
+        {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
+      </> : level === "life_area" ? <>
+        {/* A region of life: its pursuits first, then what has been happening. */}
+        {!archived ? <AddRow placeholder="New activity" onAdd={(title) => act(() => createNode(db, { title, nodeType: "activity", parentId: id }))} /> : null}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child) => {
+            const actions = childrenOf(tree, child.id, "action");
+            const latest = data.recent.find((item) => subtree(tree, child.id).has(item.nodeId));
+            return <Pressable key={child.id} accessibilityRole="button" onPress={() => router.push(`/node/${child.id}`)}
+              style={{ width: "47%", flexGrow: 1, minHeight: 92, borderWidth: 1, borderColor: color.line, borderTopWidth: 3, borderTopColor: accent, padding: 10, gap: 3 }}>
+              <Text style={[ui.title, { fontSize: 16 }]}>{child.title}</Text>
+              <Text style={ui.muted}>{actions.filter((item) => !item.done).length} open actions</Text>
+              <Text style={ui.muted}>{data.dormant.has(child.id) ? "Dormant" : latest ? `Lately ${when(latest.startedAt)}` : "Not started"}</Text>
+            </Pressable>;
+          })}
+        </View>
+        {data.recent.length ? <Section title="Recent activity" /> : null}
+        {data.recent.slice(0, 3).map((item) => <Row key={item.sessionId} title={item.title} onPress={() => router.push(`/node/${item.nodeId}`)}
+          meta={`${when(item.startedAt)} · ${item.status}${item.checkpoint ? `\nLast checkpoint: ${item.checkpoint}` : ""}`} />)}
+        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
+        {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
+      </> : <>
+        {draft ? null : <Card><Text style={ui.text}>{data.description || "No details yet."}</Text></Card>}
+        <Attachments nodeId={id} archived={archived} />
+      </>}
 
       {childType || level === "action" ? <>
         <Section title="Timeline" />
@@ -188,6 +214,12 @@ export default function ItemScreen() {
           </View>
         </Card>
       </> : null}
+
+      {childType && usedItems.length ? <View style={{ gap: 6 }}>
+        <Section title="Items" />
+        <View style={ui.row}>{usedItems.map((item) => <Chip key={item.id} label={item.name} onPress={() => router.push({ pathname: "/item/[id]", params: { id: item.id } })} />)}</View>
+      </View> : null}
+      {level === "action" ? <Attachments nodeId={id} archived={archived} /> : null}
 
       {data.versus.periods.length || data.versus.due ? <Card title="Plan versus actual">
         {data.versus.due ? <Text style={ui.text}>Worked on {data.versus.kept} of {data.versus.due} scheduled times
@@ -208,6 +240,11 @@ export default function ItemScreen() {
       </Collapsible>
 
       {!archived ? <Collapsible title="Edit, move, archive or delete">
+        {level === "life_area" ? <View style={ui.row}>
+          <Text style={ui.muted}>Colour</Text>
+          {AREA_ACCENTS.map((value, index) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={`Colour ${index + 1}`} accessibilityState={{ selected: accent === value }}
+            onPress={() => void act(() => setAccent(db, id, value))} style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: value, borderWidth: accent === value ? 3 : 0, borderColor: color.text }} />)}
+        </View> : null}
         <Input value={draft?.title ?? node.title} onChangeText={(title) => setDraft({ description: data.description, ...draft, title })} placeholder="Title" />
         <Input multiline value={draft?.description ?? data.description} onChangeText={(description) => setDraft({ title: node.title, ...draft, description })} placeholder="Details" />
         {draft ? <Button label="Save changes" onPress={() => void act(async () => { await updateNode(db, id, draft); setDraft(null); })} /> : null}

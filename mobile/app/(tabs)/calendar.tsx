@@ -55,7 +55,7 @@ export default function CalendarScreen() {
           const key = date ? localDate(date) : `blank-${index}`;
           const count = byDay.get(key) ?? 0;
           return <Pressable key={key} disabled={!date} accessibilityRole="button" accessibilityLabel={date ? `${date.toDateString()}, ${count} scheduled` : undefined}
-            onPress={() => setDay(key)} style={{ width: `${100 / 7}%`, height: 46, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: key === day ? "#4A3E2D" : "transparent" }}>
+            onPress={() => setDay(key)} style={{ width: `${100 / 7}%`, height: 46, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: key === day ? "#4A3A20" : "transparent" }}>
             <Text style={{ color: key === localDate(new Date()) ? color.accent : color.text, fontWeight: key === localDate(new Date()) ? "800" : "400" }}>{date?.getDate() ?? ""}</Text>
             <View style={{ width: 5, height: 5, borderRadius: 3, marginTop: 3, backgroundColor: count ? color.accent : "transparent" }} />
           </Pressable>;

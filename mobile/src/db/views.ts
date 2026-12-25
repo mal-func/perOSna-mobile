@@ -7,6 +7,8 @@ import { listLocalOccurrences, listLocalSchedules, listSessionsInRange } from ".
 export interface TreeNode {
   id: string; type: string; title: string; status: string; parentId: string | null;
   createdAt: string; updatedAt: string; done: boolean;
+  /** Life areas only: the chosen colour. */
+  accent?: string;
 }
 export type Tree = Map<string, TreeNode>;
 
@@ -19,6 +21,7 @@ export async function loadTree(db: SQLiteDatabase): Promise<Tree> {
   return new Map(rows.map((row) => [row.id, {
     id: row.id, type: row.node_type, title: row.title, status: row.status, parentId: row.parent_id,
     createdAt: row.created_at, updatedAt: row.updated_at, done: /"taskStatus":"completed"/.test(row.properties_json),
+    accent: /"accent":"(#[0-9A-Fa-f]{6})"/.exec(row.properties_json)?.[1],
   }]));
 }
 

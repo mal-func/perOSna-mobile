@@ -67,7 +67,7 @@ export function MoveControl({ nodeId, nodeType, onMoved }: { nodeId: string; nod
         <Text style={styles.link}>{open ? "Cancel move" : "Move to another parent"}</Text>
       </Pressable>
       {open ? <>
-        <TextInput value={query} onChangeText={setQuery} placeholder="Find a parent" placeholderTextColor="#77757D" style={styles.input} />
+        <TextInput value={query} onChangeText={setQuery} placeholder="Find a parent" placeholderTextColor="#857A6B" style={styles.input} />
         {matches.slice(0, 30).map((item) => (
           <Pressable key={item.id} onPress={() => move(item.id, item.title)} style={styles.row}>
             <View style={{ flex: 1 }}>
@@ -87,16 +87,16 @@ export function MoveControl({ nodeId, nodeType, onMoved }: { nodeId: string; nod
 
 const styles = StyleSheet.create({
   crumbs: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  crumb: { color: "#D9B77E", fontSize: 12, paddingVertical: 4 },
+  crumb: { color: "#D6A75C", fontSize: 12, paddingVertical: 4 },
   section: { gap: 8 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  title: { color: "#EAE5DC", fontSize: 15, fontWeight: "700" },
-  row: { flexDirection: "row", alignItems: "center", minHeight: 48, gap: 8, backgroundColor: "#1C1B21", borderColor: "#34323A", borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
-  rowTitle: { color: "#F4F1EA", fontSize: 13, fontWeight: "600" },
-  meta: { color: "#96939B", fontSize: 11, marginTop: 2 },
-  chevron: { color: "#D9B77E", fontSize: 20 },
-  input: { color: "#F4F1EA", backgroundColor: "#151419", borderWidth: 1, borderColor: "#39363F", borderRadius: 9, paddingHorizontal: 11, minHeight: 44, fontSize: 12 },
-  button: { minHeight: 44, alignItems: "center", justifyContent: "center", backgroundColor: "#302F36", borderRadius: 9 },
-  link: { color: "#D9B77E", fontSize: 12, fontWeight: "600" },
-  error: { color: "#E7A19A", fontSize: 11 },
+  title: { color: "#E9E0D0", fontSize: 15, fontWeight: "700" },
+  row: { flexDirection: "row", alignItems: "center", minHeight: 48, gap: 8, backgroundColor: "#1E1A16", borderColor: "#3A322A", borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
+  rowTitle: { color: "#F3ECDF", fontSize: 13, fontWeight: "600" },
+  meta: { color: "#9F9484", fontSize: 11, marginTop: 2 },
+  chevron: { color: "#D6A75C", fontSize: 20 },
+  input: { color: "#F3ECDF", backgroundColor: "#191511", borderWidth: 1, borderColor: "#3F362D", borderRadius: 9, paddingHorizontal: 11, minHeight: 44, fontSize: 12 },
+  button: { minHeight: 44, alignItems: "center", justifyContent: "center", backgroundColor: "#2B2520", borderRadius: 9 },
+  link: { color: "#D6A75C", fontSize: 12, fontWeight: "600" },
+  error: { color: "#D08A6E", fontSize: 11 },
 });

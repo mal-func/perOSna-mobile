@@ -37,7 +37,7 @@ export function NeighbourTree({ nodeId, path = [], refreshKey, onFocus }: {
             <Text style={ui.muted}>{link.direction === "outgoing" ? "→" : "←"} {link.relationshipType}</Text>
           </Pressable>
         </View>
-        {open.has(link.id) ? <View style={{ paddingLeft: 18, borderLeftWidth: 1, borderLeftColor: "#514B40" }}>
+        {open.has(link.id) ? <View style={{ paddingLeft: 18, borderLeftWidth: 1, borderLeftColor: "#524532" }}>
           <NeighbourTree nodeId={link.relatedNodeId} path={trail} refreshKey={refreshKey} onFocus={onFocus} />
         </View> : null}
       </View>)}

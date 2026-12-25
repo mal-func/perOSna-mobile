@@ -5,9 +5,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 
+/** Display face for headings; controls and dense text stay in the system sans. */
+export const display = "serif";
+
+/** Accents a life area can take. Colour is always paired with its name. */
+export const AREA_ACCENTS = ["#D6A75C", "#B8704F", "#A3AD74", "#8197A8", "#A77E93", "#6F9C94"];
+
 export const color = {
-  bg: "#101014", card: "#1C1B21", raised: "#2A2930", line: "#34323A", text: "#F4F1EA",
-  soft: "#C0BBC2", muted: "#908D97", accent: "#D9B77E", onAccent: "#17161A", danger: "#E7A19A", good: "#9EC6A7", blue: "#8296A8",
+  bg: "#15120F", card: "#1E1A16", raised: "#2B2520", line: "#3A322A", text: "#F3ECDF",
+  soft: "#CBC0AE", muted: "#978C7C", accent: "#D6A75C", onAccent: "#1B1611", danger: "#D08A6E", good: "#A3AD74", blue: "#8197A8",
 };
 
 /** Loads on every focus; `reload` after a change. */
@@ -39,8 +45,8 @@ export function useData<T>(load: () => Promise<T>, deps: readonly unknown[]) {
 }
 
 /** A scrolling page that stays above the keyboard and clear of system bars. */
-export function Screen({ title, subtitle, back, right, children, floating }: {
-  title?: string; subtitle?: string; back?: () => void; right?: ReactNode; children: ReactNode; floating?: ReactNode;
+export function Screen({ title, eyebrow, accent = color.accent, subtitle, back, right, children, floating }: {
+  title?: string; eyebrow?: string; accent?: string; subtitle?: string; back?: () => void; right?: ReactNode; children: ReactNode; floating?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   return (
@@ -48,7 +54,9 @@ export function Screen({ title, subtitle, back, right, children, floating }: {
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 18, paddingTop: insets.top + 14, paddingBottom: floating ? 96 : insets.bottom + 32, gap: 12 }}>
         {back ? <Pressable accessibilityRole="button" hitSlop={10} onPress={back}><Text style={ui.link}>‹ Back</Text></Pressable> : null}
         {title ? <View style={ui.header}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            {eyebrow ? <View style={ui.header}><View style={{ width: 10, height: 10, backgroundColor: accent, transform: [{ rotate: "45deg" }] }} />
+              <Text style={[ui.label, { color: accent }]}>{eyebrow}</Text></View> : null}
             <Text style={ui.heading}>{title}</Text>
             {subtitle ? <Text style={ui.muted}>{subtitle}</Text> : null}
           </View>
@@ -87,8 +95,8 @@ export function Card({ title, children, onPress }: { title?: string; children?: 
 }
 
 export const Section = ({ title, link, onLink }: { title: string; link?: string; onLink?: () => void }) => (
-  <View style={[ui.header, { marginTop: 8 }]}>
-    <Text style={[ui.title, { flex: 1, fontSize: 16 }]}>{title}</Text>
+  <View style={[ui.header, { marginTop: 10, borderTopWidth: 1, borderTopColor: color.line, paddingTop: 12 }]}>
+    <Text style={[ui.title, { flex: 1, fontSize: 18, fontFamily: display }]}>{title}</Text>
     {link ? <Pressable accessibilityRole="button" hitSlop={10} onPress={onLink}><Text style={ui.link}>{link}</Text></Pressable> : null}
   </View>
 );
@@ -124,7 +132,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
 }
 
 export const Input = (props: TextInputProps) => (
-  <TextInput placeholderTextColor="#77757D" {...props} style={[ui.input, props.multiline && { minHeight: 80, textAlignVertical: "top" }, props.style]} />
+  <TextInput placeholderTextColor="#857A6B" {...props} style={[ui.input, props.multiline && { minHeight: 80, textAlignVertical: "top" }, props.style]} />
 );
 
 /** One line to add something: type and press done, or tap +. */
@@ -191,8 +199,8 @@ export const when = (value: string | Date, allDay = false): string => {
 
 export const ui = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 10 },
-  heading: { color: color.text, fontSize: 26, fontWeight: "700" },
-  card: { backgroundColor: color.card, borderRadius: 14, padding: 14, gap: 8, borderWidth: 1, borderColor: color.line },
+  heading: { color: color.text, fontSize: 28, fontFamily: display, fontWeight: "700" },
+  card: { backgroundColor: color.card, borderRadius: 6, padding: 14, gap: 8, borderWidth: 1, borderColor: color.line },
   title: { color: color.text, fontSize: 15, fontWeight: "700" },
   label: { color: color.muted, fontSize: 11, letterSpacing: 0.8, fontWeight: "700" },
   text: { color: color.soft, fontSize: 14, lineHeight: 20 },
@@ -201,18 +209,18 @@ export const ui = StyleSheet.create({
   error: { color: color.danger, fontSize: 13 },
   success: { color: color.good, fontSize: 13 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
-  item: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, backgroundColor: color.card, borderColor: color.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 9 },
+  item: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomColor: color.line, borderBottomWidth: 1, paddingHorizontal: 2, paddingVertical: 9 },
   itemTitle: { color: color.text, fontSize: 14, fontWeight: "600" },
-  input: { color: color.text, backgroundColor: "#151419", borderColor: "#3A3841", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, minHeight: 46, fontSize: 14 },
-  button: { minHeight: 44, borderRadius: 10, backgroundColor: color.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  input: { color: color.text, backgroundColor: "#191511", borderColor: "#40372E", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, minHeight: 46, fontSize: 14 },
+  button: { minHeight: 44, borderRadius: 6, backgroundColor: color.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   buttonText: { color: color.onAccent, fontWeight: "700", fontSize: 13 },
   plus: { width: 46, height: 46, borderRadius: 10, backgroundColor: color.accent, alignItems: "center", justifyContent: "center" },
-  chip: { borderWidth: 1, borderColor: "#514B40", borderRadius: 20, paddingHorizontal: 13, paddingVertical: 9, backgroundColor: color.raised },
-  chipOn: { backgroundColor: "#4A3E2D", borderColor: color.accent },
+  chip: { borderWidth: 1, borderColor: "#524532", borderRadius: 20, paddingHorizontal: 13, paddingVertical: 9, backgroundColor: color.raised },
+  chipOn: { backgroundColor: "#4A3A20", borderColor: color.accent },
   chipText: { color: color.accent, fontSize: 12 },
-  chipTextOn: { color: "#F0D4A5", fontWeight: "700" },
+  chipTextOn: { color: "#EFD29C", fontWeight: "700" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
-  sheet: { backgroundColor: "#18171D", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 12 },
+  sheet: { backgroundColor: "#1C1814", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 12 },
 });
 
 export const PERIODS = [["today", "Today", 1], ["week", "7 days", 7], ["month", "30 days", 30], ["all", "All time", 0]] as const;

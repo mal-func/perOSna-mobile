@@ -14,10 +14,10 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: "#D9B77E",
-        tabBarInactiveTintColor: "#85858C",
+        tabBarActiveTintColor: "#D6A75C",
+        tabBarInactiveTintColor: "#8D8272",
         // The phone's navigation bar sits below the tabs, not on top of them.
-        tabBarStyle: { backgroundColor: "#17171B", borderTopColor: "#303036", height: 62 + bottom, paddingTop: 6, paddingBottom: bottom + 6 },
+        tabBarStyle: { backgroundColor: "#1A1613", borderTopColor: "#322B24", height: 62 + bottom, paddingTop: 6, paddingBottom: bottom + 6 },
         tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
       }}
     >

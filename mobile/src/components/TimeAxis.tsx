@@ -83,7 +83,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
     const session = sessionOf(piece);
     const about = describe(tree, session.nodeId, session.title);
     const w = Math.max(3, x(piece.end) - x(piece.start));
-    const tint = about.removed ? "#6E6B73" : piece.mode === "focus" ? color.accent : color.blue;
+    const tint = about.removed ? "#77716A" : piece.mode === "focus" ? color.accent : color.blue;
     return (
       <Pressable key={piece.key} accessibilityRole="button"
         accessibilityLabel={`${piece.mode} ${about.title}, ${when(new Date(piece.start))}, ${length(piece.end - piece.start)}`}

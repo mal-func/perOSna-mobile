@@ -31,6 +31,8 @@ appId: com.malfun.perosna
 # The running session and the capture both survive a restart.
 - assertVisible: "Draft chapter"
 - tapOn: "Explore"
+- scrollUntilVisible:
+    element: "Uncategorised"
 - tapOn: "Uncategorised"
 - scrollUntilVisible:
     element: "Untitled activity"
