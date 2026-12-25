@@ -1,8 +1,8 @@
 # Mobile offline implementation audit
 
-**Reviewed:** December 24, 2026  
+**Reviewed:** December 26, 2026  
 **Branch:** `mobile/offline-first`  
-**Current schema:** v10  
+**Current schema:** v11  
 **Comparison baseline:** [original web-app SRS v3.0](../reference/perosna-webapp-srs-v3.md)
 
 This is the current audit. Older status notes in earlier commits are superseded by this file and [mobile-web-srd-alignment.md](mobile-web-srd-alignment.md).
@@ -15,7 +15,7 @@ The mobile app is an offline-first Android application with SQLite as its local 
 
 Notes and ideas are supporting records under actions. Quick capture uses contextual placeholders instead of an Inbox. People are attached to actions with unique IDs and reused across them, which derives relations between actions and activities.
 
-The four primary destinations are Home, Explore, Timeline and Resources. Calendar, Search, Settings, History and Backup are secondary routes. Focus groups remain available as tracking metadata, but are not given a central Home panel. Resources represent tracked time and logged money/custom units, with aggregate and hierarchy drill-down views.
+The four primary destinations are Home, Explore, Timeline and Resources. Calendar, Search, Settings, History and Backup are secondary routes. Focus groups remain available as tracking metadata, but are not given a central Home panel. Resources holds ledger balances, time derived from tracking and manual Metrics. Items are shared between actions.
 
 ## Automated test scope
 
@@ -23,7 +23,7 @@ The active CI workflow is `.github/workflows/mobile.yml`. The unrelated general 
 
 The mobile workflow covers:
 
-- SQLite schema and migration verification (v1–v10), including the lifecycle index.
+- SQLite schema and migration verification (v1–v11), including the lifecycle index.
 - Offline-boundary static checks.
 - Shared TypeScript domain typecheck and tests.
 - Mobile app typecheck and Vitest tests.
@@ -54,19 +54,21 @@ Additional regression tests added in this review cover:
 - Schedules with date/time, date-only plans, deadlines, multi-day periods, targets, recurrence and local reminders.
 - Calendar materialization and planned-versus-actual summaries.
 - Home recent work, start/end/checkpoint context, pick-up suggestions, most-active areas and ongoing period visibility.
-- Checkpoints-first action pages, horizontal contextual timelines and separate event history.
-- Resource aggregation and drill-down from life area to activity to action.
+- Distinct Life Area, Activity and Action pages, the single-axis timeline and separate event history.
+- Append-only resource ledger with reversals; earlier resource entries are copied into it under the same IDs.
+- Items with stable identity, origin, action links and usage events; Metrics with sum, latest, average and per-day-average aggregation.
+- Backup and restore of all of the above.
 - Explicit graph relationships and derived shared-resource related-item suggestions.
 - Local search, encrypted backup verification and non-destructive restore.
 
 ## Remaining gaps versus the original web SRS
 
-1. Full event-by-event contextual chronology across all descendants is not in the item timeline; the timeline is a compact view of sessions, plans and unplanned actions. The separate History screen retains the broader event log.
+1. The time axis is not an event log; History holds that. Long-press scheduling on empty future time, timeline gesture/zoom-position tests and preservation of scroll position across navigation are not done. DST is tested for axis labels only.
 2. The full analytics suite is not complete: configurable date-range reports and all planned-start/planned-end/actual-start/actual-completion variance metrics are not yet exposed.
 3. Usual-time availability is a limited weekly window model; different windows per weekday and multiple windows per day are not fully supported.
 4. Recurrence needs stronger timezone/DST and boundary acceptance, including all recurrence limits and edge cases.
 5. The graph remains a bounded direct-neighbour view; multi-hop exploration, clustering and large-network performance need work.
-6. Accessibility and responsive layout have not had a systematic phone-size/device pass.
+6. Accessibility, text scaling, contrast and large histories have not had a systematic device pass. There is no light theme, and the display face is the system serif.
 7. Physical Android validation remains open for keyboard avoidance, notifications, reboot recovery, force-stop lifecycle, file sharing/document picker and backup restore.
 8. Deleted items have no in-app undo/recycle-bin workflow; records remain preserved in the database and backups.
 9. A signed production APK/AAB and install/upgrade acceptance remain outstanding.

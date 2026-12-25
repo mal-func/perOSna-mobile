@@ -80,7 +80,7 @@ No subject/pursuit/activity synonyms create additional levels. Notes and ideas a
 
 ### 5.2 Other node types
 
-The mobile product exposes notes and ideas as supporting records under actions. Resources are consumption entries (time is derived from tracking; money and custom units are logged against actions). People are attached to Actions (not a hierarchy level or destination). Each has a unique ID; the same record is reused across Actions, which relates those Actions and their Activities. A person can carry a note. Idle / unrecorded time is derived from the first tracked session: any interval with nothing running.
+The mobile product exposes notes and ideas as supporting records under actions. Resources are finite balances in an append-only ledger (general entries need no action); time is derived from tracking. Items are identifiable objects with one ID shared between actions, and Metrics are manual measurements; none of them is a hierarchy level. People are attached to Actions (not a hierarchy level or destination). Each has a unique ID; the same record is reused across Actions, which relates those Actions and their Activities. A person can carry a note. Idle / unrecorded time is derived from the first tracked session: any interval with nothing running.
 
 ### 5.3 Relationships
 
@@ -365,7 +365,9 @@ Activities shall support optional actions without forcing every activity into a 
 
 ### FR-020 — Resource consumption and reporting (P1)
 
-Resources shall represent use/consumption associated with activities and their actions, not another primary hierarchy category.
+Resources shall be finite, depletable quantities, not another primary hierarchy category. A balance is the sum of its ledger rows (opening, addition, consumption, adjustment, reversal); corrections add rows and never edit them. Each resource type is one account.
+
+Items shall be created from an action, keep their origin and be reused by reference. Metrics shall declare how values aggregate (total, latest, average, average per day) and may be recorded without an action. See the [redesign specification](../reference/perosna-mobile-redesign-spec.md) for Home, Timeline and page requirements.
 
 - Tracked time is derived automatically from actual tracking segments.
 - Money and user-defined units may be logged against an action; logging from a higher context creates/reuses the required placeholder action.

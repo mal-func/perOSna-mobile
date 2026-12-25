@@ -1,6 +1,7 @@
 # Mobile app compared with the original web SRS (v3.0)
 
 **Baseline:** [Original PerOSna web-app SRS v3.0](../reference/perosna-webapp-srs-v3.md).  
+**Later owner specification:** [redesign specification](../reference/perosna-mobile-redesign-spec.md).  
 **Comparison rule:** ignore online-versus-offline architecture differences. Where the owner gave a later explicit product instruction, that instruction supersedes the web SRS.
 
 ## Changed on request
@@ -10,7 +11,7 @@
 | Life areas with activities, subjects and pursuits as peers; actions/tasks beneath them | Exactly three primary levels: life area → activity → action. Subjects and pursuits are represented as activities; actions/tasks use one canonical action level. |
 | Inbox for unclassified captures | No Inbox destination. Quick capture immediately files into reusable Uncategorised / Untitled activity / Untitled action placeholders, respecting current context. |
 | Focus-group controls and overview | Focus groups remain tracking metadata and are tested in the domain, but are not given a central Home panel. |
-| Resources as objects/reference nodes | Resources are consumption records: tracked time, money and user-defined units. The Resources destination aggregates use and supports hierarchy drill-down. |
+| Resources as objects/reference nodes | Resources are finite balances kept as an append-only ledger (opening, added, used, correction, reversal). Time is derived from tracking. Metrics are separate manual measurements, and Items are identifiable objects shared between actions. |
 | Recent events and activity feed | Home shows actual work: action, start/end, latest checkpoint and upcoming schedule. Raw node-created/node-updated events stay in item/global History. |
 | Connections visible from hierarchy pages | Connections are explored in Explore; item pages show a connection summary and link to the graph. |
 | People are not a core web-SRS domain | People are attached to Actions (not a hierarchy level or destination). Each has a unique ID; the same record is reused across Actions, which relates those Actions and their Activities. A person can carry a note. |
@@ -23,11 +24,11 @@
 - Cascading logical deletion of life areas, activities and actions; descendant schedules/reminders are withdrawn while historical tracking, resource use and audit records are retained and reported as Uncategorised.
 - Concurrent Focus and Background sessions, Paused/Completed transitions, focus-group membership, inactivity review and historical corrections.
 - Focus/background/gross/unique duration accounting and unclassified time.
-- Actual and planned timelines, calendar schedules, date/time blocks, deadlines, multi-day periods and target hours.
+- A single NOW-centred time axis for actual, unaccounted and planned time; calendar schedules, date/time blocks, deadlines, multi-day periods and target hours.
 - Recurrence, individual occurrences, custom intervals, rescheduling/skipping and "this and future" changes.
 - Local reminders, custom lead times, snooze/dismiss and app navigation from notification actions.
-- Home work history, pick-up suggestions, most-active life areas and derived dormancy.
-- Contextual item pages, checkpoints, next-step/re-entry context, horizontal item timelines and separate History.
+- Home resumption feed, recent work, life-area summaries and derived dormancy.
+- Contextual item pages, checkpoints, next-step/re-entry context, the same time axis scoped to each item, and separate History.
 - Search, relationship graph, resource summaries and hierarchy drill-down.
 
 ## Remaining mismatches and limitations
@@ -35,7 +36,7 @@
 1. **Notification execution:** Start and Snooze require the app to open; they are not autonomous background actions. Android delivery and reboot recovery still need physical-device acceptance.
 2. **Usual-time model:** one weekly time window per life area/activity is supported; different windows per weekday and multiple windows per day are not fully modelled.
 3. **Recurrence time-zone semantics:** the UI exposes daily/weekly/monthly/custom intervals and selected weekdays, but DST/time-zone transition behaviour and full recurrence limits need stronger acceptance tests.
-4. **Timeline completeness:** the item timeline is a compact chronology of tracked sessions, planned items and unplanned actions. It is not a complete event-by-event reconstruction of every descendant event; that remains in History.
+4. **Timeline completeness:** the axis shows sessions, gaps, plans, unscheduled actions and (on actions) checkpoints, not every event; those are in History. Long-press on empty future time does not yet create a schedule.
 5. **Analytics breadth:** resource totals and planned-versus-actual summaries exist, but the full web-SRS analytics suite (global and per-item schedule adherence, start/end variance, target-duration comparisons and configurable date-range reports) is not yet complete.
 6. **Search and graph scale:** contextual search, graph interaction and pinch zoom exist; large-network performance, comprehensive accessibility and extensive device-size testing remain to be validated.
 7. **Native acceptance:** CI emulator flows do not prove behaviour on physical devices for keyboard avoidance, notification permissions, reboot, native file sharing, backup restore or force-stop recovery.
