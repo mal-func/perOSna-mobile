@@ -11,6 +11,7 @@ vi.mock("../notifications", () => ({
 }));
 
 import { quickCapture } from "./capture";
+import { areaSummaries, returnCandidates } from "./insights";
 import { addPersonToAction, listActionPeople, listPeople, removePersonFromAction, setPersonNote } from "./people";
 import { adherence, homePlanSections, mostActiveAreas, pickUp } from "./insights";
 import { changeFromHere, planItem, reminderChoiceFromOffset, reschedule } from "./plan";
@@ -260,5 +261,26 @@ describe("home suggestions and dormancy", () => {
     await setAvailability(db, running, { weekdays: [0], from: "06:00", to: "07:00" });
     await expect(setAvailability(db, jog, { weekdays: [0], from: "06:00", to: "07:00" })).rejects.toThrow();
     await expect(setAvailability(db, running, { weekdays: [], from: "06:00", to: "07:00" })).rejects.toThrow();
+  });
+});
+
+describe("home", () => {
+  it("offers paused work before other unfinished work, never running or finished actions", async () => {
+    const { db, area, jog, soup } = await world();
+    const jogSession = await startLocalSession(db, { nodeId: jog, title: "Jog", mode: "focus" });
+    await transitionLocalSession(db, jogSession, { action: "complete", at: new Date().toISOString() });
+    const soupSession = await startLocalSession(db, { nodeId: soup, title: "Soup", mode: "focus" });
+    let tree = await loadTree(db);
+    expect((await returnCandidates(db, tree)).map((item) => item.nodeId)).toEqual([jog]);
+    await transitionLocalSession(db, soupSession, { action: "pause", at: new Date().toISOString() });
+    const found = await returnCandidates(db, tree);
+    expect(found.map((item) => [item.nodeId, item.pausedSessionId])).toEqual([[soup, soupSession], [jog, null]]);
+    expect(found[0]!.nextStep).toBeNull();
+    await db.runAsync("UPDATE memory_nodes SET properties_json = '{\"taskStatus\":\"completed\"}' WHERE id = ?", jog);
+    tree = await loadTree(db);
+    const later = await returnCandidates(db, tree, Date.now() + 40 * 86_400_000);
+    expect(later.map((item) => item.type)).toContain("activity");
+    expect(later.map((item) => item.nodeId)).not.toContain(jog);
+    expect((await areaSummaries(db, tree)).map((item) => item.id)).toContain(area);
   });
 });

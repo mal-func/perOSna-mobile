@@ -2,7 +2,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { calculateTrackingMetrics, type TrackingSession } from "@perosna/domain";
 
-import { allSessions, childrenOf, plannedEnd, plannedItems, sessionLastWorkedAt, subtree, type PlannedItem, type Tree } from "./views";
+import { allSessions, childrenOf, isDormant, lastWorkedByNode, pathLabel, plannedEnd, plannedItems, sessionLastWorkedAt, subtree, type PlannedItem, type Tree } from "./views";
 
 const DAY = 86_400_000;
 
@@ -106,4 +106,97 @@ export async function mostActiveAreas(db: SQLiteDatabase, tree: Tree, now = Date
     const scope = subtree(tree, area.id);
     return { id: area.id, title: area.title, seconds: seconds(sessions.filter((session) => session.nodeId && scope.has(session.nodeId)), now - 7 * DAY, now) };
   }).filter((area) => area.seconds >= 60).sort((a, b) => b.seconds - a.seconds).slice(0, 3);
+}
+
+export interface Candidate {
+  nodeId: string; title: string; path: string; type: string; reason: string;
+  /** Set when there is a paused session to resume. */
+  pausedSessionId: string | null;
+  lastWorked: string | null; lastSeconds: number | null;
+  checkpoint: string | null; nextStep: string | null; items: string[];
+}
+
+/**
+ * What is worth returning to, most useful first: paused work, recent work with a
+ * saved place, what is scheduled, older unfinished work, then dormant pursuits.
+ * Nothing is suggested twice and no next step is made up.
+ */
+export async function returnCandidates(db: SQLiteDatabase, tree: Tree, now = Date.now(), limit = 8): Promise<Candidate[]> {
+  const sessions = await allSessions(db);
+  const running = new Set(sessions.filter((session) => session.status === "focus" || session.status === "background").map((session) => session.nodeId));
+  const last = new Map<string, TrackingSession>();
+  for (const session of sessions) {
+    if (!session.nodeId) continue;
+    const current = last.get(session.nodeId);
+    if (!current || sessionLastWorkedAt(session) > sessionLastWorkedAt(current)) last.set(session.nodeId, session);
+  }
+  const open = (id: string) => {
+    const node = tree.get(id);
+    return Boolean(node && node.type === "action" && node.status === "active" && !node.done && !running.has(id));
+  };
+  const rows = await db.getAllAsync<{ id: string; properties_json: string }>("SELECT id, properties_json FROM memory_nodes WHERE status = 'active'");
+  const nextStep = new Map<string, string>();
+  for (const row of rows) {
+    try {
+      const value = (JSON.parse(row.properties_json || "{}") as { nextStep?: unknown }).nextStep;
+      if (typeof value === "string" && value.trim()) nextStep.set(row.id, value.trim());
+    } catch { /* no saved context */ }
+  }
+  const checkpoints = new Map<string, string>();
+  for (const row of await db.getAllAsync<{ node_id: string; title: string; completed_at: string | null }>(
+    "SELECT node_id, title, completed_at FROM node_checkpoints WHERE removed_at IS NULL ORDER BY completed_at IS NULL, completed_at DESC, created_at DESC",
+  )) if (!checkpoints.has(row.node_id)) checkpoints.set(row.node_id, `${row.completed_at ? "✓ " : "☐ "}${row.title}`);
+
+  const worked = [...last.entries()].filter(([id]) => open(id))
+    .sort(([, a], [, b]) => sessionLastWorkedAt(b).localeCompare(sessionLastWorkedAt(a)));
+  const picked = new Map<string, string>();
+  const pick = (id: string, reason: string) => { if (!picked.has(id)) picked.set(id, reason); };
+  for (const [id, session] of worked) if (session.status === "paused") pick(id, "You paused this");
+  for (const [id] of worked) if (checkpoints.has(id) || nextStep.has(id)) pick(id, "You left a note of where you were");
+  for (const item of await plannedItems(db, tree, null)) {
+    const end = plannedEnd(item);
+    if (item.status !== "completed" && open(item.nodeId) && end > now - DAY && Date.parse(item.at) < now + 7 * DAY) {
+      pick(item.nodeId, end < now ? "It was scheduled and is overdue" : "It is scheduled soon");
+    }
+  }
+  for (const [id] of worked) pick(id, "Not finished yet");
+  const lastWorked = await lastWorkedByNode(db);
+  for (const node of tree.values()) {
+    if (node.type === "activity" && node.status === "active" && isDormant(tree, node.id, lastWorked, now)) pick(node.id, "Quiet for over a month");
+  }
+
+  const result: Candidate[] = [];
+  for (const [id, reason] of [...picked].slice(0, limit)) {
+    const session = last.get(id);
+    const items = await db.getAllAsync<{ name: string }>(
+      "SELECT i.name FROM item_action_links a JOIN items i ON i.id = a.item_id WHERE a.node_id = ? AND a.removed_at IS NULL ORDER BY a.created_at", id);
+    result.push({
+      nodeId: id, title: tree.get(id)!.title, path: pathLabel(tree, id), type: tree.get(id)!.type, reason,
+      pausedSessionId: session?.status === "paused" ? session.id : null,
+      lastWorked: session ? sessionLastWorkedAt(session) : null,
+      lastSeconds: session ? session.segments.reduce((sum, item) => sum + (Date.parse(item.endedAt ?? new Date(now).toISOString()) - Date.parse(item.startedAt)) / 1000, 0) : null,
+      checkpoint: checkpoints.get(id) ?? null, nextStep: nextStep.get(id) ?? null, items: items.map((item) => item.name),
+    });
+  }
+  return result;
+}
+
+export interface AreaSummary { id: string; title: string; recent: string | null; weekSeconds: number; ongoing: number; nextAt: string | null; }
+
+/** One line of state per life area that has something in it. */
+export async function areaSummaries(db: SQLiteDatabase, tree: Tree, now = Date.now()): Promise<AreaSummary[]> {
+  const sessions = await allSessions(db);
+  const planned = await plannedItems(db, tree, null);
+  return childrenOf(tree, null, "life_area").map((area) => {
+    const scope = subtree(tree, area.id);
+    const mine = sessions.filter((session) => session.nodeId && scope.has(session.nodeId));
+    const latest = [...mine].sort((a, b) => sessionLastWorkedAt(b).localeCompare(sessionLastWorkedAt(a)))[0];
+    let node = latest?.nodeId ? tree.get(latest.nodeId) : undefined;
+    while (node && node.type !== "activity") node = node.parentId ? tree.get(node.parentId) : undefined;
+    return {
+      id: area.id, title: area.title, recent: node?.title ?? null, weekSeconds: seconds(mine, now - 7 * DAY, now),
+      ongoing: childrenOf(tree, area.id, "activity").filter((item) => !item.done).length,
+      nextAt: planned.find((item) => scope.has(item.nodeId) && item.status !== "completed" && plannedEnd(item) >= now)?.at ?? null,
+    };
+  }).filter((area) => area.ongoing > 0 || area.weekSeconds > 0).sort((a, b) => b.weekSeconds - a.weekSeconds);
 }

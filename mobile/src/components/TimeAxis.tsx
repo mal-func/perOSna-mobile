@@ -30,7 +30,7 @@ function describe(tree: Tree, nodeId: string | null, title: string): { title: st
  * Past, present and future on one horizontal axis. With `nodeId` it is scoped to
  * that item and everything inside it; `compact` shows today only.
  */
-export function TimeAxis({ nodeId = null, compact = false }: { nodeId?: string | null; compact?: boolean }) {
+export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeId?: string | null; compact?: boolean; refreshKey?: string }) {
   const db = useSQLiteContext();
   const router = useRouter();
   const width = useWindowDimensions().width;
@@ -54,7 +54,7 @@ export function TimeAxis({ nodeId = null, compact = false }: { nodeId?: string |
       planned: await plannedItems(db, tree, scope),
       unscheduled: compact ? [] : (await itemTimeline(db, tree, nodeId)).filter((card) => card.kind === "unplanned"),
     };
-  }, [db, nodeId, compact]);
+  }, [db, nodeId, compact, refreshKey]);
   if (!data) return <Text style={ui.muted}>{error ?? "Loading the timeline…"}</Text>;
 
   const { tree, scope, sessions, planned, checkpoints, unscheduled } = data;

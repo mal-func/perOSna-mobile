@@ -4,14 +4,14 @@ import type { TrackingSession } from "@perosna/domain";
 import { useSQLiteContext } from "expo-sqlite";
 
 import { reviewLocalSession, setPersistentBackground, transitionLocalSession } from "../db/repository";
-import { Chip, color, ui } from "./ui";
+import { Chip, color, ui, when } from "./ui";
 
 const clock = (seconds: number) => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds) % 60]
   .map((part) => String(part).padStart(2, "0")).join(":");
 
 /** A running or paused session with its controls. */
-export function SessionCard({ session, act, onOpen, titleOverride }: {
-  session: TrackingSession; act: (work: () => Promise<unknown>) => Promise<boolean>; onOpen?: () => void; titleOverride?: string;
+export function SessionCard({ session, act, onOpen, titleOverride, context }: {
+  session: TrackingSession; act: (work: () => Promise<unknown>) => Promise<boolean>; onOpen?: () => void; titleOverride?: string; context?: string;
 }) {
   const db = useSQLiteContext();
   const [now, setNow] = useState(() => Date.now());
@@ -24,11 +24,12 @@ export function SessionCard({ session, act, onOpen, titleOverride }: {
   const at = () => new Date().toISOString();
   const running = session.status !== "paused";
   return (
-    <View style={[ui.card, running && { borderColor: color.accent }]}>
+    <View style={[ui.card, { borderLeftWidth: 4, borderColor: color.line, borderLeftColor: session.status === "focus" ? color.accent : session.status === "background" ? color.blue : color.muted }]}>
       <Pressable accessibilityRole="button" disabled={!onOpen} onPress={onOpen} style={ui.header}>
         <View style={{ flex: 1 }}>
           <Text style={ui.itemTitle}>{titleOverride ?? session.title}</Text>
-          <Text style={ui.muted}>{session.status === "focus" ? "In focus" : session.status === "background" ? "In background" : "Paused"}</Text>
+          {context ? <Text style={ui.muted}>{context}</Text> : null}
+          <Text style={ui.muted}>{session.status === "focus" ? "In focus" : session.status === "background" ? "In background" : "Paused"}{context ? ` · started ${when(session.startedAt)}` : ""}</Text>
         </View>
         <Text style={{ color: color.accent, fontWeight: "700", fontSize: 17, fontVariant: ["tabular-nums"] }}>{clock(elapsed)}</Text>
       </Pressable>

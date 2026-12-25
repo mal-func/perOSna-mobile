@@ -6,6 +6,8 @@ appId: com.malfun.perosna
 # verify that the Home recent-work row opens the action detail page.
 - tapOn: "Home"
 - tapOn: "Complete"
+- scrollUntilVisible:
+    element: "Draft chapter"
 - tapOn: "Draft chapter"
 - assertVisible: "Checkpoints"
 # Checkpoint entry must remain usable while the Android keyboard is open.
