@@ -13,6 +13,13 @@ appId: com.malfun.perosna
 - inputText: "Keyboard checkpoint"
 - pressKey: ENTER
 - assertVisible: "☐ Keyboard checkpoint"
+# People are added on the action itself.
+- scrollUntilVisible:
+    element: "\\+ Person"
+- tapOn: "\\+ Person"
+- inputText: "Asha"
+- tapOn: "Add .Asha. as a new person"
+- assertVisible: "Asha"
 - back
 # Quick capture must also allow resource use, filed under the default action.
 - tapOn: "Capture"
@@ -22,6 +29,7 @@ appId: com.malfun.perosna
 - tapOn: "Save"
 - tapOn: "Resources"
 - assertVisible: "₹125"
+- assertVisible: "Idle"
 - tapOn: "Timeline"
 - assertVisible: "History log"
 - tapOn: "Resources"

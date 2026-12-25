@@ -8,6 +8,8 @@ import { ensureAction } from "./threeLevels";
 import { allSessions, childrenOf, type Tree } from "./views";
 
 export const TIME = "time";
+/** Time since tracking began with nothing running. Only meaningful for everything together. */
+export const IDLE = "idle";
 export interface ResourceType { id: string; name: string; unit: string; }
 export interface ResourceEntry { id: string; node_id: string; resource_type_id: string; amount: number; note: string | null; occurred_at: string; }
 
@@ -16,7 +18,7 @@ export const listResourceTypes = (db: SQLiteDatabase): Promise<ResourceType[]> =
 
 export async function addResourceType(db: SQLiteDatabase, name: string, unit: string): Promise<string> {
   const clean = name.trim();
-  if (!clean || clean.toLocaleLowerCase() === TIME) throw new Error("Give the resource a name. Time is already tracked.");
+  if (!clean || [TIME, IDLE].includes(clean.toLocaleLowerCase())) throw new Error("Give the resource a name. Time and idle time are already tracked.");
   if (await db.getFirstAsync("SELECT id FROM resource_types WHERE lower(name) = lower(?)", clean)) throw new Error("That resource already exists.");
   const id = randomUUID();
   const at = new Date().toISOString();
@@ -61,6 +63,8 @@ export interface ResourceReport {
   total: Usage;
   rows: Array<{ id: string; title: string; type: string; usage: Usage }>;
   entries: ResourceEntry[];
+  /** Unrecorded stretches, newest first. Empty when scoped. */
+  idle: Array<{ start: string; end: string }>;
 }
 
 /** Includes archived/deleted descendants when reporting historical consumption. */
@@ -79,16 +83,20 @@ function historicalSubtree(tree: Tree, rootId: string): Set<string> {
   return found;
 }
 
-/** Totals for a scope (null = everything), split by the next level down. */
-export async function resourceReport(db: SQLiteDatabase, tree: Tree, scopeId: string | null): Promise<ResourceReport> {
+/** Totals for a scope (null = everything) since a moment (null = ever), split by the next level down. */
+export async function resourceReport(
+  db: SQLiteDatabase, tree: Tree, scopeId: string | null, since: string | null = null, now = new Date().toISOString(),
+): Promise<ResourceReport> {
   const sessions = await allSessions(db);
   const entries = await db.getAllAsync<ResourceEntry>(
-    "SELECT id, node_id, resource_type_id, amount, note, occurred_at FROM resource_entries WHERE removed_at IS NULL ORDER BY occurred_at DESC",
+    "SELECT id, node_id, resource_type_id, amount, note, occurred_at FROM resource_entries WHERE removed_at IS NULL AND occurred_at >= ? ORDER BY occurred_at DESC",
+    since ?? "",
   );
+  const range = { from: since ?? "1970-01-01T00:00:00.000Z", to: now, trackingStartedAt: null };
   const usage = (ids: ReadonlySet<string> | null): Usage => {
     const segments = sessions.filter((session) => !ids || (session.nodeId && ids.has(session.nodeId))).flatMap((session) => session.segments);
     const result: Usage = {
-      [TIME]: calculateTrackingMetrics(segments, { from: "1970-01-01T00:00:00.000Z", to: new Date().toISOString(), trackingStartedAt: null }).uniqueElapsedSeconds,
+      [TIME]: calculateTrackingMetrics(segments, range).uniqueElapsedSeconds,
     };
     for (const entry of entries) {
       if (!ids || ids.has(entry.node_id)) result[entry.resource_type_id] = (result[entry.resource_type_id] ?? 0) + entry.amount;
@@ -107,15 +115,27 @@ export async function resourceReport(db: SQLiteDatabase, tree: Tree, scopeId: st
   const hasRemovedUsage = Object.values(removedUsage).some((amount) => amount > 0);
   const rows = children.map((node) => ({ id: node.id, title: node.title, type: node.type, usage: usage(within(node.id)) }));
   if (hasRemovedUsage) rows.push({ id: "uncategorised-removed", title: "Uncategorised (removed categories)", type: "uncategorised", usage: removedUsage });
+  const total = usage(scope);
+  let idle: ResourceReport["idle"] = [];
+  if (!scope) {
+    const state = await db.getFirstAsync<{ tracking_started_at: string | null }>(
+      "SELECT tracking_started_at FROM user_tracking_state WHERE user_id = 'local-user'",
+    );
+    if (state?.tracking_started_at) {
+      const metrics = calculateTrackingMetrics(sessions.flatMap((session) => session.segments), { ...range, trackingStartedAt: state.tracking_started_at });
+      total[IDLE] = metrics.unassignedSeconds;
+      idle = [...metrics.unassignedIntervals].reverse();
+    }
+  }
   return {
-    total: usage(scope),
+    total, idle,
     rows,
     entries: entries.filter((entry) => !scope || scope.has(entry.node_id)),
   };
 }
 
 export function formatAmount(type: ResourceType | undefined, typeId: string, amount: number): string {
-  if (typeId === TIME) {
+  if (typeId === TIME || typeId === IDLE) {
     const minutes = Math.floor(amount / 60);
     return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
   }

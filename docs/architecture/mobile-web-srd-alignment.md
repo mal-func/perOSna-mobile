@@ -13,7 +13,7 @@
 | Resources as objects/reference nodes | Resources are consumption records: tracked time, money and user-defined units. The Resources destination aggregates use and supports hierarchy drill-down. |
 | Recent events and activity feed | Home shows actual work: action, start/end, latest checkpoint and upcoming schedule. Raw node-created/node-updated events stay in item/global History. |
 | Connections visible from hierarchy pages | Connections are explored in Explore; item pages show a connection summary and link to the graph. |
-| People are not a core web-SRS domain | People are removed from the mobile product UI. Legacy records remain only for data-preserving migration. |
+| People are not a core web-SRS domain | People are attached to Actions (not a hierarchy level or destination). Each has a unique ID; the same record is reused across Actions, which relates those Actions and their Activities. A person can carry a note. |
 | Starter categories and deletion lifecycle | The web SRS lists life-area examples and a DELETE node endpoint, but does not define starter seeding, subtree deletion or historical time attribution. Mobile seeds seven starter areas once and supports cascading logical deletion while preserving history; deleted-category time/resources are reported as Uncategorised. |
 
 ## Implemented and aligned

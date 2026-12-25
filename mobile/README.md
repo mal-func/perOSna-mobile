@@ -41,7 +41,7 @@ Notes, ideas and captured material are supporting records attached beneath an ac
 - **Calendar:** scheduled actions, date/time blocks, periods, deadlines and recurring occurrences.
 - **Settings / History / Backup:** secondary screens reached from Home.
 
-Deleting a life area or activity removes its full primary subtree from active views; deleting an action removes that action. Historical sessions, resource entries, corrections and audit records are preserved. Future schedules, recurrence and reminders are cancelled. Deleted items cannot currently be restored from the app UI, so confirm carefully and keep encrypted backups.\n\nPeople are not part of the current product UI. Legacy person records are retained only as migration data; they are not exposed as a workflow or used to define new relationships. Some related-item suggestions are derived from shared non-time, non-money resource use; conceptual graph links remain explicit.
+Deleting a life area or activity removes its full primary subtree from active views; deleting an action removes that action. Historical sessions, resource entries, corrections and audit records are preserved. Future schedules, recurrence and reminders are cancelled. Deleted items cannot currently be restored from the app UI, so confirm carefully and keep encrypted backups.\n\nPeople are attached to Actions (not a hierarchy level or destination). Each has a unique ID; the same record is reused across Actions, which relates those Actions and their Activities. A person can carry a note. Related-item suggestions are derived from shared people and shared non-time, non-money resource use; conceptual graph links remain explicit.
 
 Quick capture can create an action, note, idea or resource-use entry. It files records into the three-level hierarchy using reusable placeholders. A global capture is placed under Uncategorised → Untitled activity → Untitled action; capture inside a life area or activity reuses that context and fills only the missing levels.
 
@@ -51,7 +51,7 @@ Quick capture can create an action, note, idea or resource-use entry. It files r
 - [Mobile/web SRS alignment](../docs/architecture/mobile-web-srd-alignment.md) — what was changed on request, what is aligned, and what remains different.
 - [Mobile offline acceptance SRS](../docs/architecture/mobile-offline-srs.md) — offline implementation and release requirements.
 
-The mobile SRS additionally specifies one-time starter categories and deletion/history semantics. The original web SRS includes a conceptual DELETE node endpoint but does not define cascading deletion or how historical time should be attributed after deletion.\n\nThe web-app SRS remains the comparison baseline. The mobile app intentionally differs where the owner requested a simpler three-level hierarchy, no Inbox, resource-consumption reporting, and no People concept. Online authentication and synchronization are excluded from the mobile release comparison.
+The mobile SRS additionally specifies one-time starter categories and deletion/history semantics. The original web SRS includes a conceptual DELETE node endpoint but does not define cascading deletion or how historical time should be attributed after deletion.\n\nThe web-app SRS remains the comparison baseline. The mobile app intentionally differs where the owner requested a simpler three-level hierarchy, no Inbox, and resource reporting with idle time. Online authentication and synchronization are excluded from the mobile release comparison.
 
 ## Local data and architecture
 

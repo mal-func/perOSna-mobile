@@ -6,7 +6,7 @@
 **Implementation branch:** `mobile/offline-first`  
 **Last reviewed:** December 24, 2026
 
-> **Source and precedence:** the original web-app baseline is preserved in [perosna-webapp-srs-v3.md](../reference/perosna-webapp-srs-v3.md). This mobile SRS is the offline implementation/acceptance document. The owner's later decisions supersede the original SRS where they specify a different product: exactly three primary levels (life area → activity → action), no Inbox or People UI, quick capture into contextual placeholders, and resources as consumption records. See [mobile-web-srd-alignment.md](mobile-web-srd-alignment.md) for the complete comparison. Historical requirements below are interpreted through those decisions.
+> **Source and precedence:** the original web-app baseline is preserved in [perosna-webapp-srs-v3.md](../reference/perosna-webapp-srs-v3.md). This mobile SRS is the offline implementation/acceptance document. The owner's later decisions supersede the original SRS where they specify a different product: exactly three primary levels (life area → activity → action), no Inbox, people attached to Actions, quick capture into contextual placeholders, and resources as consumption records. See [mobile-web-srd-alignment.md](mobile-web-srd-alignment.md) for the complete comparison. Historical requirements below are interpreted through those decisions.
 
 ## 1. Purpose
 
@@ -80,7 +80,7 @@ No subject/pursuit/activity synonyms create additional levels. Notes and ideas a
 
 ### 5.2 Other node types
 
-The mobile product exposes notes and ideas as supporting records under actions. Resources are consumption entries (time is derived from tracking; money and custom units are logged against actions). Legacy People data may remain in old databases for migration preservation, but there is no People workflow or People UI.
+The mobile product exposes notes and ideas as supporting records under actions. Resources are consumption entries (time is derived from tracking; money and custom units are logged against actions). People are attached to Actions (not a hierarchy level or destination). Each has a unique ID; the same record is reused across Actions, which relates those Actions and their Activities. A person can carry a note. Idle / unrecorded time is derived from the first tracked session: any interval with nothing running.
 
 ### 5.3 Relationships
 
@@ -361,7 +361,7 @@ Activities shall support optional actions without forcing every activity into a 
 - Activities shall expose recent work, checkpoints where applicable, next steps, sessions, time totals and linked resources.
 - Scheduling an action shall be optional and shall support a date and time.
 
-**Reviewed status (updated 2026-12-24):** Actions can be created under activities, scheduled, tracked, completed/reopened and given checkpoints, notes and next-step context. The mobile product has no People assignment workflow. Richer task prioritisation and bulk task management are not part of the current mobile UI.
+**Reviewed status (updated 2026-12-24):** Actions can be created under activities, scheduled, tracked, completed/reopened and given checkpoints, notes and next-step context. People can be added to an Action. Richer task prioritisation and bulk task management are not part of the current mobile UI.
 
 ### FR-020 — Resource consumption and reporting (P1)
 
@@ -371,7 +371,7 @@ Resources shall represent use/consumption associated with activities and their a
 - Money and user-defined units may be logged against an action; logging from a higher context creates/reuses the required placeholder action.
 - The Resources destination shall aggregate totals and show distribution by life area, activity and action.
 - Derived related-item suggestions may use shared non-time, non-money resource types; temporal proximity alone must never create a conceptual relationship.
-- People are not a mobile product concept. Legacy person records may be retained only to preserve old data during migration.
+- People are attached to Actions (not a hierarchy level or destination). Each has a unique ID; the same record is reused across Actions, which relates those Actions and their Activities. A person can carry a note.
 
 **Reviewed status:** Resource logging, aggregation and hierarchy drill-down are implemented and covered by SQLite tests. Shared-resource derived relationships are implemented; richer resource analytics remain a product-completeness area.
 
@@ -583,7 +583,7 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 | Recurrence and reminders | Daily/weekly/monthly/custom intervals, this-and-future edits, snooze/dismiss and local reminder reconciliation | Physical delivery, permissions and reboot recovery |
 | Home and contextual pages | Recent work, start/end/checkpoint details, pick-up suggestions, ongoing periods, checkpoints-first action pages | UI acceptance across small screens and keyboard-open states |
 | Resources and derived relations | Time/money/custom resource use, aggregate hierarchy drill-down, related-item suggestions from shared resource types | Broader analytics and large-data performance |
-| People | No People UI or creation workflow; legacy rows retained only for migration compatibility | None for the requested mobile product |
+| People | Add and reuse people on Actions, notes, derived relations | Person search is limited to the add sheet |
 | Search and graph | Contextual search, graph relationships and pinch zoom | Large-network performance, accessibility and device acceptance |
 | Timeline and history | Actual/planned views, horizontal item timeline, unplanned actions and separate event history | Timeline is not a full event-by-event reconstruction of every descendant |
 | Backup and restore | Authenticated encrypted export, verification and non-destructive merge logic | Native share/picker, restore and failure recovery on a physical device |

@@ -11,6 +11,7 @@ vi.mock("../notifications", () => ({
 }));
 
 import { quickCapture } from "./capture";
+import { addPersonToAction, listActionPeople, listPeople, removePersonFromAction, setPersonNote } from "./people";
 import { adherence, homePlanSections, mostActiveAreas, pickUp } from "./insights";
 import { changeFromHere, planItem, reminderChoiceFromOffset, reschedule } from "./plan";
 import { createNode, listLocalRecurrenceRules, setAvailability, startLocalSession, transitionLocalSession, updateNode } from "./repository";
@@ -43,6 +44,38 @@ describe("quick capture", () => {
   });
 });
 
+describe("people and relations", () => {
+  it("relates actions and activities through a shared person, and keeps equal names apart", async () => {
+    const { db, running, cooking, jog, soup } = await world();
+    const ravi = await addPersonToAction(db, jog, { name: "Ravi" });
+    const otherRavi = await addPersonToAction(db, soup, { name: "Ravi" });
+    expect(otherRavi).not.toBe(ravi);
+    let tree = await loadTree(db);
+    expect(await sharedRelations(db, tree, jog)).toEqual([]);
+    await addPersonToAction(db, soup, { personId: ravi });
+    tree = await loadTree(db);
+    expect((await sharedRelations(db, tree, jog)).map((item) => item.id)).toEqual([soup]);
+    expect((await sharedRelations(db, tree, running)).map((item) => item.id)).toEqual([cooking]);
+    expect(containedWith(tree, running).map((item) => item.id)).toEqual([cooking]);
+    expect((await listPeople(db)).find((person) => person.id === ravi)?.actions).toBe(2);
+    await setPersonNote(db, ravi, "Runs on Sundays");
+    expect((await listActionPeople(db, soup)).find((person) => person.id === ravi)).toMatchObject({ note: "Runs on Sundays", where: expect.stringContaining("Jog") });
+    await removePersonFromAction(db, soup, ravi);
+    expect((await listActionPeople(db, soup)).map((person) => person.id)).toEqual([otherRavi]);
+    await expect(addPersonToAction(db, running, { name: "Sam" })).rejects.toThrow("actions");
+  });
+
+  it("carries people recorded before version 9 onto the actions they belonged to", async () => {
+    const adapter = await testDatabase(8);
+    const insert = (id: string, type: string, properties = "{}") => adapter.raw.run(
+      "INSERT INTO memory_nodes (id, node_type, title, properties_json, created_at, updated_at) VALUES (?, ?, ?, ?, 'now', 'now')", [id, type, id, properties]);
+    insert("Asha", "person");
+    insert("Ring", "task", '{"assignedPersonId":"Asha"}');
+    await applyThreeLevels(adapter.asExpoDatabase());
+    expect((await listActionPeople(adapter.asExpoDatabase(), "Ring")).map((person) => person.name)).toEqual(["Asha"]);
+  });
+});
+
 describe("derived relations", () => {
   it("relates actions and activities through shared non-time, non-money resource use", async () => {
     const { db, running, cooking, jog, soup } = await world();
@@ -59,6 +92,27 @@ describe("derived relations", () => {
 });
 
 describe("resources", () => {
+  it("counts time with nothing running as idle, from the first session, for everything only", async () => {
+    const { db, area, jog } = await world();
+    const hour = 3_600_000;
+    const now = Date.now();
+    const iso = (hoursAgo: number) => new Date(now - hoursAgo * hour).toISOString();
+    let tree = await loadTree(db);
+    expect((await resourceReport(db, tree, null)).total.idle).toBeUndefined();
+    const session = await startLocalSession(db, { nodeId: jog, title: "Jog", mode: "focus" });
+    await db.runAsync("UPDATE user_tracking_state SET tracking_started_at = ?", iso(5));
+    await db.runAsync("UPDATE tracking_sessions SET started_at = ?, current_state_since = ? WHERE id = ?", iso(4), iso(4), session);
+    await db.runAsync("UPDATE tracking_session_segments SET started_at = ? WHERE session_id = ?", iso(4), session);
+    await transitionLocalSession(db, session, { action: "pause", at: iso(3) });
+    tree = await loadTree(db);
+    const report = await resourceReport(db, tree, null, null, iso(0));
+    expect(report.total.time).toBe(3600);
+    expect(report.total.idle).toBe(4 * 3600);
+    expect(report.idle.map((gap) => gap.start)).toEqual([iso(3), iso(5)]);
+    expect((await resourceReport(db, tree, null, iso(2), iso(0))).total.idle).toBe(2 * 3600);
+    expect((await resourceReport(db, tree, area)).total.idle).toBeUndefined();
+  });
+
   it("files global and contextual resource use under the correct placeholder action", async () => {
     const { db, running } = await world();
     await logResource(db, { typeId: "resource-money", amount: 15 });

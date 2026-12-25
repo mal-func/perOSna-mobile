@@ -20,6 +20,7 @@ Record the phone model and Android version, then pass or fail for each.
 - [ ] Plan a period with target hours; it covers those days in Calendar and the item page compares it with tracked time
 - [ ] "This and future" on a repeating action changes later dates only
 - [ ] Pinch on the connections graph zooms it
+- [ ] Resources shows idle time for today; it grows while nothing is running and stops while something is
 - [ ] Quick capture from Home and from inside an activity lands where the sheet says it will
 - [ ] Add a person and a money amount to two actions; they show as related, and Resources totals match
 - [ ] Start a focus and a background session, leave for 10 minutes, restart the phone; times are right

@@ -13,7 +13,7 @@ The mobile app is an offline-first Android application with SQLite as its local 
 
 **Life area → Activity → Action**
 
-Notes and ideas are supporting records under actions. Quick capture uses contextual placeholders instead of an Inbox. People are not exposed as a product concept; legacy rows are retained only for migration compatibility.
+Notes and ideas are supporting records under actions. Quick capture uses contextual placeholders instead of an Inbox. People are attached to actions with unique IDs and reused across them, which derives relations between actions and activities.
 
 The four primary destinations are Home, Explore, Timeline and Resources. Calendar, Search, Settings, History and Backup are secondary routes. Focus groups remain available as tracking metadata, but are not given a central Home panel. Resources represent tracked time and logged money/custom units, with aggregate and hierarchy drill-down views.
 
