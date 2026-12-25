@@ -167,8 +167,8 @@ export async function lastWorkedByNode(db: SQLiteDatabase): Promise<Map<string, 
 export interface TimelineCard { key: string; nodeId: string; title: string; kind: "done" | "planned" | "unplanned"; when: string | null; detail: string; }
 
 /** Past work, then what is scheduled, then unscheduled actions in order of creation. */
-export async function itemTimeline(db: SQLiteDatabase, tree: Tree, rootId: string): Promise<TimelineCard[]> {
-  const scope = subtree(tree, rootId);
+export async function itemTimeline(db: SQLiteDatabase, tree: Tree, rootId: string | null): Promise<TimelineCard[]> {
+  const scope = rootId ? subtree(tree, rootId) : new Set(tree.keys());
   const past: TimelineCard[] = (await allSessions(db))
     .filter((session) => session.nodeId && scope.has(session.nodeId) && tree.has(session.nodeId))
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt)).slice(-30)
@@ -183,7 +183,7 @@ export async function itemTimeline(db: SQLiteDatabase, tree: Tree, rootId: strin
   }));
   const scheduled = new Set(planned.map((item) => item.nodeId));
   const unplanned: TimelineCard[] = [...scope].map((id) => tree.get(id)!)
-    .filter((node) => node.type === "action" && !node.done && !scheduled.has(node.id))
+    .filter((node) => node.type === "action" && node.status === "active" && !node.done && !scheduled.has(node.id))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .map((node) => ({ key: `u:${node.id}`, nodeId: node.id, title: node.title, kind: "unplanned", when: null, detail: "Not scheduled" }));
   return [...past, ...future, ...unplanned];

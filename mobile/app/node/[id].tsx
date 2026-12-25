@@ -16,7 +16,7 @@ import { PlannedRow } from "../../src/components/Planned";
 import { ScheduleSheet, type Series } from "../../src/components/ScheduleSheet";
 import { UsualTimes, windowLabel } from "../../src/components/UsualTimes";
 import { SessionCard } from "../../src/components/Sessions";
-import { HorizontalTimeline } from "../../src/components/Timeline";
+import { TimeAxis } from "../../src/components/TimeAxis";
 import { AddRow, Button, Card, Chip, Collapsible, color, Input, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
 import { adherence } from "../../src/db/insights";
 import { reconcileScheduledReminders } from "../../src/notifications";
@@ -27,7 +27,7 @@ import {
 } from "../../src/db/repository";
 import { formatAmount, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
 import {
-  allSessions, childrenOf, containedWith, history, isDormant, itemTimeline, lastWorkedByNode, loadTree, loggedRelations, plannedItems, recentWork, sharedRelations, subtree,
+  allSessions, childrenOf, containedWith, history, isDormant, lastWorkedByNode, loadTree, loggedRelations, plannedItems, recentWork, sharedRelations, subtree,
   type PlannedItem,
 } from "../../src/db/views";
 
@@ -70,7 +70,6 @@ export default function ItemScreen() {
       sessions: (await listCurrentSessions(db)).filter((session) => session.nodeId === id),
       recent: await recentWork(db, tree, scope, 5),
       planned: (await plannedItems(db, tree, new Set([id]))).filter((item) => item.status !== "completed").slice(0, 4),
-      timeline: await itemTimeline(db, tree, id),
       report: await resourceReport(db, tree, id),
       types: await listResourceTypes(db),
       time: calculateTrackingMetrics(
@@ -174,7 +173,7 @@ export default function ItemScreen() {
 
       {childType || level === "action" ? <>
         <Section title="Timeline" />
-        <HorizontalTimeline cards={data.timeline} />
+        <TimeAxis key={id} nodeId={id} />
         <Card title="Summary">
           <Text style={ui.text}>{[
             level === "life_area" ? `${children.length} activities` : null,

@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import type { TrackingSession } from "@perosna/domain";
+
+import { layoutAxis, stack, ticks, windowFor, ZOOMS } from "./axis";
+
+const at = (hour: number, minute = 0) => Date.UTC(2026, 0, 10, hour, minute);
+const iso = (value: number) => new Date(value).toISOString();
+const session = (id: string, mode: "focus" | "background", start: number, end: number | null): TrackingSession => ({
+  id, nodeId: id, title: id, status: end ? "completed" : mode, startedAt: iso(start), endedAt: end ? iso(end) : null,
+  currentStateSince: end ? null : iso(start), focusGroupId: null, persistentBackground: false,
+  segments: [{ id: `${id}-s`, sessionId: id, mode, startedAt: iso(start), endedAt: end ? iso(end) : null }],
+} as TrackingSession);
+
+describe("single time axis", () => {
+  it("keeps one Focus session primary and everything else secondary", () => {
+    const layout = layoutAxis([
+      session("write", "focus", at(9), at(12)), session("call", "focus", at(10), at(11)),
+      session("music", "background", at(8), at(10)), session("wash", "background", at(9), at(10)),
+    ], at(0), at(23), at(14), iso(at(7)));
+    expect(layout.primary.map((piece) => [piece.sessionId, piece.start, piece.end])).toEqual([
+      ["write", at(9), at(10)], ["call", at(10), at(11)], ["write", at(11), at(12)],
+    ]);
+    expect(layout.secondary.map((piece) => piece.sessionId).sort()).toEqual(["music", "wash", "write"]);
+    for (let index = 1; index < layout.primary.length; index += 1) expect(layout.primary[index]!.start).toBeGreaterThanOrEqual(layout.primary[index - 1]!.end);
+    expect(layout.gaps.map((gap) => [gap.start, gap.end])).toEqual([[at(7), at(8)], [at(12), at(14)]]);
+  });
+
+  it("runs an open session to now, and scopes sessions without inventing gaps", () => {
+    const layout = layoutAxis([session("a", "focus", at(9), null), session("b", "focus", at(7), at(8))],
+      at(0), at(23), at(10), iso(at(7)), (item) => item.id === "a");
+    expect(layout.primary).toMatchObject([{ start: at(9), end: at(10) }]);
+    expect(layout.gaps.map((gap) => [gap.start, gap.end])).toEqual([[at(8), at(9)]]);
+    expect(layoutAxis([], at(0), at(23), at(10), null).gaps).toEqual([]);
+  });
+
+  it("ends the window soon after the last scheduled item, within the zoom's reach", () => {
+    const now = at(12);
+    const near = windowFor("day", now, now, [now + 2 * 86_400_000]);
+    expect(near.from).toBe(now - ZOOMS.day.past);
+    expect(near.to).toBeGreaterThan(now + 2 * 86_400_000);
+    expect(near.to).toBeLessThan(now + 3 * 86_400_000);
+    expect(windowFor("day", now, now, [now + 30 * 86_400_000]).to).toBe(now + ZOOMS.day.future);
+  });
+
+  it("labels local midnights correctly across a clock change", () => {
+    const previous = process.env.TZ;
+    process.env.TZ = "Europe/London";
+    try {
+      const marks = ticks("day", Date.UTC(2026, 2, 28), Date.UTC(2026, 2, 31));
+      for (const mark of marks) expect(new Date(mark.at).getHours() % 6).toBe(0);
+      const midnights = marks.filter((mark) => new Date(mark.at).getHours() === 0).map((mark) => mark.at);
+      expect(midnights.at(-1)! - midnights.at(-2)!).toBe(24 * 3_600_000);
+      expect(midnights.some((value, index) => index > 0 && value - midnights[index - 1]! === 23 * 3_600_000)).toBe(true);
+    } finally { process.env.TZ = previous; }
+  });
+
+  it("stacks overlapping plans", () => {
+    expect(stack([{ key: "a", start: 0, end: 10 }, { key: "b", start: 5, end: 6 }, { key: "c", start: 10, end: 11 }]).map((item) => item.row)).toEqual([0, 1, 0]);
+  });
+});
