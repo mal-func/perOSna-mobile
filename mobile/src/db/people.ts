@@ -12,14 +12,12 @@ const COLUMNS = `p.id, p.name, p.note,
     WHERE w.person_id = p.id AND w.removed_at IS NULL) AS "where"`;
 
 export const listPeople = (db: SQLiteDatabase, query = ""): Promise<Person[]> => {
-  const term = `%${query.trim().replace(/[\\%_]/g, "\\export const listPeople = (db: SQLiteDatabase): Promise<Person[]> =>
-  db.getAllAsync<Person>(`SELECT ${COLUMNS} FROM people p ORDER BY p.name COLLATE NOCASE, p.created_at`);")}%`;
+  const term = `%${query.trim()}%`;
   return db.getAllAsync<Person>(
-    `SELECT ${COLUMNS} FROM people p WHERE p.name LIKE ? ESCAPE '\\\\' ORDER BY p.name COLLATE NOCASE, p.created_at`,
+    `SELECT ${COLUMNS} FROM people p WHERE p.name LIKE ? ORDER BY p.name COLLATE NOCASE, p.created_at`,
     term,
   );
 };
-
 export const getPerson = async (db: SQLiteDatabase, personId: string): Promise<Person | null> =>
   (await db.getFirstAsync<Person>(`SELECT ${COLUMNS} FROM people p WHERE p.id = ?`, personId)) ?? null;
 
