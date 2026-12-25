@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoid
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { searchLocalNodes } from "../../src/db/repository";
+import { listItems, type Item } from "../../src/db/items";
 import { loadTree, pathLabel, type Tree } from "../../src/db/views";
 
 type SearchResult = {
@@ -37,6 +38,13 @@ export default function SearchScreen() {
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tree, setTree] = useState<Tree | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  useEffect(() => {
+    let current = true;
+    if (!query.trim() || scopeNodeId || selectedType) { setItems([]); return; }
+    void listItems(db, query).then((found) => { if (current) setItems(found.slice(0, 20)); }).catch(() => undefined);
+    return () => { current = false; };
+  }, [db, query, scopeNodeId, selectedType]);
   useFocusEffect(useCallback(() => { void loadTree(db).then(setTree).catch(() => setTree(null)); }, [db]));
   const searchRevision = useRef(0);
   const relationshipRevision = useRef(0);
@@ -200,6 +208,14 @@ export default function SearchScreen() {
       {loading ? <Text style={styles.meta}>Searching…</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {query.trim() ? <Text style={styles.resultCount}>{results.length} result{results.length === 1 ? "" : "s"}</Text> : null}
+      {items.length ? <View style={styles.group}>
+        <Text style={styles.groupTitle}>Items <Text style={styles.groupCount}>{items.length}</Text></Text>
+        {items.map((item) => <Pressable key={item.id} onPress={() => router.push({ pathname: "/item/[id]", params: { id: item.id } })} style={styles.result}>
+          <View style={styles.resultMain}><Text style={styles.resultTitle}>{item.name}</Text>
+            <Text style={styles.resultMeta}>{[item.category, `${item.actions} actions`].filter(Boolean).join(" · ")}</Text></View>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>)}
+      </View> : null}
       {grouped.map(([type, items]) => (
         <View key={type} style={styles.group}>
           <Text style={styles.groupTitle}>{TYPE_LABELS[type] ?? type.replace(/_/g, " ")} <Text style={styles.groupCount}>{items.length}</Text></Text>
@@ -220,7 +236,7 @@ export default function SearchScreen() {
           <Text style={styles.loadMoreText}>{loadingMore ? "Loading more…" : "Load more results"}</Text>
         </Pressable>
       ) : null}
-      {query.trim() && !loading && results.length === 0 && !error ? <View style={styles.empty}><Text style={styles.emptyTitle}>No matching items</Text><Text style={styles.meta}>Try a broader term or include archived items.</Text></View> : null}
+      {query.trim() && !loading && results.length === 0 && items.length === 0 && !error ? <View style={styles.empty}><Text style={styles.emptyTitle}>No matching items</Text><Text style={styles.meta}>Try a broader term or include archived items.</Text></View> : null}
       {!query.trim() ? <View style={styles.empty}><Text style={styles.emptyTitle}>Search your whole memory</Text><Text style={styles.meta}>Life areas, activities, actions, notes, ideas and their descriptions.</Text></View> : null}
 
       {selected ? <View style={styles.detail}>

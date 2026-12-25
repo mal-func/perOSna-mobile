@@ -2,15 +2,21 @@ import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
 
-import { addResourceType, listResourceTypes, logResource, type ResourceType } from "../db/resources";
+import { recordTransaction, type TransactionInput } from "../db/ledger";
+import { addResourceType, listResourceTypes, type ResourceType } from "../db/resources";
 import { Button, Chip, Input, Sheet, ui } from "./ui";
 
-export function LogResourceSheet({ visible, contextId, onClose, onSaved }: {
-  visible: boolean; contextId?: string | null; onClose: () => void; onSaved: () => void;
+type Kind = TransactionInput["kind"];
+const KINDS: Array<[Kind, string]> = [["consumption", "Used"], ["addition", "Added"], ["adjustment", "Correction"], ["opening", "Opening balance"]];
+
+/** Records a resource ledger entry. `general` entries belong to no action. */
+export function LogResourceSheet({ visible, contextId, general, ledger, typeId: fixed, onClose, onSaved }: {
+  visible: boolean; contextId?: string | null; general?: boolean; ledger?: boolean; typeId?: string; onClose: () => void; onSaved: () => void;
 }) {
   const db = useSQLiteContext();
   const [types, setTypes] = useState<ResourceType[]>([]);
-  const [typeId, setTypeId] = useState("resource-money");
+  const [typeId, setTypeId] = useState(fixed ?? "resource-money");
+  const [kind, setKind] = useState<Kind>("consumption");
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [unit, setUnit] = useState("");
@@ -19,6 +25,7 @@ export function LogResourceSheet({ visible, contextId, onClose, onSaved }: {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { if (visible) void listResourceTypes(db).then(setTypes).catch(() => setError("Could not load resources.")); }, [db, visible]);
+  useEffect(() => { if (fixed) setTypeId(fixed); }, [fixed]);
 
   const save = async () => {
     try {
@@ -28,8 +35,8 @@ export function LogResourceSheet({ visible, contextId, onClose, onSaved }: {
         setTypeId(id); setCreating(false); setName(""); setUnit("");
         setTypes(await listResourceTypes(db));
       }
-      await logResource(db, { contextId, typeId: id, amount: Number(amount.replace(",", ".")), note });
-      setAmount(""); setNote(""); setError(null);
+      await recordTransaction(db, { typeId: id, kind, amount: Number(amount.replace(",", ".")), contextId, general, note });
+      setAmount(""); setNote(""); setError(null); setKind("consumption");
       onSaved();
       onClose();
     } catch (cause) {
@@ -39,17 +46,18 @@ export function LogResourceSheet({ visible, contextId, onClose, onSaved }: {
 
   return (
     <Sheet visible={visible} title="Add resource use" onClose={onClose}>
-      <View style={ui.row}>
+      {ledger ? <View style={ui.row}>{KINDS.map(([value, label]) => <Chip key={value} label={label} selected={kind === value} onPress={() => setKind(value)} />)}</View> : null}
+      {fixed ? null : <View style={ui.row}>
         {types.map((type) => <Chip key={type.id} label={type.name} selected={!creating && typeId === type.id} onPress={() => { setTypeId(type.id); setCreating(false); }} />)}
         <Chip label="+ New kind" selected={creating} onPress={() => setCreating(true)} />
-      </View>
+      </View>}
       {creating ? <View style={{ gap: 8 }}>
         <Input value={name} onChangeText={setName} placeholder="Name, e.g. Fuel" />
         <Input value={unit} onChangeText={setUnit} placeholder="Unit, e.g. litres" />
       </View> : null}
-      <Input value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="Amount" />
+      <Input value={amount} onChangeText={setAmount} keyboardType={kind === "consumption" || kind === "addition" ? "decimal-pad" : "numbers-and-punctuation"} placeholder="Amount" />
       <Input value={note} onChangeText={setNote} placeholder="What for? (optional)" />
-      <Text style={ui.muted}>Time is counted automatically from your sessions.</Text>
+      {kind === "adjustment" ? <Text style={ui.muted}>Use a minus sign to lower the balance.</Text> : null}
       {error ? <Text style={ui.error}>{error}</Text> : null}
       <Button label="Save" disabled={!amount.trim()} onPress={() => void save()} />
     </Sheet>

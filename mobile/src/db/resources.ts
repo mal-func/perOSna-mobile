@@ -43,6 +43,8 @@ export interface ResourceReport {
   total: Usage;
   rows: Array<{ id: string; title: string; type: string; usage: Usage }>;
   entries: ResourceEntry[];
+  /** Tracked time in scope for the period. Gross counts overlaps twice; unique once. */
+  time: { focus: number; background: number; gross: number; unique: number };
   /** Unrecorded stretches, newest first. Empty when scoped. */
   idle: Array<{ start: string; end: string }>;
 }
@@ -111,8 +113,11 @@ export async function resourceReport(
     for (const entry of entries) if (!entry.node_id) general[entry.resource_type_id] = (general[entry.resource_type_id] ?? 0) + entry.amount;
     if (Object.keys(general).length) rows.push({ id: "uncategorised-general", title: "General (no action)", type: "uncategorised", usage: general });
   }
+  const metrics = calculateTrackingMetrics(
+    sessions.filter((session) => !scope || (session.nodeId && scope.has(session.nodeId))).flatMap((session) => session.segments), range);
   return {
     total, idle,
+    time: { focus: metrics.focusSeconds, background: metrics.backgroundSeconds, gross: metrics.grossTrackedSeconds, unique: metrics.uniqueElapsedSeconds },
     rows,
     entries: entries.filter((entry) => !scope || (entry.node_id && scope.has(entry.node_id))),
   };
@@ -123,7 +128,8 @@ export function formatAmount(type: ResourceType | undefined, typeId: string, amo
     const minutes = Math.floor(amount / 60);
     return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
   }
-  const number = amount.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const number = Math.abs(amount).toLocaleString(undefined, { maximumFractionDigits: 2 });
   const unit = type?.unit ?? "";
-  return /^[₹$€£¥]$/.test(unit) ? `${unit}${number}` : `${number}${unit ? ` ${unit}` : ""}`;
+  const sign = amount < 0 ? "−" : "";
+  return /^[₹$€£¥]$/.test(unit) ? `${sign}${unit}${number}` : `${sign}${number}${unit ? ` ${unit}` : ""}`;
 }

@@ -214,3 +214,38 @@ export const ui = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
   sheet: { backgroundColor: "#18171D", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 12 },
 });
+
+export const PERIODS = [["today", "Today", 1], ["week", "7 days", 7], ["month", "30 days", 30], ["all", "All time", 0]] as const;
+export type Period = typeof PERIODS[number][0];
+/** Local midnight at the start of the period, or null for all time. */
+export const periodStart = (period: Period): string | null => {
+  const days = PERIODS.find(([key]) => key === period)![2];
+  if (!days) return null;
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() - (days - 1));
+  return date.toISOString();
+};
+
+export const PeriodChips = ({ value, onChange }: { value: Period; onChange: (next: Period) => void }) => (
+  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+    {PERIODS.map(([key, label]) => <Chip key={key} label={label} selected={value === key} onPress={() => onChange(key)} />)}
+  </ScrollView>
+);
+
+/** Horizontal bars with the exact value beside every label. */
+export function Bars({ rows, format }: { rows: Array<{ id: string; title: string; value: number; onPress?: () => void }>; format: (value: number) => string }) {
+  const peak = Math.max(1, ...rows.map((row) => Math.abs(row.value)));
+  return <>{[...rows].sort((a, b) => b.value - a.value).map((row) => (
+    <Pressable key={row.id} accessibilityRole={row.onPress ? "button" : undefined} accessibilityLabel={`${row.title}, ${format(row.value)}`}
+      disabled={!row.onPress} onPress={row.onPress} style={{ gap: 4, paddingVertical: 4 }}>
+      <View style={ui.header}>
+        <Text style={[ui.text, { flex: 1 }]}>{row.title}{row.onPress ? " ›" : ""}</Text>
+        <Text style={ui.muted}>{format(row.value)}</Text>
+      </View>
+      <View style={{ height: 8, borderRadius: 4, backgroundColor: color.raised }}>
+        <View style={{ height: 8, borderRadius: 4, width: `${(Math.abs(row.value) / peak) * 100}%`, backgroundColor: color.accent }} />
+      </View>
+    </Pressable>
+  ))}</>;
+}

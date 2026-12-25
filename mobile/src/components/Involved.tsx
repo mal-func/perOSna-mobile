@@ -7,13 +7,14 @@ import { addPersonToAction, listActionPeople, listPeople, listPersonActions, rem
 import { formatAmount, listResourceTypes, removeResourceEntry, resourceReport, TIME } from "../db/resources";
 import { loadTree, sharedRelations } from "../db/views";
 import { LogResourceSheet } from "./LogResourceSheet";
+import { MeasureSheet } from "./MeasureSheet";
 import { Button, Chip, Input, Row, Sheet, ui, useData } from "./ui";
 
 /** People and resources involved in an action, and what that connects it to. */
 export function Involved({ nodeId, archived }: { nodeId: string; archived: boolean }) {
   const db = useSQLiteContext();
   const router = useRouter();
-  const [sheet, setSheet] = useState<"add" | "resource" | null>(null);
+  const [sheet, setSheet] = useState<"add" | "resource" | "measure" | null>(null);
   const [name, setName] = useState("");
   const [open, setOpen] = useState<{ person: Person; note: string; actions: Array<{ id: string; title: string }> } | null>(null);
   const { data, error, act, reload } = useData(async () => {
@@ -42,6 +43,7 @@ export function Involved({ nodeId, archived }: { nodeId: string; archived: boole
         {data.mine.map((person) => <Chip key={person.id} label={person.name} selected onPress={() => show(person)} />)}
         {!archived ? <Chip label="+ Person" onPress={() => setSheet("add")} /> : null}
         {!archived ? <Chip label="+ Log resource" onPress={() => setSheet("resource")} /> : null}
+        {!archived ? <Chip label="+ Measurement" onPress={() => setSheet("measure")} /> : null}
       </View>
       <Text style={ui.muted}>Time tracked: {formatAmount(undefined, TIME, data.report.total[TIME] ?? 0)}</Text>
       {data.report.entries.map((entry) => {
@@ -49,7 +51,7 @@ export function Involved({ nodeId, archived }: { nodeId: string; archived: boole
         return <Row key={entry.id} title={`${type?.name ?? "Resource"}: ${formatAmount(type, entry.resource_type_id, entry.amount)}`} meta={entry.note}
           right={archived ? null : <Chip label="Remove" onPress={() => void act(() => removeResourceEntry(db, entry.id))} />} />;
       })}
-      {data.shared.length ? <Text style={ui.muted}>Related through shared people or resources</Text> : null}
+      {data.shared.length ? <Text style={ui.muted}>Related through shared people, items or resources</Text> : null}
       {data.shared.map((item) => <Row key={item.id} title={item.title} meta={item.reason} onPress={() => router.push(`/node/${item.id}`)} />)}
       {error ? <Text style={ui.error}>{error}</Text> : null}
 
@@ -69,6 +71,7 @@ export function Involved({ nodeId, archived }: { nodeId: string; archived: boole
           {!archived ? <Button subtle label="Remove from this action" onPress={() => void act(() => removePersonFromAction(db, nodeId, open.person.id)).then((ok) => { if (ok) setOpen(null); })} /> : null}
         </> : null}
       </Sheet>
+      <MeasureSheet visible={sheet === "measure"} contextId={nodeId} onClose={() => setSheet(null)} onSaved={() => void reload()} />
       <LogResourceSheet visible={sheet === "resource"} contextId={nodeId} onClose={() => setSheet(null)} onSaved={() => void reload()} />
     </View>
   );

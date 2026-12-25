@@ -11,6 +11,7 @@ import { CaptureSheet } from "../../src/components/CaptureSheet";
 import { Checkpoints } from "../../src/components/Checkpoints";
 import { Breadcrumbs, MoveControl, typeLabel } from "../../src/components/Hierarchy";
 import { Involved } from "../../src/components/Involved";
+import { ItemsCard } from "../../src/components/ItemsCard";
 import { PlannedRow } from "../../src/components/Planned";
 import { ScheduleSheet, type Series } from "../../src/components/ScheduleSheet";
 import { UsualTimes, windowLabel } from "../../src/components/UsualTimes";
@@ -159,6 +160,7 @@ export default function ItemScreen() {
       </>}
 
       {level === "action" ? <>
+        <ItemsCard nodeId={id} archived={archived} />
         <Involved nodeId={id} archived={archived} />
         <Section title="Notes and ideas" />
         {!archived ? <AddRow placeholder="New note" onAdd={(title) => act(() => createNode(db, { title, nodeType: "note", parentId: id }))} /> : null}
@@ -182,7 +184,7 @@ export default function ItemScreen() {
           <Text style={ui.muted}>Used: {resources.join(" · ") || "nothing yet"}</Text>
           <View style={ui.row}>
             {childType && !archived ? <Chip label="Schedule" onPress={() => setSheet("schedule")} /> : null}
-            <Chip label="Resources" onPress={() => router.push({ pathname: "/(tabs)/resources", params: { scope: id } })} />
+            <Chip label="Resources" onPress={() => router.push({ pathname: "/resource/[id]", params: { id: TIME, scope: id, period: "all" } })} />
             <Chip label={`${data.connections} connected · explore`} onPress={() => router.push({ pathname: "/(tabs)/graph", params: { rootId: id } })} />
           </View>
         </Card>

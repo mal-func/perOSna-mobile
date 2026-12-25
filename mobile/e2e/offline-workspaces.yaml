@@ -29,11 +29,14 @@ appId: com.malfun.perosna
 - tapOn: "Save"
 - tapOn: "Resources"
 - assertVisible: "₹125"
-- assertVisible: "Idle"
+- scrollUntilVisible:
+    element: "Idle / unrecorded"
 - tapOn: "Timeline"
 - assertVisible: "History log"
 - tapOn: "Resources"
-- assertVisible: "Add resource use"
+- scrollUntilVisible:
+    element: "Add resource use"
+    direction: UP
 - tapOn: "Explore"
 - tapOn: "Connections"
 - assertVisible: "EXPLORE"
