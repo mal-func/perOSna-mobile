@@ -119,7 +119,7 @@ describe("resources", () => {
     await logResource(db, { contextId: running, typeId: "resource-money", amount: 10 });
     const tree = await loadTree(db);
     const entries = await db.getAllAsync<{ node_id: string; title: string }>(
-      "SELECT r.node_id, n.title FROM resource_entries r JOIN memory_nodes n ON n.id = r.node_id ORDER BY r.created_at, r.id",
+      "SELECT r.node_id, n.title FROM resource_transactions r JOIN memory_nodes n ON n.id = r.node_id ORDER BY r.created_at, r.id",
     );
     expect(entries.map((entry) => `${pathLabel(tree, entry.node_id)} › ${entry.title}`).sort()).toEqual([
       "Health › Running › Untitled action",

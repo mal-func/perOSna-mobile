@@ -38,6 +38,7 @@ def main() -> None:
     migration_8 = extract_template(source, "MIGRATION_8")
     migration_9 = extract_template(source, "MIGRATION_9")
     migration_10 = extract_template(source, "MIGRATION_10")
+    migration_11 = extract_template(source, "MIGRATION_11")
     triggers = extract_template(source, "HIERARCHY_TRIGGERS")
 
     db = sqlite3.connect(":memory:")
@@ -289,6 +290,9 @@ def main() -> None:
     assert db.execute("PRAGMA user_version").fetchone()[0] == 10
     current_tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert {"resource_types", "resource_entries", "people", "action_people"} <= current_tables
+    db.executescript(migration_11)
+    ledger_tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert {"resource_transactions", "items", "item_action_links", "item_usage_events", "metric_definitions", "metric_observations"} <= ledger_tables
     assert "idx_memory_nodes_status_type_updated" in {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
 
     # Exercise a file-backed database as well as the in-memory schema. This
@@ -310,7 +314,8 @@ def main() -> None:
         persistent.executescript(migration_9)
         persistent.executescript(triggers)
         persistent.executescript(migration_10)
-        persistent.execute("PRAGMA user_version = 10")
+        persistent.executescript(migration_11)
+        persistent.execute("PRAGMA user_version = 11")
         persistent.execute(
             "INSERT INTO memory_nodes(id, node_type, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
             ("persisted-node", "subject", "Memory", now, now),
@@ -342,14 +347,14 @@ def main() -> None:
 
         reopened = sqlite3.connect(handle.name)
         reopened.execute("PRAGMA foreign_keys = ON")
-        assert reopened.execute("PRAGMA user_version").fetchone()[0] == 10
+        assert reopened.execute("PRAGMA user_version").fetchone()[0] == 11
         assert reopened.execute(
             "SELECT title FROM memory_nodes WHERE id = 'persisted-node'"
         ).fetchone()[0] == "Memory"
         assert reopened.execute("PRAGMA foreign_key_check").fetchall() == []
         reopened.close()
 
-    print("SQLite schema v1-v10, foreign keys, concurrency indexes, append-only guards, transaction rollback, and close/reopen persistence: OK")
+    print("SQLite schema v1-v11, foreign keys, concurrency indexes, append-only guards, transaction rollback, and close/reopen persistence: OK")
 
 
 if __name__ == "__main__":

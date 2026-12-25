@@ -1,4 +1,4 @@
-export const DATABASE_VERSION = 10;
+export const DATABASE_VERSION = 11;
 
 export const INITIAL_SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -517,6 +517,82 @@ export const MIGRATION_10 = `
 CREATE INDEX IF NOT EXISTS idx_memory_nodes_status_type_updated
   ON memory_nodes(status, node_type, updated_at DESC);
 PRAGMA user_version = 10;
+`;
+
+/**
+ * Version 11: an append-only resource ledger, items and metrics. Balances are
+ * sums of ledger rows. No PRAGMA here: the caller records the version after
+ * the older resource entries have been copied into the ledger.
+ */
+export const MIGRATION_11 = `
+CREATE TABLE IF NOT EXISTS resource_transactions (
+  id TEXT PRIMARY KEY NOT NULL,
+  resource_type_id TEXT NOT NULL REFERENCES resource_types(id),
+  kind TEXT NOT NULL CHECK (kind IN ('opening', 'addition', 'consumption', 'adjustment', 'reversal')),
+  delta REAL NOT NULL CHECK (delta <> 0),
+  node_id TEXT REFERENCES memory_nodes(id),
+  note TEXT,
+  occurred_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  reverses_id TEXT UNIQUE REFERENCES resource_transactions(id)
+);
+CREATE INDEX IF NOT EXISTS idx_resource_transactions_type ON resource_transactions(resource_type_id, occurred_at);
+CREATE TRIGGER IF NOT EXISTS resource_transactions_no_update
+BEFORE UPDATE ON resource_transactions BEGIN SELECT RAISE(ABORT, 'resource_transactions are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS resource_transactions_no_delete
+BEFORE DELETE ON resource_transactions BEGIN SELECT RAISE(ABORT, 'resource_transactions are append-only'); END;
+
+CREATE TABLE IF NOT EXISTS items (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  category TEXT,
+  description TEXT,
+  origin_node_id TEXT NOT NULL REFERENCES memory_nodes(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS item_action_links (
+  id TEXT PRIMARY KEY NOT NULL,
+  item_id TEXT NOT NULL REFERENCES items(id),
+  node_id TEXT NOT NULL REFERENCES memory_nodes(id),
+  created_at TEXT NOT NULL,
+  removed_at TEXT,
+  UNIQUE (node_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_item_links_item ON item_action_links(item_id);
+CREATE TABLE IF NOT EXISTS item_usage_events (
+  id TEXT PRIMARY KEY NOT NULL,
+  item_id TEXT NOT NULL REFERENCES items(id),
+  node_id TEXT NOT NULL REFERENCES memory_nodes(id),
+  note TEXT,
+  duration_seconds INTEGER CHECK (duration_seconds IS NULL OR duration_seconds >= 0),
+  occurred_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  removed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_item_usage_item ON item_usage_events(item_id, occurred_at);
+
+CREATE TABLE IF NOT EXISTS metric_definitions (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
+  unit TEXT NOT NULL,
+  value_type TEXT NOT NULL DEFAULT 'number' CHECK (value_type IN ('number', 'duration')),
+  aggregation TEXT NOT NULL CHECK (aggregation IN ('sum', 'latest', 'average', 'daily_average')),
+  pinned INTEGER NOT NULL DEFAULT 1 CHECK (pinned IN (0, 1)),
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS metric_observations (
+  id TEXT PRIMARY KEY NOT NULL,
+  metric_id TEXT NOT NULL REFERENCES metric_definitions(id),
+  value REAL NOT NULL,
+  node_id TEXT REFERENCES memory_nodes(id),
+  note TEXT,
+  source TEXT NOT NULL DEFAULT 'manual',
+  occurred_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  removed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_metric_observations_metric ON metric_observations(metric_id, occurred_at);
 `;
 
 export const HIERARCHY_TRIGGERS = `

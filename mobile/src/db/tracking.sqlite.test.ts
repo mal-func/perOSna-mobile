@@ -13,7 +13,7 @@ import {
   createLocalFocusGroup, createNode, getCurrentFocusGroup, getInactivityThreshold, getTrackingMetricsForRange, listCurrentSessions, listSessionsInRange,
   setInactivityThreshold, setPersistentBackground, setSessionFocusGroup, startLocalSession,
 } from "./repository";
-import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, HIERARCHY_TRIGGERS } from "./schema";
+import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, MIGRATION_11, HIERARCHY_TRIGGERS } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
 
 const require = createRequire(import.meta.url);
@@ -26,7 +26,7 @@ afterEach(() => open.splice(0).forEach((db) => db.close()));
 
 function createDatabase() {
   const raw = new SQL.Database();
-  [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, HIERARCHY_TRIGGERS].forEach((sql) => raw.exec(sql));
+  [INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, HIERARCHY_TRIGGERS, MIGRATION_11].forEach((sql) => raw.exec(sql));
   const db = new RealSQLiteAdapter(raw);
   open.push(db);
   return db;

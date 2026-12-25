@@ -94,12 +94,12 @@ export default function ResourcesScreen() {
       <Section title="Logged" />
       {report.entries.slice(0, 50).map((entry) => {
         const type = types.find((item) => item.id === entry.resource_type_id);
-        const entryNode = tree.get(entry.node_id);
-        const removedAncestor = [...pathOf(tree, entry.node_id), ...(entryNode ? [entryNode] : [])].find((item) => item.status === "deleted");
+        const entryNode = entry.node_id ? tree.get(entry.node_id) : undefined;
+        const removedAncestor = [...(entry.node_id ? pathOf(tree, entry.node_id) : []), ...(entryNode ? [entryNode] : [])].find((item) => item.status === "deleted");
         const context = removedAncestor ? `Uncategorised · removed ${removedAncestor.type.replace(/_/g, " ")}: ${removedAncestor.title}` : entryNode?.title;
         return <Row key={entry.id} title={`${type?.name ?? "Resource"}: ${amount(entry.resource_type_id, entry.amount)}`}
           meta={[when(entry.occurred_at), context, entry.note].filter(Boolean).join(" · ")}
-          onPress={entryNode?.status === "deleted" ? undefined : () => router.push(`/node/${entry.node_id}`)}
+          onPress={!entryNode || entryNode.status === "deleted" ? undefined : () => router.push(`/node/${entry.node_id}`)}
           right={<Chip label="Remove" onPress={() => Alert.alert("Remove this entry?", undefined, [
             { text: "Keep", style: "cancel" },
             { text: "Remove", style: "destructive", onPress: () => void act(() => removeResourceEntry(db, entry.id)) },

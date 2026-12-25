@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { DATABASE_VERSION, HIERARCHY_TRIGGERS } from "./schema";
 import { normalizeHierarchy } from "./threeLevels";
+import { moveEntriesToLedger } from "./ledger";
 import { getRandomBytes } from "expo-crypto";
 import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { pbkdf2Async } from "@noble/hashes/pbkdf2.js";
@@ -8,7 +9,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { fromByteArray, toByteArray } from "base64-js";
 
-const TABLES = ["memory_nodes","node_checkpoints","node_attachments","memory_relationships","tracking_focus_groups","tracking_sessions","tracking_session_segments","tracking_focus_group_memberships","user_tracking_state","planning_schedules","recurrence_rules","task_occurrences","reminders","domain_events","change_log","inbox_items","tracking_session_corrections","resource_types","resource_entries","people","action_people"] as const;
+const TABLES = ["memory_nodes","node_checkpoints","node_attachments","memory_relationships","tracking_focus_groups","tracking_sessions","tracking_session_segments","tracking_focus_group_memberships","user_tracking_state","planning_schedules","recurrence_rules","task_occurrences","reminders","domain_events","change_log","inbox_items","tracking_session_corrections","resource_types","resource_entries","people","action_people","resource_transactions","items","item_action_links","item_usage_events","metric_definitions","metric_observations"] as const;
 export interface LocalBackup { format: "perosna-local-backup"; version: 1; schemaVersion?: number; exportedAt: string; tables: Record<string, Record<string, unknown>[]>; }
 interface EncryptedBackup {
   format: "perosna-encrypted-backup"; version: 1; cipher: "xchacha20-poly1305";
@@ -84,6 +85,8 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
     const occurrenceIds = new Map<string, string>();
     // Resource types both sides created under the same name.
     const resourceTypeIds = new Map<string, string>();
+    // Likewise metrics.
+    const metricIds = new Map<string, string>();
     // Older backups hold older hierarchies: load the rows, then normalise.
     await transaction.execAsync("DROP TRIGGER IF EXISTS memory_hierarchy_guard_insert; DROP TRIGGER IF EXISTS memory_hierarchy_guard_update;");
     // Sessions already on this device; their local state wins.
@@ -188,6 +191,14 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
         }
         const mappedType = resourceTypeIds.get(String(row.resource_type_id));
         if (mappedType) row.resource_type_id = mappedType;
+        if (table === "metric_definitions") {
+          const twin = await transaction.getFirstAsync<{ id: string }>(
+            "SELECT id FROM metric_definitions WHERE lower(name) = lower(?) AND id <> ?", row.name ?? null, row.id ?? null,
+          );
+          if (twin) { metricIds.set(String(row.id), twin.id); skipped += 1; continue; }
+        }
+        const mappedMetric = metricIds.get(String(row.metric_id));
+        if (mappedMetric) row.metric_id = mappedMetric;
 
         if (table === "task_occurrences") {
           const twin = await transaction.getFirstAsync<{ id: string }>(
@@ -224,6 +235,7 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
         }
       }
     }
+    if (backup.tables.resource_entries?.length) await moveEntriesToLedger(transaction);
     demoted = (await normalizeHierarchy(transaction)).demoted;
     await transaction.execAsync(HIERARCHY_TRIGGERS);
     const introduced = [...await foreignKeyViolations(transaction)].filter((key) => !violationsBefore.has(key));

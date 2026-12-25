@@ -4,14 +4,14 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import { calculateTrackingMetrics } from "@perosna/domain";
 
 import { appendChange, withLocalTransaction } from "./repository";
-import { ensureAction } from "./threeLevels";
+import { listTransactions, recordTransaction, reverseTransaction } from "./ledger";
 import { allSessions, childrenOf, type Tree } from "./views";
 
 export const TIME = "time";
 /** Time since tracking began with nothing running. Only meaningful for everything together. */
 export const IDLE = "idle";
 export interface ResourceType { id: string; name: string; unit: string; }
-export interface ResourceEntry { id: string; node_id: string; resource_type_id: string; amount: number; note: string | null; occurred_at: string; }
+export interface ResourceEntry { id: string; node_id: string | null; resource_type_id: string; amount: number; note: string | null; occurred_at: string; }
 
 export const listResourceTypes = (db: SQLiteDatabase): Promise<ResourceType[]> =>
   db.getAllAsync<ResourceType>("SELECT id, name, unit FROM resource_types ORDER BY created_at, name");
@@ -30,32 +30,12 @@ export async function addResourceType(db: SQLiteDatabase, name: string, unit: st
 }
 
 /** Logs use of a resource. An area or activity context is filed under its untitled action. */
-export async function logResource(
+export const logResource = (
   db: SQLiteDatabase, input: { contextId?: string | null; typeId: string; amount: number; note?: string },
-): Promise<string> {
-  if (!Number.isFinite(input.amount) || input.amount <= 0) throw new Error("Enter an amount above zero.");
-  const id = randomUUID();
-  const at = new Date().toISOString();
-  await withLocalTransaction(db, async () => {
-    const nodeId = await ensureAction(db, input.contextId);
-    await db.runAsync(
-      "INSERT INTO resource_entries (id, node_id, resource_type_id, amount, note, occurred_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      id, nodeId, input.typeId, input.amount, input.note?.trim() || null, at, at,
-    );
-    await appendChange(db, { id: randomUUID(), entityType: "resource_entry", entityId: id, operation: "create", payload: { id, nodeId, ...input }, eventType: "resource_logged", occurredAt: at, nodeId });
-  });
-  return id;
-}
+): Promise<string> => recordTransaction(db, { ...input, kind: "consumption" });
 
-export async function removeResourceEntry(db: SQLiteDatabase, id: string): Promise<void> {
-  const at = new Date().toISOString();
-  await withLocalTransaction(db, async () => {
-    const entry = await db.getFirstAsync<{ node_id: string }>("SELECT node_id FROM resource_entries WHERE id = ? AND removed_at IS NULL", id);
-    if (!entry) throw new Error("Entry not found.");
-    await db.runAsync("UPDATE resource_entries SET removed_at = ? WHERE id = ?", at, id);
-    await appendChange(db, { id: randomUUID(), entityType: "resource_entry", entityId: id, operation: "delete", payload: { id }, eventType: "resource_removed", occurredAt: at, nodeId: entry.node_id });
-  });
-}
+/** Cancels an entry with a reversal; the history keeps both. */
+export const removeResourceEntry = reverseTransaction;
 
 /** Amounts per resource type id; TIME is in seconds, overlaps counted once. */
 export type Usage = Record<string, number>;
@@ -88,10 +68,9 @@ export async function resourceReport(
   db: SQLiteDatabase, tree: Tree, scopeId: string | null, since: string | null = null, now = new Date().toISOString(),
 ): Promise<ResourceReport> {
   const sessions = await allSessions(db);
-  const entries = await db.getAllAsync<ResourceEntry>(
-    "SELECT id, node_id, resource_type_id, amount, note, occurred_at FROM resource_entries WHERE removed_at IS NULL AND occurred_at >= ? ORDER BY occurred_at DESC",
-    since ?? "",
-  );
+  const entries: ResourceEntry[] = (await listTransactions(db))
+    .filter((row) => row.kind === "consumption" && !row.reversed && row.occurred_at >= (since ?? ""))
+    .map((row) => ({ id: row.id, node_id: row.node_id, resource_type_id: row.resource_type_id, amount: -row.delta, note: row.note, occurred_at: row.occurred_at }));
   const range = { from: since ?? "1970-01-01T00:00:00.000Z", to: now, trackingStartedAt: null };
   const usage = (ids: ReadonlySet<string> | null): Usage => {
     const segments = sessions.filter((session) => !ids || (session.nodeId && ids.has(session.nodeId))).flatMap((session) => session.segments);
@@ -99,7 +78,7 @@ export async function resourceReport(
       [TIME]: calculateTrackingMetrics(segments, range).uniqueElapsedSeconds,
     };
     for (const entry of entries) {
-      if (!ids || ids.has(entry.node_id)) result[entry.resource_type_id] = (result[entry.resource_type_id] ?? 0) + entry.amount;
+      if (!ids || (entry.node_id && ids.has(entry.node_id))) result[entry.resource_type_id] = (result[entry.resource_type_id] ?? 0) + entry.amount;
     }
     return result;
   };
@@ -127,10 +106,15 @@ export async function resourceReport(
       idle = [...metrics.unassignedIntervals].reverse();
     }
   }
+  if (!scope) {
+    const general: Usage = {};
+    for (const entry of entries) if (!entry.node_id) general[entry.resource_type_id] = (general[entry.resource_type_id] ?? 0) + entry.amount;
+    if (Object.keys(general).length) rows.push({ id: "uncategorised-general", title: "General (no action)", type: "uncategorised", usage: general });
+  }
   return {
     total, idle,
     rows,
-    entries: entries.filter((entry) => !scope || scope.has(entry.node_id)),
+    entries: entries.filter((entry) => !scope || (entry.node_id && scope.has(entry.node_id))),
   };
 }
 

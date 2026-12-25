@@ -233,8 +233,11 @@ export async function sharedRelations(db: SQLiteDatabase, tree: Tree, id: string
   const rows = await db.getAllAsync<{ node_id: string; thing: string; name: string }>(
     `SELECT a.node_id, p.id AS thing, p.name FROM action_people a JOIN people p ON p.id = a.person_id WHERE a.removed_at IS NULL
      UNION
-     SELECT e.node_id, t.id, t.name FROM resource_entries e JOIN resource_types t ON t.id = e.resource_type_id
-      WHERE e.removed_at IS NULL AND t.id <> 'resource-money'`,
+     SELECT l.node_id, i.id, i.name FROM item_action_links l JOIN items i ON i.id = l.item_id WHERE l.removed_at IS NULL
+     UNION
+     SELECT e.node_id, t.id, t.name FROM resource_transactions e JOIN resource_types t ON t.id = e.resource_type_id
+      WHERE e.kind = 'consumption' AND e.node_id IS NOT NULL AND t.id <> 'resource-money'
+        AND NOT EXISTS (SELECT 1 FROM resource_transactions r WHERE r.reverses_id = e.id)`,
   );
   const groupOf = (nodeId: string) => (node.type === "action" ? nodeId : tree.get(nodeId)?.parentId ?? "");
   const mine = new Set(rows.filter((row) => groupOf(row.node_id) === id).map((row) => row.thing));
