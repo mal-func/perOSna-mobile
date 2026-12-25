@@ -12,7 +12,7 @@ vi.mock("../notifications", () => ({
 
 import { quickCapture } from "./capture";
 import { areaSummaries, returnCandidates } from "./insights";
-import { addPersonToAction, listActionPeople, listPeople, removePersonFromAction, setPersonNote } from "./people";
+import { addPersonToAction, listActionPeople, listPeople, listPersonActions, removePersonFromAction, setPersonNote } from "./people";
 import { adherence, homePlanSections, mostActiveAreas, pickUp } from "./insights";
 import { changeFromHere, planItem, reminderChoiceFromOffset, reschedule } from "./plan";
 import { createNode, listLocalRecurrenceRules, setAvailability, startLocalSession, transitionLocalSession, updateNode } from "./repository";
@@ -59,6 +59,9 @@ describe("people and relations", () => {
     expect((await sharedRelations(db, tree, running)).map((item) => item.id)).toEqual([cooking]);
     expect(containedWith(tree, running).map((item) => item.id)).toEqual([cooking]);
     expect((await listPeople(db)).find((person) => person.id === ravi)?.actions).toBe(2);
+    expect((await listPersonActions(db, ravi)).map((action) => [action.title, action.activity_title, action.life_area_title])).toEqual([
+      ["Soup", "Cooking", "Health"], ["Jog", "Running", "Health"],
+    ]);
     await setPersonNote(db, ravi, "Runs on Sundays");
     expect((await listActionPeople(db, soup)).find((person) => person.id === ravi)).toMatchObject({ note: "Runs on Sundays", where: expect.stringContaining("Jog") });
     await removePersonFromAction(db, soup, ravi);

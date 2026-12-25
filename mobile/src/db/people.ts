@@ -11,8 +11,17 @@ const COLUMNS = `p.id, p.name, p.note,
   (SELECT group_concat(n.title, ', ') FROM action_people w JOIN memory_nodes n ON n.id = w.node_id
     WHERE w.person_id = p.id AND w.removed_at IS NULL) AS "where"`;
 
-export const listPeople = (db: SQLiteDatabase): Promise<Person[]> =>
-  db.getAllAsync<Person>(`SELECT ${COLUMNS} FROM people p ORDER BY p.name COLLATE NOCASE, p.created_at`);
+export const listPeople = (db: SQLiteDatabase, query = ""): Promise<Person[]> => {
+  const term = `%${query.trim().replace(/[\\%_]/g, "\\export const listPeople = (db: SQLiteDatabase): Promise<Person[]> =>
+  db.getAllAsync<Person>(`SELECT ${COLUMNS} FROM people p ORDER BY p.name COLLATE NOCASE, p.created_at`);")}%`;
+  return db.getAllAsync<Person>(
+    `SELECT ${COLUMNS} FROM people p WHERE p.name LIKE ? ESCAPE '\\\\' ORDER BY p.name COLLATE NOCASE, p.created_at`,
+    term,
+  );
+};
+
+export const getPerson = async (db: SQLiteDatabase, personId: string): Promise<Person | null> =>
+  (await db.getFirstAsync<Person>(`SELECT ${COLUMNS} FROM people p WHERE p.id = ?`, personId)) ?? null;
 
 export const listActionPeople = (db: SQLiteDatabase, nodeId: string): Promise<Person[]> =>
   db.getAllAsync<Person>(
@@ -54,10 +63,28 @@ export async function removePersonFromAction(db: SQLiteDatabase, nodeId: string,
   });
 }
 
-export const listPersonActions = (db: SQLiteDatabase, personId: string) =>
-  db.getAllAsync<{ id: string; title: string }>(
-    `SELECT n.id, n.title FROM action_people a JOIN memory_nodes n ON n.id = a.node_id
-      WHERE a.person_id = ? AND a.removed_at IS NULL ORDER BY a.created_at`,
+export interface PersonAction {
+  id: string;
+  title: string;
+  activity_id: string | null;
+  activity_title: string | null;
+  life_area_id: string | null;
+  life_area_title: string | null;
+}
+
+export const listPersonActions = (db: SQLiteDatabase, personId: string): Promise<PersonAction[]> =>
+  db.getAllAsync<PersonAction>(
+    `SELECT n.id, n.title,
+            activity.id AS activity_id, activity.title AS activity_title,
+            area.id AS life_area_id, area.title AS life_area_title
+       FROM action_people a
+       JOIN memory_nodes n ON n.id = a.node_id
+       LEFT JOIN memory_hierarchy_edges action_edge ON action_edge.child_id = n.id
+       LEFT JOIN memory_nodes activity ON activity.id = action_edge.parent_id AND activity.node_type = 'activity'
+       LEFT JOIN memory_hierarchy_edges activity_edge ON activity_edge.child_id = activity.id
+       LEFT JOIN memory_nodes area ON area.id = activity_edge.parent_id AND area.node_type = 'life_area'
+      WHERE a.person_id = ? AND a.removed_at IS NULL
+      ORDER BY area.title COLLATE NOCASE, activity.title COLLATE NOCASE, n.title COLLATE NOCASE`,
     personId,
   );
 

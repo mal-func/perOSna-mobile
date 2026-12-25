@@ -4,6 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { searchLocalNodes } from "../../src/db/repository";
 import { listItems, type Item } from "../../src/db/items";
+import { listPeople, type Person } from "../../src/db/people";
 import { loadTree, pathLabel, type Tree } from "../../src/db/views";
 
 type SearchResult = {
@@ -39,12 +40,19 @@ export default function SearchScreen() {
   const [error, setError] = useState<string | null>(null);
   const [tree, setTree] = useState<Tree | null>(null);
   const [items, setItems] = useState<Item[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
   useEffect(() => {
     let current = true;
     if (!query.trim() || scopeNodeId || selectedType) { setItems([]); return; }
     void listItems(db, query).then((found) => { if (current) setItems(found.slice(0, 20)); }).catch(() => undefined);
     return () => { current = false; };
   }, [db, query, scopeNodeId, selectedType]);
+  useEffect(() => {
+    let current = true;
+    if (!query.trim() || scopeNodeId) { setPeople([]); return; }
+    void listPeople(db, query).then((found) => { if (current) setPeople(found.slice(0, 20)); }).catch(() => undefined);
+    return () => { current = false; };
+  }, [db, query, scopeNodeId]);
   useFocusEffect(useCallback(() => { void loadTree(db).then(setTree).catch(() => setTree(null)); }, [db]));
   const searchRevision = useRef(0);
   const relationshipRevision = useRef(0);
@@ -216,6 +224,14 @@ export default function SearchScreen() {
           <Text style={styles.chevron}>›</Text>
         </Pressable>)}
       </View> : null}
+      {people.length ? <View style={styles.group}>
+        <Text style={styles.groupTitle}>People <Text style={styles.groupCount}>{people.length}</Text></Text>
+        {people.map((person) => <Pressable key={person.id} onPress={() => router.push({ pathname: "/person/[id]", params: { id: person.id } })} style={styles.result}>
+          <View style={styles.resultMain}><Text style={styles.resultTitle}>{person.name}</Text>
+            <Text style={styles.resultMeta}>{person.actions} associated actions</Text></View>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>)}
+      </View> : null}
       {grouped.map(([type, items]) => (
         <View key={type} style={styles.group}>
           <Text style={styles.groupTitle}>{TYPE_LABELS[type] ?? type.replace(/_/g, " ")} <Text style={styles.groupCount}>{items.length}</Text></Text>
@@ -236,8 +252,8 @@ export default function SearchScreen() {
           <Text style={styles.loadMoreText}>{loadingMore ? "Loading more…" : "Load more results"}</Text>
         </Pressable>
       ) : null}
-      {query.trim() && !loading && results.length === 0 && items.length === 0 && !error ? <View style={styles.empty}><Text style={styles.emptyTitle}>No matching items</Text><Text style={styles.meta}>Try a broader term or include archived items.</Text></View> : null}
-      {!query.trim() ? <View style={styles.empty}><Text style={styles.emptyTitle}>Search your whole memory</Text><Text style={styles.meta}>Life areas, activities, actions, notes, ideas and their descriptions.</Text></View> : null}
+      {query.trim() && !loading && results.length === 0 && items.length === 0 && people.length === 0 && !error ? <View style={styles.empty}><Text style={styles.emptyTitle}>No matching results</Text><Text style={styles.meta}>Try a broader term or include archived items.</Text></View> : null}
+      {!query.trim() ? <View style={styles.empty}><Text style={styles.emptyTitle}>Search your whole memory</Text><Text style={styles.meta}>Life areas, activities, actions, notes, ideas, items and people.</Text></View> : null}
 
       {selected ? <View style={styles.detail}>
         <Text style={styles.detailEyebrow}>SELECTED ITEM · {TYPE_LABELS[selected.node_type] ?? selected.node_type}</Text>

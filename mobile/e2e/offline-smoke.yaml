@@ -15,7 +15,7 @@ appId: com.malfun.perosna
 - tapOn: "New action"
 - inputText: "Draft chapter"
 - pressKey: ENTER
-- tapOn: "Draft chapter"
+- tapOn: ".*Draft chapter.*"
 - tapOn: "Start"
 - assertVisible: "In focus"
 - back

@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 
-import { addPersonToAction, listActionPeople, listPeople, listPersonActions, removePersonFromAction, setPersonNote, type Person } from "../db/people";
+import { addPersonToAction, listActionPeople, listPeople, type Person } from "../db/people";
 import { formatAmount, listResourceTypes, removeResourceEntry, resourceReport, TIME } from "../db/resources";
 import { loadTree, sharedRelations } from "../db/views";
 import { LogResourceSheet } from "./LogResourceSheet";
@@ -16,7 +16,6 @@ export function Involved({ nodeId, archived }: { nodeId: string; archived: boole
   const router = useRouter();
   const [sheet, setSheet] = useState<"add" | "resource" | "measure" | null>(null);
   const [name, setName] = useState("");
-  const [open, setOpen] = useState<{ person: Person; note: string; actions: Array<{ id: string; title: string }> } | null>(null);
   const { data, error, act, reload } = useData(async () => {
     const tree = await loadTree(db);
     return {
@@ -32,9 +31,7 @@ export function Involved({ nodeId, archived }: { nodeId: string; archived: boole
   const add = async (who: { personId: string } | { name: string }) => {
     if (await act(() => addPersonToAction(db, nodeId, who))) { setName(""); setSheet(null); }
   };
-  const show = (person: Person) => void act(async () => {
-    setOpen({ person, note: person.note ?? "", actions: await listPersonActions(db, person.id) });
-  });
+  const show = (person: Person) => router.push({ pathname: "/person/[id]", params: { id: person.id } });
 
   return (
     <View style={ui.card}>
@@ -60,16 +57,6 @@ export function Involved({ nodeId, archived }: { nodeId: string; archived: boole
         {matches.map((person) => <Row key={person.id} title={person.name}
           meta={person.where ? `Same person as in ${person.where}` : "Added before"} onPress={() => void add({ personId: person.id })} />)}
         {term ? <Button label={`Add “${name.trim()}” as a new person`} onPress={() => void add({ name })} /> : null}
-      </Sheet>
-      <Sheet visible={open !== null} title={open?.person.name ?? ""} onClose={() => setOpen(null)}>
-        {open ? <>
-          <Input multiline value={open.note} onChangeText={(note) => setOpen({ ...open, note })} placeholder="Notes about this person" />
-          {open.note !== (open.person.note ?? "") ? <Button label="Save note" onPress={() => void act(() => setPersonNote(db, open.person.id, open.note)).then((ok) => { if (ok) setOpen(null); })} /> : null}
-          <Text style={ui.label}>INVOLVED IN</Text>
-          {open.actions.map((action) => <Row key={action.id} title={action.title}
-            onPress={action.id === nodeId ? undefined : () => { setOpen(null); router.push(`/node/${action.id}`); }} />)}
-          {!archived ? <Button subtle label="Remove from this action" onPress={() => void act(() => removePersonFromAction(db, nodeId, open.person.id)).then((ok) => { if (ok) setOpen(null); })} /> : null}
-        </> : null}
       </Sheet>
       <MeasureSheet visible={sheet === "measure"} contextId={nodeId} onClose={() => setSheet(null)} onSaved={() => void reload()} />
       <LogResourceSheet visible={sheet === "resource"} contextId={nodeId} onClose={() => setSheet(null)} onSaved={() => void reload()} />

@@ -29,6 +29,10 @@ appId: com.malfun.perosna
 - inputText: "Asha"
 - tapOn: "Add .Asha. as a new person"
 - assertVisible: "Asha"
+- tapOn: "Asha"
+- assertVisible: "Activities"
+- assertVisible: "Draft chapter"
+- back
 - back
 # Quick capture must also allow resource use, filed under the default action.
 - tapOn: "Capture"
