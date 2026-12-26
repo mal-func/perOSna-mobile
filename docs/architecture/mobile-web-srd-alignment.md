@@ -42,7 +42,7 @@
 3. **Recurrence time-zone semantics:** daily/weekly/monthly/custom intervals and selected weekdays are supported and DST gap/fold resolution is unit-tested, but recurrence limits need stronger acceptance tests.
 4. **Timeline completeness:** the axis shows sessions, gaps, plans, unscheduled actions and (on item pages) checkpoints, not every event; those are in History. The Home and global timelines do not offer long-press scheduling because no item is selected.
 5. **Analytics breadth:** resource totals, session counts and planned-versus-actual summaries exist, but configurable date-range reports and a global adherence view are not built.
-6. **Search and graph scale:** contextual search, an expandable multi-step connection list and pinch zoom exist, but the drawn graph shows at most eight direct links; large-network layout, comprehensive accessibility and extensive device-size testing remain.
+6. **Search and graph scale:** contextual search and a pan-and-zoom network map exist; performance with large networks, accessibility and device-size testing remain to be validated.
 7. **Native acceptance:** CI emulator flows do not prove behaviour on physical devices for keyboard avoidance, notification permissions, reboot, native file sharing, backup restore or force-stop recovery.
 8. **Deletion recovery:** deleted items are removed from active views and cannot currently be restored from the app UI; their records remain in backups/history. An in-app recycle bin/undo is not implemented.
 9. **Release packaging:** the current CI artifact is a test APK, not a signed production release.

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView, PanResponder, type GestureResponderEvent } from "react-native";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from "react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { createRelationship, deleteRelationship, updateRelationship, listNodeRelationships, type LocalRelationship } from "../../src/db/repository";
 
 import { NeighbourTree } from "../../src/components/NeighbourTree";
-import { Row } from "../../src/components/ui";
+import { NetworkMap } from "../../src/components/NetworkMap";
+import { Button, Row } from "../../src/components/ui";
 import { containedWith, loadTree, sharedRelations, type Related } from "../../src/db/views";
 
 type NodeItem = { id: string; title: string; node_type: string; description: string | null };
@@ -14,6 +15,7 @@ const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.t
 
 export default function GraphScreen() {
   const db = useSQLiteContext();
+  const router = useRouter();
   const { rootId: routeRootId } = useLocalSearchParams<{ rootId?: string }>();
   const [nodes, setNodes] = useState<NodeItem[]>([]);
   const [rootId, setRootId] = useState<string | null>(null);
@@ -23,34 +25,13 @@ export default function GraphScreen() {
   const [editingRelationshipType, setEditingRelationshipType] = useState("related to");
   const [relationshipType, setRelationshipType] = useState("related to");
   const [relationshipFilter, setRelationshipFilter] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(1);
+  const [held, setHeld] = useState(false);
   const [nodeQuery, setNodeQuery] = useState("");
   const [selectingRoot, setSelectingRoot] = useState(false);
   const [selectingTarget, setSelectingTarget] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const root = nodes.find((node) => node.id === rootId) ?? null;
-  // Two fingers change the zoom; one finger still scrolls and taps.
-  const pinching = useRef({ zoom: 1, distance: 0, current: 1 });
-  pinching.current.current = zoom;
-  const [pinch] = useState(() => {
-    const span = (touches: ReadonlyArray<{ pageX: number; pageY: number }>) =>
-      Math.hypot(touches[0]!.pageX - touches[1]!.pageX, touches[0]!.pageY - touches[1]!.pageY);
-    const two = (event: GestureResponderEvent) => event.nativeEvent.touches.length === 2;
-    return PanResponder.create({
-      onStartShouldSetPanResponderCapture: two,
-      onMoveShouldSetPanResponderCapture: two,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (event) => {
-        if (!two(event)) { pinching.current.distance = 0; return; }
-        const distance = span(event.nativeEvent.touches);
-        if (!pinching.current.distance) pinching.current = { ...pinching.current, zoom: pinching.current.current, distance };
-        else setZoom(Math.min(1.6, Math.max(0.75, pinching.current.zoom * (distance / pinching.current.distance))));
-      },
-      onPanResponderRelease: () => { pinching.current.distance = 0; },
-      onPanResponderTerminate: () => { pinching.current.distance = 0; },
-    });
-  });
   const [derived, setDerived] = useState<Related[]>([]);
   useEffect(() => {
     if (!rootId) return setDerived([]);
@@ -143,7 +124,7 @@ export default function GraphScreen() {
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+    <ScrollView scrollEnabled={!held} style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Text style={styles.eyebrow}>EXPLORE</Text>
       <Text style={styles.heading}>Connections</Text>
       <Text style={styles.description}>Links you add, plus those that follow from where items sit and what they share.</Text>
@@ -162,11 +143,14 @@ export default function GraphScreen() {
         </Pressable>)}
       </View> : null}
 
+      <NetworkMap selected={rootId} onSelect={(id) => void openNode(id)} refreshKey={relationships} onTouch={setHeld} />
+
       {root ? <View style={styles.rootCard}>
-        <Text style={styles.rootBadge}>CURRENT NODE</Text>
+        <Text style={styles.rootBadge}>CHOSEN</Text>
         <Text style={styles.nodeTitle}>{root.title}</Text>
         {root.description ? <Text style={styles.nodeDescription}>{root.description}</Text> : null}
         <Text style={styles.nodeType}>{titleCase(root.node_type)}</Text>
+        <Button label="Open" onPress={() => router.push(`/node/${root.id}`)} />
       </View> : <Text style={styles.empty}>Create a life area in Explore first.</Text>}
 
       {derived.length ? <View style={styles.panel}>
@@ -176,47 +160,6 @@ export default function GraphScreen() {
 
       {message ? <Text style={styles.success}>{message}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      {root ? <View style={styles.spatialSection}>
-        <View style={styles.spatialHeader}>
-          <Text style={styles.sectionTitle}>Spatial overview</Text>
-          <Text style={styles.spatialMeta}>{visibleRelationships.length} links · showing {Math.min(8, visibleRelationships.length)}</Text>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={zoom > 1} contentContainerStyle={styles.graphScrollContent}><View {...pinch.panHandlers} style={[styles.graphViewport, { width: 300 * zoom, height: 300 * zoom }]}>
-          <View style={[styles.graphCanvas, { transform: [{ scale: zoom }] }]}>
-          {visibleRelationships.slice(0, 8).map((item, index) => {
-            const angle = (Math.PI * 2 * index) / Math.max(visibleRelationships.slice(0, 8).length, 1) - Math.PI / 2;
-            const radius = 92;
-            return <View key={item.id + "-edge"} style={[styles.graphEdge, {
-              left: 150 + (radius / 2) * Math.cos(angle) - radius / 2,
-              top: 150 + (radius / 2) * Math.sin(angle) - 1,
-              transform: [{ rotate: angle + "rad" }],
-            }]} />;
-          })}
-          <View style={styles.graphCenter}>
-            <Text numberOfLines={2} style={styles.graphCenterText}>{root.title}</Text>
-            <Text style={styles.graphCenterType}>FOCUS</Text>
-          </View>
-          {visibleRelationships.slice(0, 8).map((item, index) => {
-            const angle = (Math.PI * 2 * index) / Math.max(visibleRelationships.slice(0, 8).length, 1) - Math.PI / 2;
-            const radius = 92;
-            const x = 150 + radius * Math.cos(angle) - 50;
-            const y = 150 + radius * Math.sin(angle) - 25;
-            return <Pressable key={item.id + "-node"} onPress={() => void openNode(item.relatedNodeId)} style={[styles.graphNode, { left: x, top: y }]}>
-              <Text numberOfLines={2} style={styles.graphNodeTitle}>{item.relatedNodeTitle}</Text>
-              <Text style={styles.graphNodeType}>{item.relationshipType}</Text>
-            </Pressable>;
-          })}
-          </View>
-        </View></ScrollView>
-        <View style={styles.zoomControls}>
-          <Pressable onPress={() => setZoom((value) => Math.max(0.75, Math.round((value - 0.15) * 100) / 100))} style={styles.zoomButton}><Text style={styles.zoomText}>−</Text></Pressable>
-          <Text style={styles.zoomLabel}>{Math.round(zoom * 100)}%</Text>
-          <Pressable onPress={() => setZoom((value) => Math.min(1.6, Math.round((value + 0.15) * 100) / 100))} style={styles.zoomButton}><Text style={styles.zoomText}>+</Text></Pressable>
-          <Pressable onPress={() => setZoom(1)} style={styles.zoomReset}><Text style={styles.zoomText}>Reset</Text></Pressable>
-        </View>
-        {visibleRelationships.length > 8 ? <Text style={styles.spatialHint}>The full relationship list below includes the remaining connections.</Text> : null}
-      </View> : null}
 
       {root ? <View style={styles.panel}>
         <Text style={styles.sectionTitle}>Explore outward</Text>
@@ -311,27 +254,8 @@ function Connection({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#15120F" },
-  spatialSection: { backgroundColor: "#1E1A16", borderWidth: 1, borderColor: "#3A322A", borderRadius: 15, padding: 12, gap: 8 },
-  spatialHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  spatialMeta: { color: "#8D8272", fontSize: 9 },
-  graphScrollContent: { flexGrow: 1, justifyContent: "center" },
-  graphViewport: { alignItems: "center", justifyContent: "center" },
-  graphCanvas: { width: 300, height: 300, position: "relative" },
-  zoomControls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
-  zoomButton: { minWidth: 30, height: 30, borderRadius: 8, backgroundColor: "#2B2520", alignItems: "center", justifyContent: "center" },
-  zoomReset: { paddingHorizontal: 10, height: 30, borderRadius: 8, backgroundColor: "#2B2520", alignItems: "center", justifyContent: "center" },
-  zoomText: { color: "#D6A75C", fontSize: 13, fontWeight: "700" },
-  zoomLabel: { color: "#B0A492", fontSize: 9, minWidth: 36, textAlign: "center" },
   nodeSearch: { backgroundColor: "#191511", borderRadius: 8, borderWidth: 1, borderColor: "#3A322A", color: "#E9E0D0", padding: 10, fontSize: 11 },
   filterPanel: { backgroundColor: "#1E1A16", borderWidth: 1, borderColor: "#3A322A", borderRadius: 14, padding: 12, gap: 8 },
-  graphEdge: { position: "absolute", width: 92, height: 1, backgroundColor: "#70634D" },
-  graphCenter: { position: "absolute", left: 100, top: 125, width: 100, height: 50, borderRadius: 12, borderWidth: 1, borderColor: "#D6A75C", backgroundColor: "#393127", alignItems: "center", justifyContent: "center", padding: 5, gap: 2 },
-  graphCenterText: { color: "#F3E8D4", fontSize: 10, fontWeight: "800", textAlign: "center" },
-  graphCenterType: { color: "#D6A75C", fontSize: 7, letterSpacing: 1, fontWeight: "800" },
-  graphNode: { position: "absolute", width: 100, height: 50, borderRadius: 10, borderWidth: 1, borderColor: "#4A4035", backgroundColor: "#2A231D", alignItems: "center", justifyContent: "center", padding: 5, gap: 2 },
-  graphNodeTitle: { color: "#E9E0D0", fontSize: 9, fontWeight: "700", textAlign: "center" },
-  graphNodeType: { color: "#A99C84", fontSize: 7, textAlign: "center" },
-  spatialHint: { color: "#8D8272", fontSize: 9, lineHeight: 14 },
   content: { padding: 22, paddingTop: 64, paddingBottom: 42, gap: 13 },
   eyebrow: { color: "#D6A75C", fontSize: 9, letterSpacing: 1.8, fontWeight: "700" },
   heading: { color: "#F3ECDF", fontSize: 32, fontWeight: "700" },

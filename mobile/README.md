@@ -33,11 +33,11 @@ The primary hierarchy is exactly three levels:
 
 Notes, ideas and captured material are supporting records attached beneath an action; they are not additional hierarchy levels or alternative names for the three primary levels.
 
-- **Home:** running and paused sessions first, today on the time axis, a full-width "Return to something" feed (one candidate at a time, never an invented next step), then plans, recent work and life-area summaries. Empty sections are not drawn.
-- **Explore:** life areas drawn as regions with their activities, search (nodes and items) and the relationship graph. New installs start with Research, Career, Health, Personal, Music, Fitness and Finance; these are ordinary editable/deletable life areas.
-- **Item pages:** a life area leads with its activities (and can take a colour), an activity with where it stands, what was last completed and its actions, an action with Start/Done, checkpoints and next step. All show running sessions in scope, a timeline, a summary and measurements; planned blocks show actual start and end.
-- **Timeline:** one horizontal axis opening at NOW. Focus is the prominent lane; background (and any second concurrent Focus) sits under it; unaccounted time fills gaps; plans and deadlines are at their real times; unscheduled actions follow, oldest first. Zoom, date jump, tap for details and correction history, and long-press future time on an item's timeline to schedule it. The same component is used on Home and item pages.
-- **Resources:** finite balances from an append-only ledger (Money first), time derived from tracking (including idle/unrecorded), and manually recorded Metrics.
+- **Home:** running and paused sessions first, today on the time axis, a "Jump back into" picture feed (recent, a life area, most or least active), then plans, recent work and life-area summaries.
+- **Explore:** a grid of picture tiles, one per life area, with its time and activity count; search; and a pan-and-zoom network map of life areas, activities, actions and their links. New installs start with Research, Career, Health, Personal, Music, Fitness and Finance; these are ordinary editable/deletable life areas.
+- **Item pages:** a life area opens with its picture, a jump-back-in feed and its activities; an activity with where it stands and its actions; an action with Start/Done, checkpoints and next step. Each shows the days it was worked on and for how long, a summary and measurements.
+- **Timeline:** one horizontal axis opening at NOW. Focus is the prominent lane; background fills the lane quietly when nothing is in Focus and sits under it otherwise; unaccounted time fills gaps. Unscheduled actions are listed below with filters and a Schedule button.
+- **Resources:** finite balances from an append-only ledger (Money first), a tappable ring chart of time or any resource by life area (with idle time), and manually recorded Metrics.
 - **Items:** books, instruments, apps and so on, created from an action and reused by others under one ID. No Library tab.
 - **Calendar:** scheduled actions, date/time blocks, periods, deadlines and recurring occurrences.
 - **Settings / History / Backup:** secondary screens reached from Home.

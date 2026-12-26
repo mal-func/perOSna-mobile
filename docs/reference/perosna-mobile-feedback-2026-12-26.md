@@ -21,3 +21,19 @@ information rather than plain lists.
 | F9 | Each level has its own time view | A life area shows only its own time. An activity or action shows which days it was worked on and for how long, with no empty stretches or other tasks |
 | F10 | Unscheduled tasks on the Timeline tab | Listed under the horizontal timeline, filterable, each with a way to schedule it |
 | F11 | Connections are a network map | Existing links are drawn; all life areas appear even without links; pan, zoom and tap to move around |
+
+## Implementation status
+
+All of F1 to F11 are implemented. Type checks, unit tests and the Android
+bundle pass. The new visuals and gestures have not yet been reviewed on a
+phone, so treat look and feel as open until the owner has tried them.
+
+Choices made while implementing, open to change:
+
+- The default pictures are original artwork painted by
+  `mobile/scripts/make_covers.py`, not photographs.
+- A chosen photo is stored in the database, so backups include it.
+- "Last opened" is offered on life area pages and is kept only on this phone.
+- "Most active" and "least active" look at the last 30 days.
+- The old scoped time axis, with plans, is still on item pages, folded away
+  under "Plans on a time axis".
