@@ -67,7 +67,7 @@ Additional regression tests added in this review cover:
 2. Planned-versus-actual start/end is shown per timed block with an average start variance, but configurable date-range reports and a global adherence view are not built.
 3. Usual-time availability is a limited weekly window model; different windows per weekday and multiple windows per day are not fully supported.
 4. DST gap/fold handling is unit-tested; recurrence limits and boundary cases still need stronger acceptance.
-5. The graph remains a bounded direct-neighbour view; multi-hop exploration, clustering and large-network performance need work.
+5. The graph picture shows at most eight direct links around one item. An expandable list follows links several steps outward. There is no drawn multi-step or large-network view.
 6. Accessibility, text scaling, contrast and large histories have not had a systematic device pass. There is no light theme, and the display face is the system serif.
 7. Physical Android validation remains open for keyboard avoidance, notifications, reboot recovery, force-stop lifecycle, file sharing/document picker and backup restore.
 8. Deleted items have no in-app undo/recycle-bin workflow; records remain preserved in the database and backups.
