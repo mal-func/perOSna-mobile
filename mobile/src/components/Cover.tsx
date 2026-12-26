@@ -1,0 +1,78 @@
+import type { ReactNode } from "react";
+import { ImageBackground, Pressable, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import * as ImagePicker from "expo-image-picker";
+import { useSQLiteContext } from "expo-sqlite";
+
+import { defaultCoverKey, type CoverKey } from "../covers/keys";
+import { setCover } from "../db/covers";
+import { Appear, pressed } from "./motion";
+import { Chip, color, display, ui } from "./ui";
+
+const PAINTED: Record<CoverKey, number> = {
+  research: require("../../assets/covers/research.jpg"), career: require("../../assets/covers/career.jpg"),
+  health: require("../../assets/covers/health.jpg"), personal: require("../../assets/covers/personal.jpg"),
+  music: require("../../assets/covers/music.jpg"), fitness: require("../../assets/covers/fitness.jpg"),
+  finance: require("../../assets/covers/finance.jpg"), dusk: require("../../assets/covers/dusk.jpg"),
+  coast: require("../../assets/covers/coast.jpg"), forest: require("../../assets/covers/forest.jpg"),
+};
+
+export const coverSource = (title: string, id: string, photo?: string) => photo ? { uri: photo } : PAINTED[defaultCoverKey(title, id)];
+
+/** A picture with its words on a shaded foot. */
+function Picture({ source, accent, height, children }: { source: number | { uri: string }; accent: string; height?: number; children: ReactNode }) {
+  return (
+    <ImageBackground source={source} resizeMode="cover" style={[{ borderRadius: 16, overflow: "hidden", justifyContent: "flex-end" }, height ? { height } : { aspectRatio: 1 }]}>
+      <LinearGradient colors={["transparent", "rgba(12,9,7,0.88)"]} style={{ padding: 12, paddingTop: 36, gap: 2 }}>
+        <View style={{ width: 24, height: 3, borderRadius: 2, backgroundColor: accent, marginBottom: 4 }} />
+        {children}
+      </LinearGradient>
+    </ImageBackground>
+  );
+}
+
+const name = { color: "#FFF8EC", fontFamily: display, fontSize: 20, fontWeight: "700" } as const;
+const detail = { color: "#E6DBC8", fontSize: 12 } as const;
+
+/** One square of the Explore grid. */
+export function CoverTile({ index, id, title, photo, accent, lines, onPress }: {
+  index: number; id: string; title: string; photo?: string; accent: string; lines: string[]; onPress: () => void;
+}) {
+  return (
+    <Appear index={index} style={{ width: "48%" }}>
+      <Pressable accessibilityRole="button" onPress={onPress} style={pressed({})}>
+        <Picture source={coverSource(title, id, photo)} accent={accent}>
+          <Text numberOfLines={2} style={name}>{title}</Text>
+          {lines.map((line) => <Text key={line} numberOfLines={1} style={detail}>{line}</Text>)}
+        </Picture>
+      </Pressable>
+    </Appear>
+  );
+}
+
+/** The wide picture at the top of a life area. */
+export function CoverHeader({ id, title, photo, accent, summary }: { id: string; title: string; photo?: string; accent: string; summary: string }) {
+  return (
+    <Picture source={coverSource(title, id, photo)} accent={accent} height={180}>
+      <Text style={detail}>{summary}</Text>
+    </Picture>
+  );
+}
+
+export function CoverControls({ nodeId, hasPhoto, act }: { nodeId: string; hasPhoto: boolean; act: (work: () => Promise<unknown>) => Promise<boolean> }) {
+  const db = useSQLiteContext();
+  const choose = () => act(async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.4, base64: true });
+    const asset = result.canceled ? null : result.assets[0];
+    if (!asset) return;
+    if (!asset.base64) throw new Error("That photo could not be read.");
+    await setCover(db, nodeId, { base64: asset.base64, mimeType: asset.mimeType ?? "image/jpeg" });
+  });
+  return (
+    <View style={ui.row}>
+      <Text style={[ui.muted, { color: color.muted }]}>Picture</Text>
+      <Chip label="Choose a photo" onPress={() => void choose()} />
+      {hasPhoto ? <Chip label="Use default" onPress={() => void act(() => setCover(db, nodeId, null))} /> : null}
+    </View>
+  );
+}

@@ -29,7 +29,7 @@ pytestmark = pytest.mark.skipif(
 async def test_mysql8_serializes_concurrent_tracking_start_requests(recorded_domain_events):
     """Concurrent requests for one user serialize and initialize state exactly once."""
     engine = create_async_engine(
-        "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
+        "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis?allow_public_key_retrieval=true",
         pool_size=5,
     )
     user_id = str(uuid4())
@@ -164,7 +164,7 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests(recorded_dom
 async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
     """A fresh FastAPI app/engine must recover an open session from MySQL."""
     first_engine = create_async_engine(
-        "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
+        "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis?allow_public_key_retrieval=true",
         pool_size=5,
     )
     owner_id = str(uuid4())
@@ -192,7 +192,7 @@ async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
         # persistence/recovery through the actual HTTP route on the production DB
         # dialect, not only a fresh SQLAlchemy session against SQLite.
         second_engine = create_async_engine(
-            "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
+            "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis?allow_public_key_retrieval=true",
             pool_size=5,
         )
         second_factory = async_sessionmaker(second_engine, expire_on_commit=False)
@@ -237,7 +237,7 @@ async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
         # Drop that schema afterwards: the following CI migration step must start
         # from an empty database, not a test-created schema with no Alembic stamp.
         cleanup_engine = create_async_engine(
-            "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
+            "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis?allow_public_key_retrieval=true",
             pool_size=2,
         )
         try:

@@ -1,0 +1,44 @@
+appId: com.malfun.perosna
+---
+- launchApp:
+    clearState: true
+- tapOn: "Explore"
+- tapOn: "New life area"
+- inputText: "Research"
+- pressKey: ENTER
+- assertVisible: "Research"
+- tapOn: "Research"
+- tapOn: "New activity"
+- inputText: "Writing"
+- pressKey: ENTER
+- tapOn: "Writing"
+- tapOn: "New action"
+- inputText: "Draft chapter"
+- pressKey: ENTER
+- tapOn: ".*Draft chapter.*"
+- tapOn: "Start"
+- assertVisible: "In focus"
+- back
+- back
+- back
+- tapOn: "Home"
+- assertVisible: "Draft chapter"
+- tapOn: "Quick note"
+- inputText: "Offline capture survives restart"
+- tapOn: "Save"
+- stopApp
+- launchApp
+# The running session and the capture both survive a restart.
+- assertVisible: "Draft chapter"
+- tapOn: "Explore"
+- scrollUntilVisible:
+    element: "Uncategorised"
+- tapOn: "Uncategorised"
+- scrollUntilVisible:
+    element: "Untitled activity"
+- tapOn: "Untitled activity"
+- scrollUntilVisible:
+    element: "Untitled action"
+- tapOn: "Untitled action"
+- scrollUntilVisible:
+    element: "Offline capture survives restart"

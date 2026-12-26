@@ -1,0 +1,117 @@
+name: Mobile checks
+
+on:
+  push:
+    branches: [mobile/offline-first]
+    paths: ["mobile/**", "packages/domain/**", "package.json", ".github/workflows/mobile.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["mobile/**", "packages/domain/**", "package.json", ".github/workflows/mobile.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: mobile-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+      - name: Free runner disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/share/boost /usr/share/swift /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/local/lib/android/sdk/system-images
+          df -h
+      - name: Update npm
+        run: npm install --global npm@11
+      - name: Install workspaces
+        run: npm install --no-audit --no-fund
+      - name: Verify SQLite schema and migrations
+        run: python mobile/scripts/verify_schema.py
+      - name: Verify offline-only architecture boundary
+        run: python mobile/scripts/verify_offline_boundary.py
+      - name: Typecheck shared domain
+        run: npm run domain:typecheck
+      - name: Test shared domain
+        run: npm run domain:test
+      - name: Typecheck mobile app
+        run: npm --workspace @perosna/mobile run typecheck
+      - name: Test mobile persistence
+        run: npm run mobile:test
+      - name: Check Expo dependency compatibility
+        working-directory: mobile
+        run: npx expo install --check
+      - name: Run Expo Doctor
+        working-directory: mobile
+        run: npx expo-doctor
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+      - name: Generate native Android project
+        working-directory: mobile
+        run: npx expo prebuild --platform android --no-install
+      # Optional: set these four repository secrets to sign with your own key.
+      - name: Load release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PEROSNA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PEROSNA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PEROSNA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PEROSNA_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "No release key configured; the APK is debug-signed."; exit 0; fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          {
+            echo "PEROSNA_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore"
+            echo "PEROSNA_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "PEROSNA_KEY_ALIAS=$KEY_ALIAS"
+            echo "PEROSNA_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+      # A release variant bundles the JavaScript, so it runs without Metro. It is
+      # signed with the template's debug key: for testing only, not distribution.
+      - name: Assemble standalone test APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon --max-workers=2
+      - name: Enable KVM for the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android offline emulator smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
+            adb shell cmd connectivity airplane-mode enable
+            curl -Ls "https://get.maestro.mobile.dev" | bash
+            $HOME/.maestro/bin/maestro test mobile/e2e/offline-smoke.yaml || { $HOME/.maestro/bin/maestro hierarchy; exit 1; }
+            $HOME/.maestro/bin/maestro test mobile/e2e/offline-workspaces.yaml || { $HOME/.maestro/bin/maestro hierarchy; exit 1; }
+      - name: Upload smoke test screenshots and logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-debug
+          path: /home/runner/.maestro/tests
+          if-no-files-found: ignore
+      - name: Upload standalone test APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perosna-android-test-arm64-x86_64
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

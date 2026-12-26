@@ -12,7 +12,9 @@ from app.config import settings
 from app.database import engine
 from app.limiting import limiter
 from app.routers import auth, demo, health, memory, roles, users
+from app.routers.mobile_auth import router as mobile_auth_router
 from app.domains.events.router import router as events_router
+from app.domains.sync.router import router as sync_router
 from app.domains.planning.router import router as planning_router
 from app.domains.recurrence.router import router as recurrence_router
 from app.domains.reminders.router import router as reminders_router
@@ -129,7 +131,7 @@ async def unhandled_error(_request: Request, _exc: Exception):
 
 
 app.include_router(health.router)
-for router in (auth.router, users.router, roles.router, demo.router, memory.router):
+for router in (auth.router, mobile_auth_router, users.router, roles.router, demo.router, memory.router):
     app.include_router(router, prefix="/api/v1")
 
 for router in (
@@ -137,6 +139,7 @@ for router in (
     planning_router,
     recurrence_router,
     events_router,
+    sync_router,
     timeline_router,
     reminders_router,
 ):

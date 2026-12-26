@@ -1,0 +1,71 @@
+appId: com.malfun.perosna
+---
+# Runs after offline-smoke.yaml and reuses its data.
+- launchApp
+# Complete the active session so its action appears in Recent work, then
+# verify that the Home recent-work row opens the action detail page.
+- tapOn: "Home"
+- tapOn: "Complete"
+- scrollUntilVisible:
+    element: "Draft chapter"
+- tapOn: "Draft chapter"
+- assertVisible: "Checkpoints"
+# Checkpoint entry must remain usable while the Android keyboard is open.
+- tapOn: "Add a checkpoint, then press done"
+- inputText: "Keyboard checkpoint"
+- pressKey: ENTER
+- assertVisible: "☐ Keyboard checkpoint"
+# Items are created from the action that first uses them.
+- scrollUntilVisible:
+    element: "\\+ Item"
+- tapOn: "\\+ Item"
+- inputText: "Notebook"
+- tapOn: "Create .Notebook."
+- assertVisible: "Notebook"
+# People are added on the action itself.
+- scrollUntilVisible:
+    element: "\\+ Person"
+- tapOn: "\\+ Person"
+- inputText: "Asha"
+- tapOn: "Add .Asha. as a new person"
+- assertVisible: "Asha"
+- tapOn: "Asha"
+- assertVisible: "Activities"
+- assertVisible: "Draft chapter"
+- back
+- back
+# Quick capture must also allow resource use, filed under the default action.
+- tapOn: "Quick note"
+- tapOn: "Resource"
+- tapOn: "Amount"
+- inputText: "125"
+- tapOn: "Save"
+- tapOn: "Resources"
+- assertVisible: "₹125"
+- scrollUntilVisible:
+    element: "Idle / unrecorded"
+- tapOn: "Timeline"
+- assertVisible: "History log"
+- assertVisible: "Now"
+- tapOn: "Resources"
+- scrollUntilVisible:
+    element: "Add resource use"
+    direction: UP
+- tapOn: "Explore"
+- tapOn: "Connections"
+- assertVisible: "EXPLORE"
+- tapOn: "Home"
+- tapOn: "Search"
+- assertVisible: "Include archived and inactive items"
+- tapOn: "Home"
+- tapOn: "Calendar"
+- assertVisible: "Nothing scheduled.*"
+- tapOn: "Home"
+- tapOn: "Settings"
+- assertVisible: "Backup and restore"
+- tapOn: "History"
+- assertVisible: "A log of every change on this phone"
+- tapOn: "Home"
+- tapOn: "Settings"
+- tapOn: "Backup and restore"
+- assertVisible: "LOCAL DATA"

@@ -1,0 +1,48 @@
+{
+  "name": "@perosna/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@expo/vector-icons": "^15.1.1",
+    "@noble/ciphers": "2.5.0",
+    "@noble/hashes": "2.5.0",
+    "@perosna/domain": "0.1.0",
+    "@react-native-community/datetimepicker": "^9.2.1",
+    "base64-js": "^1.5.1",
+    "expo": "~58.1.5",
+    "expo-constants": "~58.0.16",
+    "expo-crypto": "~58.0.7",
+    "expo-document-picker": "~58.0.4",
+    "expo-file-system": "~58.0.18",
+    "expo-font": "~58.0.12",
+    "expo-image-picker": "~58.0.10",
+    "expo-linear-gradient": "~58.0.4",
+    "expo-linking": "~58.0.18",
+    "expo-notifications": "~58.1.12",
+    "expo-router": "~58.1.2",
+    "expo-secure-store": "~58.0.4",
+    "expo-sharing": "~58.0.25",
+    "expo-sqlite": "~58.0.20",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-svg": "^15.16.0"
+  },
+  "devDependencies": {
+    "@types/base64-js": "^1.5.0",
+    "@types/react": "~19.3.0",
+    "@types/sql.js": "^1.4.9",
+    "sql.js": "^1.13.0",
+    "typescript": "~6.0.2",
+    "vitest": "^4.1.12"
+  }
+}
