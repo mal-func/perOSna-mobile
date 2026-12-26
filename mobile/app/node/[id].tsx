@@ -168,7 +168,7 @@ export default function ItemScreen() {
         </View>
         {!archived ? <AddRow placeholder="New action" onAdd={(title) => act(() => createNode(db, { title, nodeType: "action", parentId: id }))} /> : null}
         {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child) => <Row key={child.id}
-          title={`${child.done ? "☑" : "☐"}  ${child.title}`} onPress={() => router.push(`/node/${child.id}`)}
+          title={child.title} lead={<Text style={ui.muted}>{child.done ? "☑" : "☐"}</Text>} onPress={() => router.push(`/node/${child.id}`)}
           meta={lastSeen.has(child.id) ? `Last started ${when(lastSeen.get(child.id)!)}` : null} />)}
         {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
         {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}

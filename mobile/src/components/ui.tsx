@@ -101,9 +101,10 @@ export const Section = ({ title, link, onLink }: { title: string; link?: string;
   </View>
 );
 
-export function Row({ title, meta, right, onPress }: { title: string; meta?: string | null; right?: ReactNode; onPress?: () => void }) {
+export function Row({ title, meta, lead, right, onPress }: { title: string; meta?: string | null; lead?: ReactNode; right?: ReactNode; onPress?: () => void }) {
   return (
     <Pressable accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={onPress} style={ui.item}>
+      {lead}
       <View style={{ flex: 1 }}>
         <Text style={ui.itemTitle}>{title}</Text>
         {meta ? <Text style={ui.muted}>{meta}</Text> : null}

@@ -39,7 +39,10 @@ export default function ExploreScreen() {
           {area.last ? <Text style={ui.muted}>Last worked {when(area.last)}</Text> : null}
         </Pressable>
         {area.activities.length ? <View style={[ui.row, { gap: 4 }]}>
-          {area.activities.slice(0, 6).map((activity, index) => <Text key={activity.id} onPress={() => open(activity.id)} style={[ui.text, { paddingVertical: 4 }]}>{index ? "·  " : ""}{activity.title}</Text>)}
+          {area.activities.slice(0, 6).map((activity, index) => <View key={activity.id} style={{ flexDirection: "row", gap: 4 }}>
+            {index ? <Text style={[ui.muted, { paddingVertical: 4 }]}>·</Text> : null}
+            <Text onPress={() => open(activity.id)} style={[ui.text, { paddingVertical: 4 }]}>{activity.title}</Text>
+          </View>)}
           {area.activities.length > 6 ? <Text onPress={() => open(area.id)} style={ui.link}>+{area.activities.length - 6} more</Text> : null}
         </View> : null}
       </View>)}
