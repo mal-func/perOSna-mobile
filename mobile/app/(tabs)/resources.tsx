@@ -5,7 +5,8 @@ import { useSQLiteContext } from "expo-sqlite";
 
 import { LogResourceSheet } from "../../src/components/LogResourceSheet";
 import { MeasureSheet } from "../../src/components/MeasureSheet";
-import { Bars, Button, color, PeriodChips, periodStart, Screen, Section, ui, useData, type Period } from "../../src/components/ui";
+import { Ring, type Slice } from "../../src/components/Ring";
+import { AREA_ACCENTS, Button, Chip, color, Row, PeriodChips, periodStart, Screen, Section, ui, useData, type Period } from "../../src/components/ui";
 import { listItems } from "../../src/db/items";
 import { listTransactions, summarise } from "../../src/db/ledger";
 import { aggregate, AGGREGATION_LABEL, formatMetric, listMetrics, listObservations } from "../../src/db/metrics";
@@ -18,22 +19,36 @@ export default function ResourcesScreen() {
   const router = useRouter();
   const [period, setPeriod] = useState<Period>("month");
   const [sheet, setSheet] = useState<"resource" | "measure" | null>(null);
+  /** What the ring shows: time, or one resource. */
+  const [shown, setShown] = useState<string>(TIME);
+  const [selected, setSelected] = useState<string | null>(null);
   const { data, error, reload } = useData(async () => {
     const since = periodStart(period);
     const transactions = await listTransactions(db);
     const observations = (await listObservations(db)).filter((item) => !since || item.occurred_at >= since);
+    const tree = await loadTree(db);
+    const report = await resourceReport(db, tree, null, since);
+    const inside = new Map<string, Awaited<ReturnType<typeof resourceReport>>["rows"]>();
+    for (const row of report.rows) if (tree.get(row.id)) inside.set(row.id, (await resourceReport(db, tree, row.id, since)).rows);
     return {
-      since, transactions, observations,
-      types: await listResourceTypes(db), report: await resourceReport(db, await loadTree(db), null, since),
+      since, transactions, observations, tree, inside, report,
+      types: await listResourceTypes(db),
       metrics: await listMetrics(db), items: (await listItems(db)).length,
     };
   }, [db, period]);
   if (!data) return <Screen title="Resources"><Text style={ui.muted}>{error ?? "Loading…"}</Text></Screen>;
 
-  const { since, transactions, observations, types, report, metrics } = data;
+  const { since, transactions, observations, types, report, metrics, tree, inside } = data;
   const time = (seconds: number) => formatAmount(undefined, TIME, seconds);
   const open = (id: string) => router.push({ pathname: "/resource/[id]", params: { id, period } });
-  const areas = report.rows.filter((row) => (row.usage["resource-money"] ?? 0) > 0);
+  const type = types.find((item) => item.id === shown);
+  const format = (value: number) => shown === TIME || shown === IDLE ? time(value) : formatAmount(type, shown, value);
+  const slices: Slice[] = report.rows.map((row, index) => ({
+    id: row.id, title: row.title, value: row.usage[shown] ?? 0, color: tree.get(row.id)?.accent ?? AREA_ACCENTS[index % AREA_ACCENTS.length]!,
+  }));
+  if (shown === TIME && report.total[IDLE]) slices.push({ id: IDLE, title: "Idle / unrecorded", value: report.total[IDLE]!, color: "#5A5048" });
+  const parts = slices.filter((slice) => slice.value > 0).sort((a, b) => b.value - a.value);
+  const within = selected ? (inside.get(selected) ?? []).filter((row) => (row.usage[shown] ?? 0) > 0) : [];
 
   return (
     <Screen title="Resources">
@@ -52,6 +67,25 @@ export default function ResourcesScreen() {
           </View>
         </Pressable>;
       })}
+      <View style={[ui.card, { gap: 12 }]}>
+        <View style={ui.row}>
+          <Chip label="Time" selected={shown === TIME} onPress={() => { setShown(TIME); setSelected(null); }} />
+          {types.map((item) => <Chip key={item.id} label={item.name} selected={shown === item.id} onPress={() => { setShown(item.id); setSelected(null); }} />)}
+        </View>
+        {parts.length ? <>
+          <Ring slices={parts} selected={selected} onSelect={setSelected} format={format}
+            total={parts.reduce((sum, slice) => sum + slice.value, 0)} totalLabel="Tap a part" />
+          <View style={ui.row}>{parts.map((slice) => <Pressable key={slice.id} accessibilityRole="button" accessibilityState={{ selected: selected === slice.id }}
+            onPress={() => setSelected(selected === slice.id ? null : slice.id)} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 5, paddingRight: 8 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: slice.color }} />
+            <Text style={[ui.text, selected === slice.id && { color: color.text, fontWeight: "700" }]}>{slice.title}</Text>
+          </Pressable>)}</View>
+          {within.map((row) => <Row key={row.id} title={row.title} meta={format(row.usage[shown]!)}
+            onPress={tree.get(row.id) ? () => router.push(`/node/${row.id}`) : undefined} />)}
+          {selected && tree.get(selected) ? <Chip label="Open this life area" onPress={() => router.push(`/node/${selected}`)} /> : null}
+          <Chip label="Full breakdown" onPress={() => open(shown)} />
+        </> : <Text style={ui.muted}>Nothing here for this period yet.</Text>}
+      </View>
       <Button label="Add resource use" onPress={() => setSheet("resource")} />
 
       <Pressable accessibilityRole="button" onPress={() => open(TIME)} style={[ui.card, { gap: 4 }]}>
@@ -80,11 +114,6 @@ export default function ResourcesScreen() {
         <Text key={metric.id} style={ui.link} onPress={() => router.push({ pathname: "/metric/[id]", params: { id: metric.id } })}>{metric.name}</Text>)}</View> : null}
       {!metrics.length ? <Text style={ui.muted}>Steps, weight, sleep or anything else you want to keep an eye on.</Text> : null}
 
-      {areas.length ? <>
-        <Section title="Money by life area" />
-        <Bars format={(value) => formatAmount(types.find((type) => type.id === "resource-money"), "resource-money", value)}
-          rows={areas.map((row) => ({ id: row.id, title: row.title, value: row.usage["resource-money"]!, onPress: () => open("resource-money") }))} />
-      </> : null}
       {data.items ? <Text style={ui.muted}>{data.items} item{data.items === 1 ? "" : "s"} · open them from an action or search.</Text> : null}
 
       <LogResourceSheet visible={sheet === "resource"} general ledger onClose={() => setSheet(null)} onSaved={() => void reload()} />

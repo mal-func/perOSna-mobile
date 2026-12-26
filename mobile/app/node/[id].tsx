@@ -7,6 +7,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { calculateTrackingMetrics } from "@perosna/domain";
 
 import { Attachments } from "../../src/components/Attachments";
+import { CoverControls, CoverHeader } from "../../src/components/Cover";
+import { listCovers } from "../../src/db/covers";
 import { CaptureSheet } from "../../src/components/CaptureSheet";
 import { Checkpoints } from "../../src/components/Checkpoints";
 import { Breadcrumbs, MoveControl, typeLabel } from "../../src/components/Hierarchy";
@@ -70,6 +72,7 @@ export default function ItemScreen() {
       node, tree, properties, parentUsual, description: record?.description ?? "", connections: connections.size,
       sessions: (await listCurrentSessions(db)).filter((session) => session.nodeId && scope.has(session.nodeId)),
       metrics: await summariseMetrics(db, scope),
+      cover: (await listCovers(db)).get(id),
       lastDone: (await db.getAllAsync<{ id: string }>(
         "SELECT id FROM memory_nodes WHERE status = 'active' AND json_extract(properties_json, '$.completedAt') IS NOT NULL ORDER BY json_extract(properties_json, '$.completedAt') DESC"))
         .find((item) => item.id !== id && scope.has(item.id)) ?? null,
@@ -142,6 +145,8 @@ export default function ItemScreen() {
           <Chip key={state} label={label} selected={(properties.lifecycle ?? "ongoing") === state} onPress={() => void act(() => setLifecycle(db, id, state))} />)}
       </View> : null}
 
+      {level === "life_area" ? <CoverHeader id={id} title={node.title} photo={data.cover} accent={accent}
+        summary={`${children.length} activit${children.length === 1 ? "y" : "ies"} · ${formatAmount(undefined, TIME, data.time.uniqueElapsedSeconds)} spent`} /> : null}
       {/* Each level leads with what it is for. */}
       {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
       {level === "action" ? <>
@@ -254,6 +259,7 @@ export default function ItemScreen() {
       </Collapsible>
 
       {!archived ? <Collapsible title="Edit, move, archive or delete">
+        {level === "life_area" ? <CoverControls nodeId={id} hasPhoto={Boolean(data.cover)} act={act} /> : null}
         {level === "life_area" ? <View style={ui.row}>
           <Text style={ui.muted}>Colour</Text>
           {AREA_ACCENTS.map((value, index) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={`Colour ${index + 1}`} accessibilityState={{ selected: accent === value }}

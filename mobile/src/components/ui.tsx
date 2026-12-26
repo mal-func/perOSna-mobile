@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, isValidElement, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
+
+import { Appear, pressed } from "./motion";
 
 /** Display face for headings; controls and dense text stay in the system sans. */
 export const display = "serif";
@@ -73,7 +75,8 @@ export function Screen({ title, eyebrow, accent = color.accent, subtitle, back, 
           </View>
           {right}
         </View> : null}
-        {children}
+        {Children.toArray(children).map((child, index) =>
+          <Appear key={isValidElement(child) && child.key !== null ? child.key : index} index={index} style={{ gap: 12 }}>{child}</Appear>)}
       </ScrollView>
       {floating}
     </KeyboardAvoidingView>
@@ -101,7 +104,7 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
 export function Card({ title, children, onPress }: { title?: string; children?: ReactNode; onPress?: () => void }) {
   const body = <>{title ? <Text style={ui.title}>{title}</Text> : null}{children}</>;
   return onPress
-    ? <Pressable accessibilityRole="button" onPress={onPress} style={ui.card}>{body}</Pressable>
+    ? <Pressable accessibilityRole="button" onPress={onPress} style={pressed(ui.card)}>{body}</Pressable>
     : <View style={ui.card}>{body}</View>;
 }
 
@@ -114,7 +117,7 @@ export const Section = ({ title, link, onLink }: { title: string; link?: string;
 
 export function Row({ title, meta, lead, right, onPress }: { title: string; meta?: string | null; lead?: ReactNode; right?: ReactNode; onPress?: () => void }) {
   return (
-    <Pressable accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={onPress} style={ui.item}>
+    <Pressable accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={onPress} style={pressed(ui.item)}>
       {lead}
       <View style={{ flex: 1 }}>
         <Text style={ui.itemTitle}>{title}</Text>
@@ -128,7 +131,7 @@ export function Row({ title, meta, lead, right, onPress }: { title: string; meta
 export function Button({ label, onPress, subtle, disabled }: { label: string; onPress: () => void; subtle?: boolean; disabled?: boolean }) {
   return (
     <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-      style={[ui.button, subtle && { backgroundColor: color.raised }, disabled && { opacity: 0.5 }]}>
+      style={pressed([ui.button, subtle && { backgroundColor: color.raised }, disabled && { opacity: 0.5 }])}>
       <Text style={[ui.buttonText, subtle && { color: color.accent }]}>{label}</Text>
     </Pressable>
   );
@@ -137,7 +140,7 @@ export function Button({ label, onPress, subtle, disabled }: { label: string; on
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: Boolean(selected) }} onPress={onPress}
-      style={[ui.chip, selected && ui.chipOn]}>
+      style={pressed([ui.chip, selected && ui.chipOn])}>
       <Text style={[ui.chipText, selected && ui.chipTextOn]}>{label}</Text>
     </Pressable>
   );
@@ -212,7 +215,7 @@ export const when = (value: string | Date, allDay = false): string => {
 export const ui = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 10 },
   heading: { color: color.text, fontSize: 28, fontFamily: display, fontWeight: "700" },
-  card: { backgroundColor: color.card, borderRadius: 6, padding: 14, gap: 8, borderWidth: 1, borderColor: color.line },
+  card: { backgroundColor: color.card, borderRadius: 16, padding: 14, gap: 8, borderWidth: 1, borderColor: color.line },
   title: { color: color.text, fontSize: 15, fontWeight: "700" },
   label: { color: color.muted, fontSize: 11, letterSpacing: 0.8, fontWeight: "700" },
   text: { color: color.soft, fontSize: 14, lineHeight: 20 },
@@ -224,7 +227,7 @@ export const ui = StyleSheet.create({
   item: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomColor: color.line, borderBottomWidth: 1, paddingHorizontal: 2, paddingVertical: 9 },
   itemTitle: { color: color.text, fontSize: 14, fontWeight: "600" },
   input: { color: color.text, backgroundColor: "#191511", borderColor: "#40372E", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, minHeight: 46, fontSize: 14 },
-  button: { minHeight: 44, borderRadius: 6, backgroundColor: color.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  button: { minHeight: 44, borderRadius: 14, backgroundColor: color.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   buttonText: { color: color.onAccent, fontWeight: "700", fontSize: 13 },
   plus: { width: 46, height: 46, borderRadius: 10, backgroundColor: color.accent, alignItems: "center", justifyContent: "center" },
   chip: { borderWidth: 1, borderColor: "#524532", borderRadius: 20, paddingHorizontal: 13, paddingVertical: 9, backgroundColor: color.raised },
