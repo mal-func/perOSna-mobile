@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { CaptureSheet } from "../../src/components/CaptureSheet";
 import { PlannedRow } from "../../src/components/Planned";
 import { ReturnFeed } from "../../src/components/ReturnFeed";
+import { useJump } from "../../src/components/useJump";
 import { ScheduleSheet } from "../../src/components/ScheduleSheet";
 import { SessionCard } from "../../src/components/Sessions";
 import { TimeAxis } from "../../src/components/TimeAxis";
@@ -24,6 +25,7 @@ export default function HomeScreen() {
   const [capturing, setCapturing] = useState(false);
   const [scheduling, setScheduling] = useState<{ id: string; title: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const jump = useJump(db, null);
   const { data, error, act, reload } = useData(async () => {
     await materializeUpcoming(db);
     const tree = await loadTree(db);
@@ -74,7 +76,7 @@ export default function HomeScreen() {
       <Section title="Today" link="Full timeline" onLink={() => router.push("/(tabs)/timeline")} />
       <TimeAxis compact refreshKey={JSON.stringify(data?.sessions.map((session) => [session.id, session.status]))} />
 
-      {data?.candidates.length ? <ReturnFeed candidates={data.candidates}
+      {jump.data && (data?.candidates.length || jump.choice !== "recent") ? <ReturnFeed {...jump.data} choice={jump.choice} onChoose={jump.setChoice}
         onOpen={(item) => open(item.nodeId)}
         onSchedule={(item) => setScheduling({ id: item.nodeId, title: item.title })}
         onResume={(item) => void act(async () => {

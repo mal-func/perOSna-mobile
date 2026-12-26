@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
@@ -9,6 +9,10 @@ import { calculateTrackingMetrics } from "@perosna/domain";
 import { Attachments } from "../../src/components/Attachments";
 import { CoverControls, CoverHeader } from "../../src/components/Cover";
 import { listCovers } from "../../src/db/covers";
+import { DayHistory } from "../../src/components/DayHistory";
+import { ReturnFeed } from "../../src/components/ReturnFeed";
+import { useJump } from "../../src/components/useJump";
+import { markOpened } from "../../src/opened";
 import { CaptureSheet } from "../../src/components/CaptureSheet";
 import { Checkpoints } from "../../src/components/Checkpoints";
 import { Breadcrumbs, MoveControl, typeLabel } from "../../src/components/Hierarchy";
@@ -25,7 +29,7 @@ import { formatMetric, summariseMetrics } from "../../src/db/metrics";
 import { reconcileScheduledReminders } from "../../src/notifications";
 import { materializeUpcoming, stopRepeating } from "../../src/db/plan";
 import {
-  archiveNode, createNode, deleteNode, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, updateNode,
+  archiveNode, createNode, deleteNode, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, transitionLocalSession, updateNode,
   type Availability, setAccent,
 } from "../../src/db/repository";
 import { formatAmount, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
@@ -47,6 +51,9 @@ export default function ItemScreen() {
   const [series, setSeries] = useState<Series | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  const jump = useJump(db, id);
+  const [planFor, setPlanFor] = useState<{ id: string; title: string } | null>(null);
+  useEffect(() => { void markOpened(id); }, [id]);
   const { data, error, act, reload } = useData(async () => {
     await materializeUpcoming(db);
     const tree = await loadTree(db);
@@ -185,7 +192,14 @@ export default function ItemScreen() {
         {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
         {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
       </> : level === "life_area" ? <>
-        {/* A region of life: its pursuits first, then what has been happening. */}
+        {/* A region of life: what to go back to, then its pursuits. */}
+        {jump.data && (jump.data.candidates.length || jump.choice !== "recent") ? <ReturnFeed {...jump.data} choice={jump.choice} onChoose={jump.setChoice}
+          onOpen={(item) => router.push(`/node/${item.nodeId}`)}
+          onSchedule={(item) => setPlanFor({ id: item.nodeId, title: item.title })}
+          onResume={(item) => void act(async () => {
+            if (item.pausedSessionId) await transitionLocalSession(db, item.pausedSessionId, { action: "resume", mode: "focus", at: new Date().toISOString() });
+            else await startLocalSession(db, { nodeId: item.nodeId, title: item.title, mode: "focus" });
+          })} /> : null}
         {!archived ? <AddRow placeholder="New activity" onAdd={(title) => act(() => createNode(db, { title, nodeType: "activity", parentId: id }))} /> : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
           {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child) => {
@@ -210,8 +224,9 @@ export default function ItemScreen() {
       </>}
 
       {childType || level === "action" ? <>
-        <Section title="Timeline" />
-        <TimeAxis key={id} nodeId={id} />
+        <Section title={level === "life_area" ? "Time spent here" : "Days you worked on this"} />
+        <DayHistory key={id} nodeId={id} />
+        <Collapsible title="Plans on a time axis"><TimeAxis key={id} nodeId={id} /></Collapsible>
         <Card title="Summary">
           <Text style={ui.text}>{[
             level === "life_area" ? `${children.length} activities${children.some((item) => data.dormant.has(item.id)) ? ` (${children.filter((item) => data.dormant.has(item.id)).length} dormant)` : ""}` : null,
@@ -289,6 +304,8 @@ export default function ItemScreen() {
         ])} />
       </Collapsible> : null}
 
+      {planFor ? <ScheduleSheet visible nodeId={planFor.id} title={planFor.title} onClose={() => setPlanFor(null)}
+        onSaved={(text) => { setMessage(text); void reload(); }} /> : null}
       <CaptureSheet visible={sheet === "capture"} contextId={id} place={node.title} onClose={() => setSheet(null)} onSaved={() => void reload()} />
       <ScheduleSheet key={series?.occurrenceId ?? "new"} visible={sheet === "schedule"} nodeId={id} title={node.title} series={series}
         usual={usual ?? data.parentUsual}

@@ -9,6 +9,7 @@ import { allSessions, describeNode as describe, itemTimeline, loadTree, plannedE
 import { layoutAxis, stack, ticks, windowFor, ZOOMS, type Piece, type Zoom } from "../timeline/axis";
 import { CorrectionSheet } from "./CorrectionSheet";
 import { ScheduleSheet } from "./ScheduleSheet";
+import { Unscheduled } from "./Unscheduled";
 import { Button, Chip, color, DateTimeField, Row, Sheet, ui, useData, when } from "./ui";
 
 const HOUR = 3_600_000;
@@ -170,18 +171,13 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
       <ScrollView key={`${zoom}:${chosen}`} ref={scroller} horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false}
         onContentSizeChange={centre} style={{ backgroundColor: color.card, borderRadius: 10 }}>
         {axis}
-        {unscheduled.length ? <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderLeftWidth: 3, borderLeftColor: color.muted }}>
-          <Text style={[ui.label, { width: 92, alignSelf: "center" }]}>UNSCHEDULED{"\n"}oldest first</Text>
-          {unscheduled.slice(0, 30).map((card) => <Pressable key={card.key} accessibilityRole="button" onPress={() => router.push(`/node/${card.nodeId}`)}
-            style={{ width: 120, justifyContent: "center", borderWidth: 1, borderStyle: "dashed", borderColor: color.line, borderRadius: 8, padding: 8 }}>
-            <Text numberOfLines={3} style={ui.text}>{card.title}</Text>
-          </Pressable>)}
-        </View> : null}
       </ScrollView>
       <Text style={ui.muted}>
         <Text style={{ color: color.accent }}>■ Focus  </Text><Text style={{ color: color.blue }}>▢ Background  </Text>
         <Text style={{ color: "#B89AA0" }}>■ Unaccounted  </Text><Text style={{ color: color.soft }}>▢ Planned</Text>
       </Text>
+
+      {compact ? null : <Unscheduled tree={tree} cards={unscheduled} onSaved={() => void reload()} />}
 
       <Sheet visible={detail !== null} title={detail?.kind === "session" ? describe(tree, detail.session.nodeId, detail.session.title).title : detail?.kind === "plan" ? detail.item.title : "Unaccounted time"} onClose={() => setDetail(null)}>
         {detail?.kind === "session" ? <>

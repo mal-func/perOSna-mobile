@@ -2,6 +2,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { calculateTrackingMetrics, type TrackingSession } from "@perosna/domain";
 
+import { orderBy, secondsSince, type JumpSort } from "./jump";
 import { allSessions, childrenOf, isDormant, lastWorkedByNode, pathLabel, plannedEnd, plannedItems, sessionLastWorkedAt, subtree, type PlannedItem, type Tree } from "./views";
 
 const DAY = 86_400_000;
@@ -152,7 +153,11 @@ export interface Candidate {
  * saved place, what is scheduled, older unfinished work, then dormant pursuits.
  * Nothing is suggested twice and no next step is made up.
  */
-export async function returnCandidates(db: SQLiteDatabase, tree: Tree, now = Date.now(), limit = 8): Promise<Candidate[]> {
+export async function returnCandidates(
+  db: SQLiteDatabase, tree: Tree, now = Date.now(), limit = 8,
+  options: { scope?: ReadonlySet<string>; sort?: JumpSort; opened?: Record<string, string> } = {},
+): Promise<Candidate[]> {
+  const { scope, sort = "recent", opened = {} } = options;
   const sessions = await allSessions(db);
   const running = new Set(sessions.filter((session) => session.status === "focus" || session.status === "background").map((session) => session.nodeId));
   const last = new Map<string, TrackingSession>();
@@ -196,8 +201,22 @@ export async function returnCandidates(db: SQLiteDatabase, tree: Tree, now = Dat
     if (node.type === "activity" && node.status === "active" && isDormant(tree, node.id, lastWorked, now)) pick(node.id, "Quiet for over a month");
   }
 
+  let ordered = [...picked];
+  if (sort !== "recent") {
+    // Anything that can be gone back to: open actions, and activities with none.
+    const usable = [...tree.values()].filter((node) => node.status === "active" && !node.done && !running.has(node.id)
+      && (node.type === "action" || (node.type === "activity" && !childrenOf(tree, node.id, "action").length)));
+    const usage = usable.map((node) => {
+      const mine = sessions.filter((session) => session.nodeId === node.id);
+      return { id: node.id, seconds: secondsSince(mine, now - 30 * DAY, now), lastWorked: last.get(node.id) ? sessionLastWorkedAt(last.get(node.id)!) : "", openedAt: opened[node.id] ?? "" };
+    });
+    ordered = orderBy(sort, usage).map((item) => [item.id,
+      sort === "opened" ? "You opened this lately" : sort === "most" ? "Most time in 30 days" : item.lastWorked ? "Little time lately" : "Not started yet"]);
+  }
+  if (scope) ordered = ordered.filter(([id]) => scope.has(id));
+
   const result: Candidate[] = [];
-  for (const [id, reason] of [...picked].slice(0, limit)) {
+  for (const [id, reason] of ordered.slice(0, limit)) {
     const session = last.get(id);
     const items = await db.getAllAsync<{ name: string }>(
       "SELECT i.name FROM item_action_links a JOIN items i ON i.id = a.item_id WHERE a.node_id = ? AND a.removed_at IS NULL ORDER BY a.created_at", id);
