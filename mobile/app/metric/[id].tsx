@@ -6,7 +6,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { MeasureSheet } from "../../src/components/MeasureSheet";
 import { Button, Chip, color, PeriodChips, periodStart, Row, Screen, Section, ui, useData, when, type Period } from "../../src/components/ui";
 import { aggregate, AGGREGATION_LABEL, dailySeries, formatMetric, listMetrics, listObservations, removeObservation, setMetricPinned } from "../../src/db/metrics";
-import { loadTree } from "../../src/db/views";
+import { describeNode, loadTree } from "../../src/db/views";
 
 export default function MetricScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -44,7 +44,7 @@ export default function MetricScreen() {
       <Text style={ui.muted}>{values.length ? `${values.length} days recorded, from ${show(Math.min(...values))} to ${show(Math.max(...values))} a day.` : "Nothing recorded in these days."}</Text>
       <Section title="History" />
       {found.slice(0, 100).map((item) => <Row key={item.id} title={show(item.value)}
-        meta={[when(item.occurred_at), item.node_id ? tree.get(item.node_id)?.title : null, item.note].filter(Boolean).join(" · ")}
+        meta={[when(item.occurred_at), item.node_id ? describeNode(tree, item.node_id).removed ? `Uncategorised (${describeNode(tree, item.node_id).path})` : tree.get(item.node_id)?.title : null, item.note].filter(Boolean).join(" · ")}
         right={<Chip label="Remove" onPress={() => Alert.alert("Remove this measurement?", undefined, [
           { text: "Keep", style: "cancel" },
           { text: "Remove", style: "destructive", onPress: () => void act(() => removeObservation(db, item.id)) },

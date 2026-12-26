@@ -17,6 +17,7 @@ async function ensureReminderChannel(): Promise<void> {
     await Notifications.setNotificationCategoryAsync(REMINDER_CATEGORY, [
       { identifier: "start", buttonTitle: "Start", options: { opensAppToForeground: true } },
       { identifier: "snooze", buttonTitle: "Snooze 10 min", options: { opensAppToForeground: true } },
+      { identifier: "reschedule", buttonTitle: "Reschedule", options: { opensAppToForeground: true } },
     ]);
   } catch { /* no buttons */ }
   if (Platform.OS !== "android") return;

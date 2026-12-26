@@ -6,6 +6,7 @@ PerOSna is a continuity system for activities, pursuits, knowledge and personal 
 
 - `mobile/` — Expo / React Native Android application.
 - `packages/domain/` — platform-independent TypeScript domain logic used by the mobile app.
+- `docs/reference/perosna-mobile-redesign-spec.md` — the owner's later redesign specification.
 - `docs/reference/perosna-webapp-srs-v3.md` — original web-app Software Requirements Document, version 3.0.
 - `docs/architecture/` — mobile architecture, acceptance plan and SRS alignment.
 - `front-end/react/`, `back-end/fastapi/`, `deployment/` — retained web/backend/deployment sources; not part of the offline mobile verification pipeline.
@@ -15,10 +16,11 @@ PerOSna is a continuity system for activities, pursuits, knowledge and personal 
 The delivery target is a dependable single-device Android app. SQLite on the phone is authoritative; account setup, hosted services and network access are not required for core use. Synchronization is deliberately deferred.
 
 **Working branch:** `mobile/offline-first`  
-**Current implementation:** three primary levels (life area → activity → action), seven one-time starter life areas, cascading logical deletion with preserved history, four destinations (Home, Explore, Timeline, Resources), local schedules and reminders, concurrent tracking, local history, and encrypted backup/restore.
+**Current implementation:** three primary levels (life area → activity → action), seven one-time starter life areas, cascading logical deletion with preserved history, four destinations (Home, Explore, Timeline, Resources), one NOW-centred time axis, a resource ledger with idle time, items shared between actions, manual metrics, people on actions, local schedules and reminders, concurrent tracking, local history, and encrypted backup/restore.
 
 - [Mobile app guide, verification and remaining work](mobile/README.md)
 - [Original web-app SRS v3.0](docs/reference/perosna-webapp-srs-v3.md)
+- [Product and implementation specification for the redesign](docs/reference/perosna-mobile-redesign-spec.md)
 - [Mobile/web SRS alignment and remaining mismatches](docs/architecture/mobile-web-srd-alignment.md)
 - [Offline-first architecture](docs/architecture/mobile-offline-first.md)
 - [Mobile offline acceptance SRS](docs/architecture/mobile-offline-srs.md) — includes starter categories and deletion/history semantics.

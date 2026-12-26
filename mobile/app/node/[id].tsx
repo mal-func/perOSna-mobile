@@ -18,7 +18,8 @@ import { UsualTimes, windowLabel } from "../../src/components/UsualTimes";
 import { SessionCard } from "../../src/components/Sessions";
 import { TimeAxis } from "../../src/components/TimeAxis";
 import { AddRow, AREA_ACCENTS, Button, Card, Chip, Collapsible, color, Input, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
-import { adherence, returnCandidates } from "../../src/db/insights";
+import { adherence, offBy, returnCandidates } from "../../src/db/insights";
+import { formatMetric, summariseMetrics } from "../../src/db/metrics";
 import { reconcileScheduledReminders } from "../../src/notifications";
 import { materializeUpcoming, stopRepeating } from "../../src/db/plan";
 import {
@@ -67,7 +68,12 @@ export default function ItemScreen() {
     }
     return {
       node, tree, properties, parentUsual, description: record?.description ?? "", connections: connections.size,
-      sessions: (await listCurrentSessions(db)).filter((session) => session.nodeId === id),
+      sessions: (await listCurrentSessions(db)).filter((session) => session.nodeId && scope.has(session.nodeId)),
+      metrics: await summariseMetrics(db, scope),
+      lastDone: (await db.getAllAsync<{ id: string }>(
+        "SELECT id FROM memory_nodes WHERE status = 'active' AND json_extract(properties_json, '$.completedAt') IS NOT NULL ORDER BY json_extract(properties_json, '$.completedAt') DESC"))
+        .find((item) => item.id !== id && scope.has(item.id)) ?? null,
+      sessionCount: (await allSessions(db)).filter((session) => session.nodeId && scope.has(session.nodeId)).length,
       saved: (await returnCandidates(db, tree, Date.now(), 1000)).find((item) => scope.has(item.nodeId) && (item.nextStep || item.checkpoint)) ?? null,
       items: await db.getAllAsync<{ id: string; name: string; node_id: string }>(
         "SELECT i.id, i.name, a.node_id FROM item_action_links a JOIN items i ON i.id = a.item_id WHERE a.removed_at IS NULL ORDER BY i.name"),
@@ -137,8 +143,8 @@ export default function ItemScreen() {
       </View> : null}
 
       {/* Each level leads with what it is for. */}
+      {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
       {level === "action" ? <>
-        {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
         {!archived ? <View style={ui.row}>
           {!data.sessions.length ? <><Button label="Start" onPress={() => start("focus")} /><Button subtle label="In background" onPress={() => start("background")} /></> : null}
           <Button subtle label={node.done ? "✓ Done" : "Mark done"} onPress={() => void act(() => setTaskStatus(db, id, node.done ? "todo" : "completed"))} />
@@ -161,6 +167,7 @@ export default function ItemScreen() {
         {/* A pursuit: where it stands, then its actions. */}
         <View style={{ borderLeftWidth: 3, borderLeftColor: accent, paddingLeft: 12, gap: 4 }}>
           <Text style={ui.text}>{data.recent[0] ? `Last engaged ${when(data.recent[0].startedAt)} in ${data.recent[0].title}` : "Not worked on yet."}</Text>
+          {data.lastDone ? <Text style={ui.muted}>Last completed: {tree.get(data.lastDone.id)!.title}</Text> : null}
           {data.saved ? <Pressable accessibilityRole="button" onPress={() => router.push(`/node/${data.saved!.nodeId}`)}>
             {data.saved.nextStep ? <Text style={[ui.text, { color: color.text }]}>Next step: {data.saved.nextStep}</Text> : null}
             {data.saved.checkpoint ? <Text style={ui.muted}>Checkpoint in {data.saved.title}: {data.saved.checkpoint}</Text> : null}
@@ -202,9 +209,9 @@ export default function ItemScreen() {
         <TimeAxis key={id} nodeId={id} />
         <Card title="Summary">
           <Text style={ui.text}>{[
-            level === "life_area" ? `${children.length} activities` : null,
+            level === "life_area" ? `${children.length} activities${children.some((item) => data.dormant.has(item.id)) ? ` (${children.filter((item) => data.dormant.has(item.id)).length} dormant)` : ""}` : null,
             level !== "action" ? `${allActions.filter((item) => item.done).length} of ${allActions.length} actions done` : null,
-          ].filter(Boolean).join(" · ") || (node.done ? "Done" : "Open")}</Text>
+          ].filter(Boolean).join(" · ") || (node.done ? "Done" : "Open")}{` · ${data.sessionCount} session${data.sessionCount === 1 ? "" : "s"}`}</Text>
           <Text style={ui.muted}>Focus {formatAmount(undefined, TIME, data.time.focusSeconds)} · background {formatAmount(undefined, TIME, data.time.backgroundSeconds)}{data.recent[0] ? ` · last active ${when(data.recent[0].startedAt)}` : ""}</Text>
           <Text style={ui.muted}>Used: {resources.join(" · ") || "nothing yet"}</Text>
           <View style={ui.row}>
@@ -215,6 +222,12 @@ export default function ItemScreen() {
         </Card>
       </> : null}
 
+      {data.metrics.length ? <View style={{ gap: 6 }}>
+        <Section title="Measurements" />
+        {data.metrics.map(({ metric, value, count }) => <Row key={metric.id} title={`${metric.name}: ${formatMetric(metric, value)}`}
+          meta={`${count} recorded here`} onPress={() => router.push({ pathname: "/metric/[id]", params: { id: metric.id } })} />)}
+      </View> : null}
+
       {childType && usedItems.length ? <View style={{ gap: 6 }}>
         <Section title="Items" />
         <View style={ui.row}>{usedItems.map((item) => <Chip key={item.id} label={item.name} onPress={() => router.push({ pathname: "/item/[id]", params: { id: item.id } })} />)}</View>
@@ -224,6 +237,7 @@ export default function ItemScreen() {
       {data.versus.periods.length || data.versus.due ? <Card title="Plan versus actual">
         {data.versus.due ? <Text style={ui.text}>Worked on {data.versus.kept} of {data.versus.due} scheduled times
           {data.versus.plannedSeconds ? ` · ${formatAmount(undefined, TIME, data.versus.trackedSeconds)} tracked on those days, ${formatAmount(undefined, TIME, data.versus.plannedSeconds)} planned` : ""}</Text> : null}
+        {data.versus.averageStartMinutes !== null ? <Text style={ui.muted}>Started {offBy(data.versus.averageStartMinutes)} on average, over {data.versus.startedCount} timed block{data.versus.startedCount === 1 ? "" : "s"}</Text> : null}
         {data.versus.periods.map((period) => <View key={period.key} style={{ gap: 2 }}>
           <Text style={ui.itemTitle}>{period.title}: {when(period.start, true)} to {when(new Date(period.end - 1), true)}</Text>
           <Text style={ui.muted}>{formatAmount(undefined, TIME, period.insideSeconds)} in the period{period.targetSeconds ? ` of ${formatAmount(undefined, TIME, period.targetSeconds)} target (${Math.round((period.insideSeconds / period.targetSeconds) * 100)}%)` : ""}{period.outsideSeconds ? ` · ${formatAmount(undefined, TIME, period.outsideSeconds)} outside it` : ""}</Text>

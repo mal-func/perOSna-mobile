@@ -28,16 +28,20 @@
 - Recurrence, individual occurrences, custom intervals, rescheduling/skipping and "this and future" changes.
 - Local reminders, custom lead times, snooze/dismiss and app navigation from notification actions.
 - Home resumption feed, recent work, life-area summaries and derived dormancy.
+- Running sessions, measurement summaries, items, resource use and session counts on life area and activity pages; last completed action on activity pages.
+- Correction history and source in timeline interval details; long-press on empty future time of an item's timeline to schedule it.
+- Planned-versus-actual start and end for each timed block, and the average start variance per item.
+- Last-active date on search results; Start, Snooze and Reschedule buttons on reminders.
 - Contextual item pages, checkpoints, next-step/re-entry context, the same time axis scoped to each item, and separate History.
 - Search, relationship graph, resource summaries and hierarchy drill-down.
 
 ## Remaining mismatches and limitations
 
-1. **Notification execution:** Start and Snooze require the app to open; they are not autonomous background actions. Android delivery and reboot recovery still need physical-device acceptance.
+1. **Notification execution:** Start, Snooze and Reschedule open the app; they are not autonomous background actions. Android delivery and reboot recovery still need physical-device acceptance.
 2. **Usual-time model:** one weekly time window per life area/activity is supported; different windows per weekday and multiple windows per day are not fully modelled.
-3. **Recurrence time-zone semantics:** the UI exposes daily/weekly/monthly/custom intervals and selected weekdays, but DST/time-zone transition behaviour and full recurrence limits need stronger acceptance tests.
-4. **Timeline completeness:** the axis shows sessions, gaps, plans, unscheduled actions and (on actions) checkpoints, not every event; those are in History. Long-press on empty future time does not yet create a schedule.
-5. **Analytics breadth:** resource totals and planned-versus-actual summaries exist, but the full web-SRS analytics suite (global and per-item schedule adherence, start/end variance, target-duration comparisons and configurable date-range reports) is not yet complete.
+3. **Recurrence time-zone semantics:** daily/weekly/monthly/custom intervals and selected weekdays are supported and DST gap/fold resolution is unit-tested, but recurrence limits need stronger acceptance tests.
+4. **Timeline completeness:** the axis shows sessions, gaps, plans, unscheduled actions and (on item pages) checkpoints, not every event; those are in History. The Home and global timelines do not offer long-press scheduling because no item is selected.
+5. **Analytics breadth:** resource totals, session counts and planned-versus-actual summaries exist, but configurable date-range reports and a global adherence view are not built.
 6. **Search and graph scale:** contextual search, graph interaction and pinch zoom exist; large-network performance, comprehensive accessibility and extensive device-size testing remain to be validated.
 7. **Native acceptance:** CI emulator flows do not prove behaviour on physical devices for keyboard avoidance, notification permissions, reboot, native file sharing, backup restore or force-stop recovery.
 8. **Deletion recovery:** deleted items are removed from active views and cannot currently be restored from the app UI; their records remain in backups/history. An in-app recycle bin/undo is not implemented.

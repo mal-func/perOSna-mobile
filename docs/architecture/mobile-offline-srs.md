@@ -261,7 +261,7 @@ The user shall be able to inspect historical tracking activity by day and week.
 - The user shall be able to scope a timeline to a node and its primary descendants.
 - Historical corrections shall affect the displayed effective intervals without deleting the original event history.
 
-**Reviewed status:** Implemented in the Timeline screen and shared timeline logic; native usability testing remains pending.
+**Reviewed status (updated 2026-12-26):** Implemented as one horizontal axis used on Home, item pages and the Timeline tab; concurrent sessions use secondary lanes, and interval details show correction history. Native usability testing remains pending.
 
 ### FR-013 — Planning schedules (P1)
 
@@ -349,7 +349,7 @@ It shall expose:
 - A horizontal chronology of tracked sessions, planned work and unplanned actions.
 - A separate event history rather than raw node-created/node-updated events in Home.
 
-**Reviewed status (updated 2026-12-24):** Item pages expose recent work, start/end/checkpoint context, re-entry note, next step, action checkpoints, planned work, resource totals, connection counts and a horizontal timeline. Actions put checkpoints before secondary details. The contextual timeline is a compact view of sessions, planned items and unplanned actions; it does not reproduce every descendant event, which remains in History.
+**Reviewed status (updated 2026-12-26):** Item pages expose running sessions in scope, recent work, re-entry context, next step, checkpoints, planned work, resource and measurement summaries, items, connection counts and the scoped time axis. It does not reproduce every descendant event, which remains in History.
 
 ### FR-019 — Activity and task management (P1)
 
@@ -575,7 +575,7 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 | Requirement area | Current implementation | Remaining verification or gap |
 |---|---|---|
 | Offline startup and local SQLite | Implemented; local database is authoritative and offline-boundary checks exist | Physical-device lifecycle acceptance remains open |
-| Schema migrations and hierarchy integrity | Schema v10; three-level migration, lifecycle-aware views, starter-category seeding and hierarchy triggers | Upgrade from older installed versions on a physical device |
+| Schema migrations and hierarchy integrity | Schema v11; three-level migration, resource ledger, items and metrics, lifecycle-aware views and hierarchy triggers | Upgrade from older installed versions on a physical device |
 | Primary hierarchy | Life area → activity → action; notes/ideas remain supporting records | Review all edge cases with realistic user data |
 | Starter categories and deletion | Seven one-time starter life areas; cascading logical deletion; preserved history and Uncategorised time/resources | Physical-device confirmation; no in-app undo for deleted items |
 | Quick capture | Contextual placeholder creation; no Inbox UI or classification queue | Phone usability and capture latency |
@@ -584,10 +584,10 @@ The offline-only release shall not be accepted solely on typechecking or unit te
 | Planning and calendar | Date/time blocks, date-only plans, deadlines, multi-day periods, targets and recurring occurrences | DST/time-zone and long-duration period edge cases |
 | Recurrence and reminders | Daily/weekly/monthly/custom intervals, this-and-future edits, snooze/dismiss and local reminder reconciliation | Physical delivery, permissions and reboot recovery |
 | Home and contextual pages | Recent work, start/end/checkpoint details, pick-up suggestions, ongoing periods, checkpoints-first action pages | UI acceptance across small screens and keyboard-open states |
-| Resources and derived relations | Time/money/custom resource use, aggregate hierarchy drill-down, related-item suggestions from shared resource types | Broader analytics and large-data performance |
-| People | Add and reuse people on Actions, notes, derived relations | Person search is limited to the add sheet |
+| Resources, items, metrics and derived relations | Append-only resource ledger, idle time, items shared between actions, manual metrics rolled up per level, suggestions from shared people, items and non-money resources | Broader analytics and large-data performance |
+| People | Add, reuse and remove people on Actions; person pages, notes and search; derived relations | Device acceptance |
 | Search and graph | Contextual search, graph relationships and pinch zoom | Large-network performance, accessibility and device acceptance |
-| Timeline and history | Actual/planned views, horizontal item timeline, unplanned actions and separate event history | Timeline is not a full event-by-event reconstruction of every descendant |
+| Timeline and history | One NOW-centred axis with actual, unaccounted and planned time, correction details, planned-versus-actual, long-press scheduling on item timelines and a separate event history | Timeline is not a full event-by-event reconstruction of every descendant |
 | Backup and restore | Authenticated encrypted export, verification and non-destructive merge logic | Native share/picker, restore and failure recovery on a physical device |
 | Keyboard and navigation | Android resize mode, keyboard-aware scrolling, icon-labelled tabs and safe-area layout | Physical-device keyboard/system-bar acceptance |
 | CI | Mobile/domain tests, schema and offline-boundary checks, Expo validation, Android build and emulator workflows | Latest code changes must complete the PR workflow; CI is not physical-device verification |

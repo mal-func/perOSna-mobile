@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { useRouter } from "expo-router";
+import { formatMetric, listMetrics, listObservations, removeObservation } from "../db/metrics";
 import { useSQLiteContext } from "expo-sqlite";
 
 import { addPersonToAction, listActionPeople, listPeople, type Person } from "../db/people";
@@ -8,7 +9,7 @@ import { formatAmount, listResourceTypes, removeResourceEntry, resourceReport, T
 import { loadTree, sharedRelations } from "../db/views";
 import { LogResourceSheet } from "./LogResourceSheet";
 import { MeasureSheet } from "./MeasureSheet";
-import { Button, Chip, Input, Row, Sheet, ui, useData } from "./ui";
+import { Button, Chip, Input, Row, Sheet, ui, useData, when } from "./ui";
 
 /** People and resources involved in an action, and what that connects it to. */
 export function Involved({ nodeId, archived }: { nodeId: string; archived: boolean }) {
@@ -20,6 +21,7 @@ export function Involved({ nodeId, archived }: { nodeId: string; archived: boole
     const tree = await loadTree(db);
     return {
       mine: await listActionPeople(db, nodeId), all: await listPeople(db), types: await listResourceTypes(db),
+      metrics: await listMetrics(db), measured: (await listObservations(db)).filter((item) => item.node_id === nodeId),
       report: await resourceReport(db, tree, nodeId), shared: await sharedRelations(db, tree, nodeId),
     };
   }, [db, nodeId]);
@@ -47,6 +49,12 @@ export function Involved({ nodeId, archived }: { nodeId: string; archived: boole
         const type = data.types.find((item) => item.id === entry.resource_type_id);
         return <Row key={entry.id} title={`${type?.name ?? "Resource"}: ${formatAmount(type, entry.resource_type_id, entry.amount)}`} meta={entry.note}
           right={archived ? null : <Chip label="Remove" onPress={() => void act(() => removeResourceEntry(db, entry.id))} />} />;
+      })}
+      {data.measured.slice(0, 20).map((item) => {
+        const metric = data.metrics.find((found) => found.id === item.metric_id);
+        return <Row key={item.id} title={metric ? `${metric.name}: ${formatMetric(metric, item.value)}` : String(item.value)}
+          meta={[when(item.occurred_at), item.note].filter(Boolean).join(" · ")} onPress={() => router.push({ pathname: "/metric/[id]", params: { id: item.metric_id } })}
+          right={archived ? null : <Chip label="Remove" onPress={() => void act(() => removeObservation(db, item.id))} />} />;
       })}
       {data.shared.length ? <Text style={ui.muted}>Related through shared people, items or resources</Text> : null}
       {data.shared.map((item) => <Row key={item.id} title={item.title} meta={item.reason} onPress={() => router.push(`/node/${item.id}`)} />)}

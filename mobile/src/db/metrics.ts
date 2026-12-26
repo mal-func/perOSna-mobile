@@ -84,6 +84,18 @@ export const listObservations = (db: SQLiteDatabase, metricId?: string | null): 
     metricId ?? null, metricId ?? null,
   );
 
+export interface MetricSummary { metric: Metric; value: number; count: number; }
+
+/** All-time figure of each metric over what was recorded on the given nodes. */
+export async function summariseMetrics(db: SQLiteDatabase, scope: ReadonlySet<string>): Promise<MetricSummary[]> {
+  const observations = (await listObservations(db)).filter((item) => item.node_id && scope.has(item.node_id));
+  return (await listMetrics(db)).flatMap((metric) => {
+    const found = observations.filter((item) => item.metric_id === metric.id);
+    const value = aggregate(metric.aggregation, found);
+    return value === null ? [] : [{ metric, value, count: found.length }];
+  });
+}
+
 const dayOf = (iso: string) => {
   const date = new Date(iso);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;

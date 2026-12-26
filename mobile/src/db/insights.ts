@@ -34,13 +34,41 @@ export interface Adherence {
   /** Scheduled times that have passed, and how many had work on the planned day. */
   due: number; kept: number; plannedSeconds: number; trackedSeconds: number;
   periods: PeriodReport[];
+  /** Over timed blocks that were started that day: minutes after the planned start (negative is early). */
+  startedCount: number; averageStartMinutes: number | null;
 }
+
+export interface PlanActual {
+  startedAt: string; startMinutes: number;
+  /** Null while that session is still open. */
+  endedAt: string | null; endMinutes: number | null;
+}
+
+/** Planned against actual for one timed block: the session that day which began closest to the planned start. */
+export function planActual(item: PlannedItem, sessions: readonly TrackingSession[]): PlanActual | null {
+  if (item.allDay || item.deadline || item.period || !item.end) return null;
+  const planned = Date.parse(item.at);
+  const day = new Date(planned).toDateString();
+  const distance = (session: TrackingSession) => Math.abs(Date.parse(session.startedAt) - planned);
+  const nearest = sessions.filter((session) => new Date(session.startedAt).toDateString() === day)
+    .sort((a, b) => distance(a) - distance(b))[0];
+  if (!nearest) return null;
+  const minutes = (actual: string, expected: string) => Math.round((Date.parse(actual) - Date.parse(expected)) / 60_000);
+  return {
+    startedAt: nearest.startedAt, startMinutes: minutes(nearest.startedAt, item.at),
+    endedAt: nearest.endedAt, endMinutes: nearest.endedAt ? minutes(nearest.endedAt, item.end) : null,
+  };
+}
+
+export const offBy = (minutes: number): string =>
+  minutes === 0 ? "on time" : `${Math.abs(minutes)}m ${minutes > 0 ? "late" : "early"}`;
 
 export async function adherence(db: SQLiteDatabase, tree: Tree, rootId: string, now = Date.now()): Promise<Adherence> {
   const scope = subtree(tree, rootId);
   const sessions = (await allSessions(db)).filter((session) => session.nodeId && scope.has(session.nodeId));
   const planned = await plannedItems(db, tree, scope);
-  const result: Adherence = { due: 0, kept: 0, plannedSeconds: 0, trackedSeconds: 0, periods: [] };
+  const result: Adherence = { due: 0, kept: 0, plannedSeconds: 0, trackedSeconds: 0, periods: [], startedCount: 0, averageStartMinutes: null };
+  let startMinutes = 0;
   const workOn = (item: PlannedItem) => {
     const within = subtree(tree, item.nodeId);
     return sessions.filter((session) => within.has(session.nodeId!));
@@ -63,11 +91,14 @@ export async function adherence(db: SQLiteDatabase, tree: Tree, rootId: string, 
       const dayStart = new Date(item.at).setHours(0, 0, 0, 0);
       const tracked = seconds(work, dayStart, dayStart + DAY);
       result.due += 1;
+      const actual = planActual(item, work);
+      if (actual) { result.startedCount += 1; startMinutes += actual.startMinutes; }
       if (tracked > 0 || item.status === "completed") result.kept += 1;
       result.trackedSeconds += tracked;
       if (!item.allDay && item.end) result.plannedSeconds += (Date.parse(item.end) - Date.parse(item.at)) / 1000;
     }
   }
+  if (result.startedCount) result.averageStartMinutes = Math.round(startMinutes / result.startedCount);
   return result;
 }
 

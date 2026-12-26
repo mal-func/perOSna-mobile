@@ -16,13 +16,13 @@ export interface Series {
   occurrenceId: string; at: string; repeat: Repeat; interval: number; minutes: number; weekdays: number[]; reminderOffsetSeconds: number | null;
 }
 
-export function ScheduleSheet({ visible, nodeId, title, usual, series, onClose, onSaved }: {
-  visible: boolean; nodeId: string; title: string; usual?: Availability | null; series?: Series | null;
+export function ScheduleSheet({ visible, nodeId, title, usual, series, initialStart, onClose, onSaved }: {
+  visible: boolean; nodeId: string; title: string; usual?: Availability | null; series?: Series | null; initialStart?: Date;
   onClose: () => void; onSaved: (message: string) => void;
 }) {
   const db = useSQLiteContext();
   const [picked, setStart] = useState<Date | null>(null);
-  const [fallback] = useState(nextHour);
+  const [fallback] = useState(() => initialStart ?? nextHour());
   const start = picked ?? (series ? new Date(series.at) : fallback);
   const [minutes, setMinutes] = useState(series?.minutes ?? 60);
   const [repeat, setRepeat] = useState<Repeat>(series?.repeat ?? "none");

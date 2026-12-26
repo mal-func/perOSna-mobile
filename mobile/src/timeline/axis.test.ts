@@ -58,3 +58,17 @@ describe("single time axis", () => {
     expect(stack([{ key: "a", start: 0, end: 10 }, { key: "b", start: 5, end: 6 }, { key: "c", start: 10, end: 11 }]).map((item) => item.row)).toEqual([0, 1, 0]);
   });
 });
+
+describe("work across midnight", () => {
+  it("stays one unbroken bar in the window and is split only by the window edges", () => {
+    const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime();
+    const session = {
+      id: "night", nodeId: "n", title: "Night shift", status: "completed",
+      startedAt: new Date(at(10, 23)).toISOString(), endedAt: new Date(at(11, 2)).toISOString(),
+      segments: [{ id: "s", sessionId: "night", mode: "focus", startedAt: new Date(at(10, 23)).toISOString(), endedAt: new Date(at(11, 2)).toISOString() }],
+    } as Parameters<typeof layoutAxis>[0][number];
+    const spans = (from: number, to: number) => layoutAxis([session], from, to, at(12, 0), null, null).primary.map((piece) => [piece.start, piece.end]);
+    expect(spans(at(10, 0), at(12, 0))).toEqual([[at(10, 23), at(11, 2)]]);
+    expect(spans(at(11, 0), at(12, 0))).toEqual([[at(11, 0), at(11, 2)]]);
+  });
+});

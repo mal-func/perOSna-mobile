@@ -4,9 +4,11 @@ import { useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TrackingSession } from "@perosna/domain";
 
-import { allSessions, itemTimeline, loadTree, pathOf, plannedEnd, plannedItems, sessionLastWorkedAt, subtree, type PlannedItem, type Tree } from "../db/views";
+import { offBy, planActual } from "../db/insights";
+import { allSessions, describeNode as describe, itemTimeline, loadTree, plannedEnd, plannedItems, sessionLastWorkedAt, subtree, type PlannedItem } from "../db/views";
 import { layoutAxis, stack, ticks, windowFor, ZOOMS, type Piece, type Zoom } from "../timeline/axis";
 import { CorrectionSheet } from "./CorrectionSheet";
+import { ScheduleSheet } from "./ScheduleSheet";
 import { Button, Chip, color, DateTimeField, Row, Sheet, ui, useData, when } from "./ui";
 
 const HOUR = 3_600_000;
@@ -16,15 +18,6 @@ const length = (ms: number) => {
 };
 
 type Detail = { kind: "session"; session: TrackingSession; piece: Piece } | { kind: "gap"; start: number; end: number } | { kind: "plan"; item: PlannedItem };
-
-/** Where a node sits, naming a removed category where there is one. */
-function describe(tree: Tree, nodeId: string | null, title: string): { title: string; removed: boolean; path: string } {
-  const node = nodeId ? tree.get(nodeId) : undefined;
-  const chain = node ? [...pathOf(tree, node.id), node] : [];
-  const removed = chain.find((item) => item.status === "deleted");
-  if (removed) return { title: "Uncategorised", removed: true, path: `Removed ${removed.type.replace(/_/g, " ")}: ${removed.title}` };
-  return { title: node?.title ?? title, removed: !node, path: chain.slice(0, -1).map((item) => item.title).join(" › ") };
-}
 
 /**
  * Past, present and future on one horizontal axis. With `nodeId` it is scoped to
@@ -40,6 +33,8 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
   const [detail, setDetail] = useState<Detail | null>(null);
   const [correcting, setCorrecting] = useState<TrackingSession | null>(null);
   const [picking, setPicking] = useState(false);
+  /** The future time long-pressed, to schedule this item then. */
+  const [planAt, setPlanAt] = useState<Date | null>(null);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const { data, error, reload } = useData(async () => {
@@ -50,14 +45,17 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
     const checkpoints = nodeId ? await db.getAllAsync<{ id: string; title: string; completed_at: string | null; created_at: string }>(
       "SELECT id, title, completed_at, created_at FROM node_checkpoints WHERE node_id = ? AND removed_at IS NULL", nodeId) : [];
     return {
-      tree, scope, sessions, checkpoints, trackingStartedAt: state?.tracking_started_at ?? null,
+      tree, scope, sessions, checkpoints,
+      corrections: await db.getAllAsync<{ session_id: string; reason: string; corrected_at: string }>(
+        "SELECT session_id, reason, corrected_at FROM tracking_session_corrections ORDER BY corrected_at DESC, id DESC"),
+      trackingStartedAt: state?.tracking_started_at ?? null,
       planned: await plannedItems(db, tree, scope),
       unscheduled: compact ? [] : (await itemTimeline(db, tree, nodeId)).filter((card) => card.kind === "unplanned"),
     };
   }, [db, nodeId, compact, refreshKey]);
   if (!data) return <Text style={ui.muted}>{error ?? "Loading the timeline…"}</Text>;
 
-  const { tree, scope, sessions, planned, checkpoints, unscheduled } = data;
+  const { tree, scope, sessions, planned, checkpoints, unscheduled, corrections } = data;
   const inScope = scope ? (session: TrackingSession) => Boolean(session.nodeId && scope.has(session.nodeId)) : null;
   const now = Date.now();
   const latestWork = (inScope ? sessions.filter(inScope) : []).map(sessionLastWorkedAt).sort().at(-1);
@@ -114,6 +112,13 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
         return time < from || time > to ? null : <Text key={item.id} accessibilityLabel={`Checkpoint ${item.title}`}
           style={{ position: "absolute", top: 80, left: x(time) - 5, color: item.completed_at ? color.good : color.soft, fontSize: 11 }}>◆</Text>;
       })}
+      {nodeId && tree.get(nodeId)?.status === "active" && to > now ? <Pressable
+        accessibilityLabel="Long press a future time to schedule it" delayLongPress={450}
+        onLongPress={(event) => {
+          const quarter = HOUR / 4;
+          setPlanAt(new Date(Math.ceil((Math.max(now, from) + event.nativeEvent.locationX / perMs) / quarter) * quarter));
+        }}
+        style={{ position: "absolute", top: 22, bottom: 0, left: x(Math.max(now, from)), width: x(to) - x(Math.max(now, from)) }} /> : null}
       {plans.filter((plan) => plan.row < 3).map((plan) => {
         const overdue = plan.item.status !== "completed" && plan.end < now;
         const w = Math.max(plan.item.deadline ? 8 : 4, x(plan.end) - x(plan.start));
@@ -166,10 +171,20 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
           <Text style={ui.muted}>{describe(tree, detail.session.nodeId, detail.session.title).path}</Text>
           <Row title={detail.piece.mode === "focus" ? "Focus" : "Background"} meta={`${when(new Date(detail.piece.start))} to ${when(new Date(detail.piece.end))} · ${length(detail.piece.end - detail.piece.start)}`} />
           <Text style={ui.text}>Session {detail.session.status}, started {when(detail.session.startedAt)}{detail.session.endedAt ? `, ended ${when(detail.session.endedAt)}` : ""} · {detail.session.segments.length} segment{detail.session.segments.length === 1 ? "" : "s"}</Text>
+          {corrections.some((item) => item.session_id === detail.session.id)
+            ? corrections.filter((item) => item.session_id === detail.session.id).map((item) =>
+              <Text key={item.corrected_at} style={ui.muted}>Corrected {when(item.corrected_at)}: {item.reason}</Text>)
+            : <Text style={ui.muted}>Source: recorded by the timer, not edited.</Text>}
           {detail.session.nodeId && !describe(tree, detail.session.nodeId, "").removed ? <Button label="Open" onPress={() => { const id = detail.session.nodeId!; setDetail(null); router.push(`/node/${id}`); }} /> : null}
           <Button subtle label="Edit history" onPress={() => { setCorrecting(detail.session); setDetail(null); }} />
         </> : detail?.kind === "plan" ? <>
           <Text style={ui.text}>{detail.item.deadline ? "Deadline " : "Planned for "}{when(detail.item.at, detail.item.allDay)}{detail.item.end ? ` to ${when(detail.item.end, detail.item.allDay)}` : ""}{detail.item.repeats ? " · repeats" : ""} · {detail.item.status}</Text>
+          {(() => {
+            const within = subtree(tree, detail.item.nodeId);
+            const actual = planActual(detail.item, sessions.filter((session) => session.nodeId && within.has(session.nodeId)));
+            return actual ? <Text style={ui.text}>Actually started {when(actual.startedAt)} ({offBy(actual.startMinutes)}){actual.endedAt
+              ? `, ended ${when(actual.endedAt)} (${offBy(actual.endMinutes!)})` : ", still open"}</Text> : null;
+          })()}
           <Button label="Open" onPress={() => { const id = detail.item.nodeId; setDetail(null); router.push(`/node/${id}`); }} />
         </> : detail?.kind === "gap" ? <>
           <Text style={ui.text}>{when(new Date(detail.start))} to {when(new Date(detail.end))} · {length(detail.end - detail.start)}</Text>
@@ -179,6 +194,8 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
       <Sheet visible={picking} title="Go to date" onClose={() => setPicking(false)}>
         <DateTimeField dateOnly label="DATE" value={new Date(anchor)} onChange={(date) => { setChosen(new Date(date).setHours(12, 0, 0, 0)); setPicking(false); }} />
       </Sheet>
+      {planAt && nodeId ? <ScheduleSheet visible nodeId={nodeId} title={tree.get(nodeId)!.title} initialStart={planAt}
+        onClose={() => setPlanAt(null)} onSaved={() => void reload()} /> : null}
       <CorrectionSheet session={correcting} onClose={() => setCorrecting(null)} onSaved={() => void reload()} />
     </View>
   );

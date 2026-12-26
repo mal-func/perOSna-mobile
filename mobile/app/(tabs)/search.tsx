@@ -5,7 +5,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { searchLocalNodes } from "../../src/db/repository";
 import { listItems, type Item } from "../../src/db/items";
 import { listPeople, type Person } from "../../src/db/people";
-import { loadTree, pathLabel, type Tree } from "../../src/db/views";
+import { lastWorkedByNode, loadTree, pathLabel, subtree, type Tree } from "../../src/db/views";
 
 type SearchResult = {
   id: string;
@@ -53,7 +53,15 @@ export default function SearchScreen() {
     void listPeople(db, query).then((found) => { if (current) setPeople(found.slice(0, 20)); }).catch(() => undefined);
     return () => { current = false; };
   }, [db, query, scopeNodeId]);
-  useFocusEffect(useCallback(() => { void loadTree(db).then(setTree).catch(() => setTree(null)); }, [db]));
+  const [worked, setWorked] = useState<Map<string, string>>(new Map());
+  useFocusEffect(useCallback(() => {
+    void loadTree(db).then(setTree).catch(() => setTree(null));
+    void lastWorkedByNode(db).then(setWorked).catch(() => undefined);
+  }, [db]));
+  const lastActive = (id: string): string | null => {
+    const latest = tree ? [...subtree(tree, id)].flatMap((node) => worked.get(node) ?? []).sort().at(-1) : undefined;
+    return latest ? `last active ${new Date(latest).toLocaleDateString()}` : null;
+  };
   const searchRevision = useRef(0);
   const relationshipRevision = useRef(0);
 
@@ -240,7 +248,7 @@ export default function SearchScreen() {
               <View style={styles.resultMain}>
                 <Text style={styles.resultTitle}>{item.title}</Text>
                 {item.description ? <Text numberOfLines={2} style={styles.resultDescription}>{item.description}</Text> : null}
-                <Text style={styles.resultMeta}>{[tree && pathLabel(tree, item.id), item.status, `updated ${new Date(item.updated_at).toLocaleDateString()}`].filter(Boolean).join(" · ")}</Text>
+                <Text style={styles.resultMeta}>{[tree && pathLabel(tree, item.id), item.status, lastActive(item.id) ?? `updated ${new Date(item.updated_at).toLocaleDateString()}`].filter(Boolean).join(" · ")}</Text>
               </View>
               <Text style={styles.chevron}>›</Text>
             </Pressable>

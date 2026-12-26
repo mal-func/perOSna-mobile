@@ -37,6 +37,15 @@ export function pathOf(tree: Tree, id: string): TreeNode[] {
 }
 export const pathLabel = (tree: Tree, id: string): string => pathOf(tree, id).map((node) => node.title).join(" › ");
 
+/** How to name the node behind a record, saying so when it has since been deleted. */
+export function describeNode(tree: Tree, nodeId: string | null, fallback = ""): { title: string; removed: boolean; path: string } {
+  const node = nodeId ? tree.get(nodeId) : undefined;
+  const chain = node ? [...pathOf(tree, node.id), node] : [];
+  const removed = chain.find((item) => item.status === "deleted");
+  if (removed) return { title: "Uncategorised", removed: true, path: `Removed ${removed.type.replace(/_/g, " ")}: ${removed.title}` };
+  return { title: node?.title ?? fallback, removed: !node, path: chain.slice(0, -1).map((item) => item.title).join(" › ") };
+}
+
 /** The item and everything active under it. */
 export function subtree(tree: Tree, rootId: string): Set<string> {
   const children = new Map<string, string[]>();

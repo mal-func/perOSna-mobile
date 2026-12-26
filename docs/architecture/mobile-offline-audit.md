@@ -63,10 +63,10 @@ Additional regression tests added in this review cover:
 
 ## Remaining gaps versus the original web SRS
 
-1. The time axis is not an event log; History holds that. Long-press scheduling on empty future time, timeline gesture/zoom-position tests and preservation of scroll position across navigation are not done. DST is tested for axis labels only.
-2. The full analytics suite is not complete: configurable date-range reports and all planned-start/planned-end/actual-start/actual-completion variance metrics are not yet exposed.
+1. The time axis is not an event log; History holds that. Long-press scheduling works on item timelines only. Timeline gesture/zoom-position tests and preservation of scroll position across navigation are not done.
+2. Planned-versus-actual start/end is shown per timed block with an average start variance, but configurable date-range reports and a global adherence view are not built.
 3. Usual-time availability is a limited weekly window model; different windows per weekday and multiple windows per day are not fully supported.
-4. Recurrence needs stronger timezone/DST and boundary acceptance, including all recurrence limits and edge cases.
+4. DST gap/fold handling is unit-tested; recurrence limits and boundary cases still need stronger acceptance.
 5. The graph remains a bounded direct-neighbour view; multi-hop exploration, clustering and large-network performance need work.
 6. Accessibility, text scaling, contrast and large histories have not had a systematic device pass. There is no light theme, and the display face is the system serif.
 7. Physical Android validation remains open for keyboard avoidance, notifications, reboot recovery, force-stop lifecycle, file sharing/document picker and backup restore.
