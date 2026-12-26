@@ -36,14 +36,14 @@ export default function SettingsScreen() {
         <Text style={ui.muted}>{data?.notifications ? "Notifications are allowed." : "Notifications are off, so reminders will not appear."}</Text>
         {data && !data.notifications ? <Button subtle label="Allow notifications" onPress={() => void allow()} /> : null}
       </Card>
+      <Row title="Backup and restore" meta="Save or load your data as an encrypted file" onPress={() => router.push("/(tabs)/data")} />
+      <Row title="History" meta="Everything that changed" onPress={() => router.push("/(tabs)/history")} />
       <Card title="Appearance">
         <View style={ui.row}>{([[false, "Dark"], [true, "Light"]] as const).map(([value, label]) =>
           <Chip key={label} label={label} selected={light === value} onPress={() => { setLight(value); setLightChoice(value); }} />)}</View>
         {light !== isLight ? <Text style={ui.muted}>Close PerOSna fully and open it again to switch.</Text> : null}
       </Card>
       <Row title="Reports" meta="Any dates, across everything" onPress={() => router.push("/(tabs)/reports")} />
-      <Row title="Backup and restore" meta="Save or load your data as an encrypted file" onPress={() => router.push("/(tabs)/data")} />
-      <Row title="History" meta="Everything that changed" onPress={() => router.push("/(tabs)/history")} />
       <Text style={ui.muted}>Times use {Intl.DateTimeFormat().resolvedOptions().timeZone}. Everything stays on this phone.</Text>
     </Screen>
   );

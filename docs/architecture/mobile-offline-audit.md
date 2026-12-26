@@ -63,12 +63,12 @@ Additional regression tests added in this review cover:
 
 ## Remaining gaps versus the original web SRS
 
-1. The time axis is not an event log; History holds that. Long-press scheduling works on item timelines only. Timeline gesture/zoom-position tests and preservation of scroll position across navigation are not done.
-2. Planned-versus-actual start/end is shown per timed block with an average start variance, but configurable date-range reports and a global adherence view are not built.
-3. Usual-time availability is a limited weekly window model; different windows per weekday and multiple windows per day are not fully supported.
+1. The time axis is not an event log; History holds that. Long-press scheduling needs the Timeline tab to be scoped to one item. Timeline gesture/zoom-position tests and preservation of scroll position across navigation are not done.
+2. Reports cover any range of dates with app-wide adherence, but cannot be exported.
+3. Usual times are a list of weekly windows, shown as guidance when scheduling; they do not block or suggest times.
 4. DST gap/fold handling is unit-tested; recurrence limits and boundary cases still need stronger acceptance.
 5. The network map draws the whole three-level hierarchy with logged links, and shared relations around the chosen item. It has not been tested on a device with large datasets.
-6. Accessibility, text scaling, contrast and large histories have not had a systematic device pass. There is no light theme, and the display face is the system serif.
+6. Accessibility, text scaling, contrast and large histories have not had a systematic device pass. The light theme is derived from the dark palette and has not been reviewed on a device.
 7. Physical Android validation remains open for keyboard avoidance, notifications, reboot recovery, force-stop lifecycle, file sharing/document picker and backup restore.
 8. Deleted items have no in-app undo/recycle-bin workflow; records remain preserved in the database and backups.
 9. A signed production APK/AAB and install/upgrade acceptance remain outstanding.

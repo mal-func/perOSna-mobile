@@ -55,7 +55,6 @@ export default function ResourcesScreen() {
     <Screen title="Resources">
       {error ? <Text style={ui.error}>{error}</Text> : null}
       <PeriodChips value={period} onChange={setPeriod} />
-      <Chip label="Reports for any dates" onPress={() => router.push("/(tabs)/reports")} />
       {types.map((type) => {
         const amount = (value: number) => formatAmount(type, type.id, value);
         const sum = summarise(transactions.filter((row) => row.resource_type_id === type.id), since);
@@ -120,6 +119,7 @@ export default function ResourcesScreen() {
 
       <LogResourceSheet visible={sheet === "resource"} general ledger onClose={() => setSheet(null)} onSaved={() => void reload()} />
       <MeasureSheet visible={sheet === "measure"} onClose={() => setSheet(null)} onSaved={() => void reload()} />
+      <Button subtle label="Reports for any dates" onPress={() => router.push("/(tabs)/reports")} />
     </Screen>
   );
 }

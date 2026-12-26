@@ -35,5 +35,24 @@ Choices made while implementing, open to change:
 - A chosen photo is stored in the database, so backups include it.
 - "Last opened" is offered on life area pages and is kept only on this phone.
 - "Most active" and "least active" look at the last 30 days.
-- The old scoped time axis, with plans, is still on item pages, folded away
-  under "Plans on a time axis".
+- Item pages no longer carry the scoped time axis. Each shows only its own
+  days and durations; plans stay on the Timeline tab, which can be scoped to
+  a life area.
+
+## Follow-up (2026-12-27)
+
+The owner asked for the activity and action timelines to work as described,
+the remaining gaps to be closed, and the animation to be polished. Done:
+
+- Per-item timelines with no empty time and no other items.
+- Several usual times per activity or life area.
+- Reports for any dates, with schedule adherence.
+- Restoring deleted items from the bottom of Explore.
+- A light theme (Settings, applies on the next launch) and a bundled display
+  font (Fraunces).
+- Motion: screen and tab transitions, springing sheets and buttons, a ring
+  that draws itself and counts up, settling pictures, a pulse on running
+  sessions and hopping tab icons. All of it stops when the phone's
+  "remove animations" setting is on.
+
+The animation and the light theme have not been reviewed on a phone.

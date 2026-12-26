@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 
-import { Appear, pressed } from "./motion";
+import { Appear, glide, pressed, Rise } from "./motion";
 
 /** Display face for headings; controls and dense text stay in the system sans. */
 export const display = "PerosnaDisplay";
@@ -87,16 +87,16 @@ export function Screen({ title, eyebrow, accent = color.accent, subtitle, back, 
 export function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={ui.backdrop}>
         <Pressable style={{ flex: 1 }} accessibilityLabel="Close" onPress={onClose} />
-        <View style={[ui.sheet, { paddingBottom: insets.bottom + 14, maxHeight: "85%" }]}>
+        <Rise style={[ui.sheet, { paddingBottom: insets.bottom + 14, maxHeight: "85%" }]}>
           <View style={ui.header}>
             <Text style={[ui.title, { flex: 1, fontSize: 17 }]}>{title}</Text>
             <Pressable accessibilityRole="button" hitSlop={12} onPress={onClose}><Text style={ui.link}>Close</Text></Pressable>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>{children}</ScrollView>
-        </View>
+        </Rise>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -140,7 +140,7 @@ export function Button({ label, onPress, subtle, disabled }: { label: string; on
 
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: Boolean(selected) }} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: Boolean(selected) }} onPress={() => { glide(); onPress(); }}
       style={pressed([ui.chip, selected && ui.chipOn])}>
       <Text style={[ui.chipText, selected && ui.chipTextOn]}>{label}</Text>
     </Pressable>
@@ -196,7 +196,7 @@ export function Collapsible({ title, children }: { title: string; children: Reac
   const [open, setOpen] = useState(false);
   return (
     <View style={{ gap: 9 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={ui.item}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => { glide(); setOpen(!open); }} style={pressed(ui.item)}>
         <Text style={[ui.itemTitle, { flex: 1 }]}>{title}</Text>
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={color.accent} />
       </Pressable>

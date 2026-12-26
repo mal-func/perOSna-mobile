@@ -1,3 +1,4 @@
+import { PopIn, pressed } from "../../src/components/motion";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -137,10 +138,10 @@ export default function ItemScreen() {
 
   return (
     <Screen back={() => router.back()} title={node.title} eyebrow={typeLabel(level).toLocaleUpperCase()} accent={accent} subtitle={[data.dormant.has(id) && (properties.lifecycle ?? "ongoing") === "ongoing" ? "Dormant" : "", archived ? "Archived" : ""].filter(Boolean).join(" · ") || undefined}
-      floating={!archived && childType ? <Pressable accessibilityRole="button" accessibilityLabel="Quick note" onPress={() => setSheet("capture")}
-        style={[ui.button, { position: "absolute", right: 18, bottom: insets.bottom + 16, flexDirection: "row", gap: 6, borderRadius: 26, minHeight: 52 }]}>
+      floating={!archived && childType ? <PopIn style={{ position: "absolute", right: 18, bottom: insets.bottom + 16 }}><Pressable accessibilityRole="button" accessibilityLabel="Quick note" onPress={() => setSheet("capture")}
+        style={pressed([ui.button, { flexDirection: "row", gap: 6, borderRadius: 26, minHeight: 52 }])}>
         <Ionicons name="add" size={20} color={color.onAccent} /><Text style={ui.buttonText}>Quick note</Text>
-      </Pressable> : null}>
+      </Pressable></PopIn> : null}>
       <Breadcrumbs nodeId={id} refreshKey={node.updatedAt} />
       {error ? <Text style={ui.error}>{error}</Text> : null}
       {message ? <Text style={ui.success}>{message}</Text> : null}

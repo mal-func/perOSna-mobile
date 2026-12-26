@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import { ImageBackground, Pressable, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as ImagePicker from "expo-image-picker";
 import { useSQLiteContext } from "expo-sqlite";
 
 import { defaultCoverKey, type CoverKey } from "../covers/keys";
 import { setCover } from "../db/covers";
-import { Appear, pressed } from "./motion";
+import { Appear, pressed, Settle } from "./motion";
 import { Chip, color, display, ui } from "./ui";
 
 const PAINTED: Record<CoverKey, number> = {
@@ -22,12 +22,14 @@ export const coverSource = (title: string, id: string, photo?: string) => photo 
 /** A picture with its words on a shaded foot. */
 function Picture({ source, accent, height, children }: { source: number | { uri: string }; accent: string; height?: number; children: ReactNode }) {
   return (
-    <ImageBackground source={source} resizeMode="cover" style={[{ borderRadius: 16, overflow: "hidden", justifyContent: "flex-end" }, height ? { height } : { aspectRatio: 1 }]}>
+    <View style={[{ borderRadius: 16, overflow: "hidden", justifyContent: "flex-end" }, height ? { height } : { aspectRatio: 1 }]}>
+      {/* The picture eases back while the words stay still. */}
+      <Settle style={StyleSheet.absoluteFill}><Image source={source} resizeMode="cover" style={{ width: "100%", height: "100%" }} /></Settle>
       <LinearGradient colors={["transparent", "rgba(12,9,7,0.88)"]} style={{ padding: 12, paddingTop: 36, gap: 2 }}>
         <View style={{ width: 24, height: 3, borderRadius: 2, backgroundColor: accent, marginBottom: 4 }} />
         {children}
       </LinearGradient>
-    </ImageBackground>
+    </View>
   );
 }
 

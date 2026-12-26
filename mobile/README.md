@@ -40,9 +40,10 @@ Notes, ideas and captured material are supporting records attached beneath an ac
 - **Resources:** finite balances from an append-only ledger (Money first), a tappable ring chart of time or any resource by life area (with idle time), and manually recorded Metrics.
 - **Items:** books, instruments, apps and so on, created from an action and reused by others under one ID. No Library tab.
 - **Calendar:** scheduled actions, date/time blocks, periods, deadlines and recurring occurrences.
-- **Settings / History / Backup:** secondary screens reached from Home.
+- **Reports:** any range of dates, with time per life area and day, completed actions, resource use and schedule adherence. Reached from Resources or Settings.
+- **Settings / History / Backup:** secondary screens reached from Home. Settings offers a dark or light theme, applied on the next launch.
 
-Deleting a life area or activity removes its full primary subtree from active views; deleting an action removes that action. Historical sessions, resource entries, corrections and audit records are preserved. Future schedules, recurrence and reminders are cancelled. Deleted items cannot currently be restored from the app UI, so confirm carefully and keep encrypted backups.
+Deleting a life area or activity removes its full primary subtree from active views; deleting an action removes that action. Historical sessions, resource entries, corrections and audit records are preserved. Future schedules, recurrence and reminders are cancelled. Deleted items can be restored from the bottom of Explore, together with what was deleted with them; cancelled plans and reminders stay cancelled. A parent that is also deleted must be restored first.
 
 People are attached to Actions (not a hierarchy level or destination). Each has a unique ID; the same record is reused across Actions, which relates those Actions and their Activities. A person can carry a note. Related-item suggestions are derived from shared people and shared non-time, non-money resource use; conceptual graph links remain explicit.
 

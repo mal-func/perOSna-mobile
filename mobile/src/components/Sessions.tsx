@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Pulse } from "./motion";
 import { Pressable, Text, View } from "react-native";
 import type { TrackingSession } from "@perosna/domain";
 import { useSQLiteContext } from "expo-sqlite";
@@ -26,6 +27,7 @@ export function SessionCard({ session, act, onOpen, titleOverride, context }: {
   return (
     <View style={[ui.card, { borderLeftWidth: 4, borderColor: color.line, borderLeftColor: session.status === "focus" ? color.accent : session.status === "background" ? color.blue : color.muted }]}>
       <Pressable accessibilityRole="button" disabled={!onOpen} onPress={onOpen} style={ui.header}>
+        {running ? <Pulse colour={session.status === "focus" ? color.accent : color.blue} /> : null}
         <View style={{ flex: 1 }}>
           <Text style={ui.itemTitle}>{titleOverride ?? session.title}</Text>
           {context ? <Text style={ui.muted}>{context}</Text> : null}

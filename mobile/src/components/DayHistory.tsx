@@ -8,7 +8,7 @@ import { allSessions, childrenOf, loadTree, subtree } from "../db/views";
 import { formatAmount, TIME } from "../db/resources";
 import { dayHistory, recentDays, type Block } from "../timeline/days";
 import { CorrectionSheet } from "./CorrectionSheet";
-import { Appear, Grow, pressed } from "./motion";
+import { Appear, glide, Grow, pressed } from "./motion";
 import { AREA_ACCENTS, Chip, color, display, ui, useData, when } from "./ui";
 
 const length = (seconds: number) => formatAmount(undefined, TIME, seconds);
@@ -86,7 +86,7 @@ export function DayHistory({ nodeId }: { nodeId: string }) {
               return <Grow key={block.key} index={index}>
                 <Pressable accessibilityRole="button" accessibilityState={{ selected: on }}
                   accessibilityLabel={`${quiet ? "Background " : ""}${title}, ${when(new Date(block.start))}, ${length((block.end - block.start) / 1000)}`}
-                  onPress={() => setOpen(block.key)} style={pressed({ width: width(block), gap: 4 })}>
+                  onPress={() => { glide(); setOpen(block.key); }} style={pressed({ width: width(block), gap: 4 })}>
                   <View style={{ height: 52, borderRadius: 9, justifyContent: "center", paddingHorizontal: 6, overflow: "hidden",
                     backgroundColor: quiet ? "transparent" : tint(block.nodeId), borderWidth: on ? 3 : quiet ? 1.5 : 0,
                     borderColor: on ? color.text : tint(block.nodeId), borderStyle: quiet ? "dashed" : "solid" }}>

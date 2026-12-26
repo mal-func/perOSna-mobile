@@ -99,6 +99,27 @@ export function Pulse({ colour, size = 10 }: { colour: string; size?: number }) 
   );
 }
 
+/** A sheet that springs up from the bottom edge. */
+export function Rise({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const progress = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduced) return;
+    Animated.spring(progress, { toValue: 1, friction: 9, tension: 60, useNativeDriver: true }).start();
+  }, [progress]);
+  return <Animated.View style={[style, { transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [420, 0] }) }] }]}>{children}</Animated.View>;
+}
+
+/** Hops when it becomes the chosen one; for tab icons. */
+export function Hop({ active, children }: { active: boolean; children: ReactNode }) {
+  const progress = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (reduced || !active) { progress.setValue(1); return; }
+    progress.setValue(0.6);
+    Animated.spring(progress, { toValue: 1, friction: 3, tension: 120, useNativeDriver: true }).start();
+  }, [progress, active]);
+  return <Animated.View style={{ transform: [{ scale: progress }] }}>{children}</Animated.View>;
+}
+
 /** A number (0 to 1) that travels to its target; for drawing charts in. */
 export function useSweep(replay: unknown, duration = 850): number {
   const [value, setValue] = useState(reduced ? 1 : 0);

@@ -1,3 +1,4 @@
+import { PopIn, pressed } from "../../src/components/motion";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -58,10 +59,10 @@ export default function HomeScreen() {
         {icon("calendar-outline", "Calendar", "/(tabs)/calendar")}
         {icon("settings-outline", "Settings", "/(tabs)/settings")}
       </View>}
-      floating={<Pressable accessibilityRole="button" accessibilityLabel="Quick note" onPress={() => setCapturing(true)}
-        style={[ui.button, { position: "absolute", right: 18, bottom: 16, flexDirection: "row", gap: 6, borderRadius: 26, minHeight: 52 }]}>
+      floating={<PopIn style={{ position: "absolute", right: 18, bottom: 16 }}><Pressable accessibilityRole="button" accessibilityLabel="Quick note" onPress={() => setCapturing(true)}
+        style={pressed([ui.button, { flexDirection: "row", gap: 6, borderRadius: 26, minHeight: 52 }])}>
         <Ionicons name="add" size={20} color={color.onAccent} /><Text style={ui.buttonText}>Quick note</Text>
-      </Pressable>}>
+      </Pressable></PopIn>}>
       {error ? <Text style={ui.error}>{error}</Text> : null}
       {message ? <Text style={ui.success}>{message}</Text> : null}
       {together ? <Text style={ui.muted}>These Focus sessions are running together.</Text> : null}
