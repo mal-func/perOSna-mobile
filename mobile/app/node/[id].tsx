@@ -22,7 +22,6 @@ import { PlannedRow } from "../../src/components/Planned";
 import { ScheduleSheet, type Series } from "../../src/components/ScheduleSheet";
 import { UsualTimes, windowLabel } from "../../src/components/UsualTimes";
 import { SessionCard } from "../../src/components/Sessions";
-import { TimeAxis } from "../../src/components/TimeAxis";
 import { AddRow, AREA_ACCENTS, Button, Card, Chip, Collapsible, color, Input, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
 import { adherence, offBy, returnCandidates } from "../../src/db/insights";
 import { formatMetric, summariseMetrics } from "../../src/db/metrics";
@@ -224,9 +223,8 @@ export default function ItemScreen() {
       </>}
 
       {childType || level === "action" ? <>
-        <Section title={level === "life_area" ? "Time spent here" : "Days you worked on this"} />
+        <Section title={level === "life_area" ? "Timeline of this area" : level === "activity" ? "Timeline of this activity" : "Timeline of this action"} />
         <DayHistory key={id} nodeId={id} />
-        <Collapsible title="Plans on a time axis"><TimeAxis key={id} nodeId={id} /></Collapsible>
         <Card title="Summary">
           <Text style={ui.text}>{[
             level === "life_area" ? `${children.length} activities${children.some((item) => data.dormant.has(item.id)) ? ` (${children.filter((item) => data.dormant.has(item.id)).length} dormant)` : ""}` : null,
