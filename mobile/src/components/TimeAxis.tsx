@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
@@ -12,6 +12,8 @@ import { ScheduleSheet } from "./ScheduleSheet";
 import { Button, Chip, color, DateTimeField, Row, Sheet, ui, useData, when } from "./ui";
 
 const HOUR = 3_600_000;
+/** Open sessions keep growing on screen. */
+const TICK = 20_000;
 const length = (ms: number) => {
   const minutes = Math.round(ms / 60_000);
   return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
@@ -53,6 +55,11 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
       unscheduled: compact ? [] : (await itemTimeline(db, tree, nodeId)).filter((card) => card.kind === "unplanned"),
     };
   }, [db, nodeId, compact, refreshKey]);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTick((value) => value + 1), TICK);
+    return () => clearInterval(timer);
+  }, []);
   if (!data) return <Text style={ui.muted}>{error ?? "Loading the timeline…"}</Text>;
 
   const { tree, scope, sessions, planned, checkpoints, unscheduled, corrections } = data;
@@ -87,7 +94,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
         accessibilityLabel={`${piece.mode} ${about.title}, ${when(new Date(piece.start))}, ${length(piece.end - piece.start)}`}
         onPress={() => setDetail({ kind: "session", session, piece })} hitSlop={primary ? 0 : 8}
         style={{ position: "absolute", left: x(piece.start), width: w, borderRadius: 4, overflow: "hidden", backgroundColor: tint,
-          ...(primary ? { top: 0, height: 46, justifyContent: "center", paddingHorizontal: 5 } : { top: 50, height: 9, opacity: 0.65 }) }}>
+          ...(primary ? { top: 0, height: 46, justifyContent: "center", paddingHorizontal: 5 } : { top: 49, height: 12, opacity: 0.85 }) }}>
         {primary && w > 46 ? <Text numberOfLines={1} style={{ color: color.onAccent, fontSize: 11, fontWeight: "700" }}>{about.title}</Text> : null}
       </Pressable>
     );
@@ -104,6 +111,16 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
           style={{ position: "absolute", top: 0, height: 46, left: x(gap.start), width: Math.max(1, x(gap.end) - x(gap.start)), backgroundColor: "#3B2F35", justifyContent: "center", overflow: "hidden" }}>
           {x(gap.end) - x(gap.start) > 80 ? <Text numberOfLines={1} style={{ color: "#B89AA0", fontSize: 10, paddingHorizontal: 5 }}>Unaccounted</Text> : null}
         </Pressable>)}
+        {layout.alone.map((piece) => {
+          const about = describe(tree, sessionOf(piece).nodeId, sessionOf(piece).title);
+          const w = Math.max(3, x(piece.end) - x(piece.start));
+          return <Pressable key={piece.key} accessibilityRole="button" accessibilityLabel={`background ${about.title}, ${when(new Date(piece.start))}, ${length(piece.end - piece.start)}`}
+            onPress={() => setDetail({ kind: "session", session: sessionOf(piece), piece })}
+            style={{ position: "absolute", top: 8, height: 38, left: x(piece.start), width: w, borderRadius: 4, overflow: "hidden", justifyContent: "center",
+              backgroundColor: "rgba(129,151,168,0.30)", borderWidth: 1, borderColor: "rgba(129,151,168,0.65)" }}>
+            {w > 46 ? <Text numberOfLines={1} style={{ color: "#B9CBD8", fontSize: 11, paddingHorizontal: 5 }}>{about.title}</Text> : null}
+          </Pressable>;
+        })}
         {layout.secondary.map((piece) => bar(piece, false))}
         {layout.primary.map((piece) => bar(piece, true))}
       </View>
@@ -162,7 +179,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
         </View> : null}
       </ScrollView>
       <Text style={ui.muted}>
-        <Text style={{ color: color.accent }}>■ Focus  </Text><Text style={{ color: color.blue }}>▁ Background  </Text>
+        <Text style={{ color: color.accent }}>■ Focus  </Text><Text style={{ color: color.blue }}>▢ Background  </Text>
         <Text style={{ color: "#B89AA0" }}>■ Unaccounted  </Text><Text style={{ color: color.soft }}>▢ Planned</Text>
       </Text>
 

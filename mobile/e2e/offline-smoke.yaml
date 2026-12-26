@@ -23,7 +23,7 @@ appId: com.malfun.perosna
 - back
 - tapOn: "Home"
 - assertVisible: "Draft chapter"
-- tapOn: "Capture"
+- tapOn: "Quick note"
 - inputText: "Offline capture survives restart"
 - tapOn: "Save"
 - stopApp

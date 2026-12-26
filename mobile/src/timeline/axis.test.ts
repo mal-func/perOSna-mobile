@@ -72,3 +72,16 @@ describe("work across midnight", () => {
     expect(spans(at(11, 0), at(12, 0))).toEqual([[at(11, 0), at(11, 2)]]);
   });
 });
+
+describe("background time", () => {
+  it("keeps the whole stretch visible, in the main lane wherever no Focus covers it", () => {
+    const at = (hour: number) => new Date(2026, 11, 10, hour).getTime();
+    const session = (id: string, mode: "focus" | "background", from: number, to: number) => ({
+      id, nodeId: id, title: id, status: "completed", startedAt: new Date(at(from)).toISOString(), endedAt: new Date(at(to)).toISOString(),
+      segments: [{ id: `s-${id}`, sessionId: id, mode, startedAt: new Date(at(from)).toISOString(), endedAt: new Date(at(to)).toISOString() }],
+    }) as Parameters<typeof layoutAxis>[0][number];
+    const layout = layoutAxis([session("music", "background", 9, 15), session("work", "focus", 11, 13)], at(0), at(23), at(23), null);
+    expect(layout.alone.map((piece) => [piece.start, piece.end])).toEqual([[at(9), at(11)], [at(13), at(15)]]);
+    expect(layout.secondary.map((piece) => [piece.start, piece.end])).toEqual([[at(9), at(15)]]);
+  });
+});

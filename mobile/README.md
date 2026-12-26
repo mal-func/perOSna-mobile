@@ -50,6 +50,7 @@ Quick capture can create an action, note, idea or resource-use entry. It files r
 
 ## SRS documents
 
+- [Owner feedback on visual design and interaction, 2026-12-26](../docs/reference/perosna-mobile-feedback-2026-12-26.md) — the latest decisions.
 - [Original PerOSna web-app SRS v3.0](../docs/reference/perosna-webapp-srs-v3.md) — preserved source document.
 - [Mobile/web SRS alignment](../docs/architecture/mobile-web-srd-alignment.md) — what was changed on request, what is aligned, and what remains different.
 - [Mobile offline acceptance SRS](../docs/architecture/mobile-offline-srs.md) — offline implementation and release requirements.

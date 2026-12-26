@@ -21,6 +21,7 @@ The delivery target is a dependable single-device Android app. SQLite on the pho
 - [Mobile app guide, verification and remaining work](mobile/README.md)
 - [Original web-app SRS v3.0](docs/reference/perosna-webapp-srs-v3.md)
 - [Product and implementation specification for the redesign](docs/reference/perosna-mobile-redesign-spec.md)
+- [Owner feedback on visual design and interaction, 2026-12-26](docs/reference/perosna-mobile-feedback-2026-12-26.md)
 - [Mobile/web SRS alignment and remaining mismatches](docs/architecture/mobile-web-srd-alignment.md)
 - [Offline-first architecture](docs/architecture/mobile-offline-first.md)
 - [Mobile offline acceptance SRS](docs/architecture/mobile-offline-srs.md) — includes starter categories and deletion/history semantics.

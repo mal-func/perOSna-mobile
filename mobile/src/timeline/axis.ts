@@ -24,7 +24,7 @@ export interface Piece extends Span { sessionId: string; mode: "focus" | "backgr
 export function layoutAxis(
   sessions: readonly TrackingSession[], from: number, to: number, now: number, trackingStartedAt: string | null,
   scope: ((session: TrackingSession) => boolean) | null = null,
-): { primary: Piece[]; secondary: Piece[]; gaps: Span[] } {
+): { primary: Piece[]; secondary: Piece[]; gaps: Span[]; alone: Piece[] } {
   const shown = scope ? sessions.filter(scope) : sessions;
   const all: Piece[] = [];
   for (const session of shown) {
@@ -55,7 +55,19 @@ export function layoutAxis(
     sessions.flatMap((session) => session.segments),
     { from: new Date(from).toISOString(), to: new Date(last).toISOString(), trackingStartedAt },
   ).unassignedIntervals.map((gap) => ({ key: `gap:${gap.start}`, start: Date.parse(gap.start), end: Date.parse(gap.end) }));
-  return { primary, secondary, gaps };
+  // Background time with no Focus over it has the main lane to itself, drawn quietly.
+  const alone: Piece[] = [];
+  for (const piece of all.filter((item) => item.mode === "background")) {
+    let cursor = piece.start;
+    const add = (end: number) => { if (end > cursor) alone.push({ ...piece, key: `${piece.key}:alone:${cursor}`, start: cursor, end }); };
+    for (const top of primary) {
+      if (top.end <= cursor || top.start >= piece.end) continue;
+      add(top.start);
+      cursor = Math.max(cursor, top.end);
+    }
+    add(piece.end);
+  }
+  return { primary, secondary, gaps, alone };
 }
 
 /** Places overlapping spans on separate rows. */

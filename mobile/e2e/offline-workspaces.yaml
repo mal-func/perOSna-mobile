@@ -35,7 +35,7 @@ appId: com.malfun.perosna
 - back
 - back
 # Quick capture must also allow resource use, filed under the default action.
-- tapOn: "Capture"
+- tapOn: "Quick note"
 - tapOn: "Resource"
 - tapOn: "Amount"
 - inputText: "125"

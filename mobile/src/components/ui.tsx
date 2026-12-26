@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,7 +16,11 @@ export const color = {
   soft: "#CBC0AE", muted: "#978C7C", accent: "#D6A75C", onAccent: "#1B1611", danger: "#D08A6E", good: "#A3AD74", blue: "#8197A8",
 };
 
-/** Loads on every focus; `reload` after a change. */
+/** Every mounted view hears about a change made by any other, so none goes stale. */
+const changed = new Set<() => void>();
+export const notifyChanged = () => changed.forEach((listener) => listener());
+
+/** Loads on every focus and after any change; `reload` to ask again. */
 export function useData<T>(load: () => Promise<T>, deps: readonly unknown[]) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -29,12 +33,19 @@ export function useData<T>(load: () => Promise<T>, deps: readonly unknown[]) {
     }
   }, deps);
   useFocusEffect(useCallback(() => { setError(null); void reload(); }, [reload]));
+  const latest = useRef(reload);
+  latest.current = reload;
+  useEffect(() => {
+    const listener = () => void latest.current();
+    changed.add(listener);
+    return () => { changed.delete(listener); };
+  }, []);
   /** Runs a change, reports its error, then reloads. */
   const act = async (work: () => Promise<unknown>): Promise<boolean> => {
     try {
       await work();
       setError(null);
-      await reload();
+      notifyChanged();
       return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save.");
