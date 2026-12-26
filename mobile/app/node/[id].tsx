@@ -20,7 +20,7 @@ import { Involved } from "../../src/components/Involved";
 import { ItemsCard } from "../../src/components/ItemsCard";
 import { PlannedRow } from "../../src/components/Planned";
 import { ScheduleSheet, type Series } from "../../src/components/ScheduleSheet";
-import { UsualTimes, windowLabel } from "../../src/components/UsualTimes";
+import { UsualTimes, windowsLabel } from "../../src/components/UsualTimes";
 import { SessionCard } from "../../src/components/Sessions";
 import { AddRow, AREA_ACCENTS, Button, Card, Chip, Collapsible, color, Input, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
 import { adherence, offBy, returnCandidates } from "../../src/db/insights";
@@ -29,7 +29,7 @@ import { reconcileScheduledReminders } from "../../src/notifications";
 import { materializeUpcoming, stopRepeating } from "../../src/db/plan";
 import {
   archiveNode, createNode, deleteNode, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, transitionLocalSession, updateNode,
-  type Availability, setAccent,
+  setAccent, windowsOf, type Availability,
 } from "../../src/db/repository";
 import { formatAmount, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
 import {
@@ -69,10 +69,10 @@ export default function ItemScreen() {
       ...(await sharedRelations(db, tree, id)).map((item) => item.id),
     ]);
     // An action follows the usual times of its activity or area.
-    let parentUsual: Availability | null = null;
-    for (let parent = node.parentId; parent && !parentUsual; parent = tree.get(parent)?.parentId ?? null) {
+    let parentUsual: Availability[] = [];
+    for (let parent = node.parentId; parent && !parentUsual.length; parent = tree.get(parent)?.parentId ?? null) {
       const row = await db.getFirstAsync<{ window: string | null }>("SELECT json_extract(properties_json, '$.availability') AS window FROM memory_nodes WHERE id = ?", parent);
-      if (row?.window) parentUsual = JSON.parse(row.window) as Availability;
+      if (row?.window) parentUsual = windowsOf(JSON.parse(row.window));
     }
     return {
       node, tree, properties, parentUsual, description: record?.description ?? "", connections: connections.size,
@@ -119,7 +119,7 @@ export default function ItemScreen() {
   const accent = chain.find((item) => item.accent)?.accent ?? color.accent;
   const usedItems = [...new Map(data.items.filter((item) => subtree(tree, id).has(item.node_id)).map((item) => [item.id, item])).values()];
   const whereLeft = left ?? { reentryNote: text("reentryNote"), nextStep: text("nextStep") };
-  const usual = (properties.availability as Availability | undefined) ?? null;
+  const usual = windowsOf(properties.availability);
   // Starts from how it repeats now, so only what is changed changes.
   const editSeries = (item: PlannedItem) => void act(async () => {
     const rule = await db.getFirstAsync<{ frequency: string; interval: number; duration_seconds: number | null; by_weekday_json: string | null; reminder_offset_seconds: number | null }>(
@@ -263,7 +263,7 @@ export default function ItemScreen() {
         </View>)}
       </Card> : null}
 
-      {childType && !archived ? <Collapsible title={usual ? `Usual times: ${windowLabel(usual)}` : "Usual times"}>
+      {childType && !archived ? <Collapsible title={usual.length ? `Usual times: ${windowsLabel(usual)}` : "Usual times"}>
         <UsualTimes nodeId={id} value={usual} act={act} />
       </Collapsible> : null}
 
@@ -286,7 +286,7 @@ export default function ItemScreen() {
           label={node.type === "life_area" || node.type === "activity" ? "Delete category and everything inside it" : "Delete action"}
           onPress={() => Alert.alert(
             node.type === "life_area" || node.type === "activity" ? "Delete this category and its contents?" : "Delete this action?",
-            "It will disappear from active views. Its historical tracking time will remain in the timeline as Uncategorised, labelled with the removed category. Future schedules and reminders will be cancelled. This cannot be undone from the app.",
+            "It will disappear from active views. Its tracked time stays in the timeline as Uncategorised, labelled with what was removed. Future schedules and reminders are cancelled. You can restore the item later from the bottom of Explore.",
             [
               { text: "Cancel", style: "cancel" },
               { text: "Delete", style: "destructive", onPress: () => void act(async () => {
@@ -306,7 +306,7 @@ export default function ItemScreen() {
         onSaved={(text) => { setMessage(text); void reload(); }} /> : null}
       <CaptureSheet visible={sheet === "capture"} contextId={id} place={node.title} onClose={() => setSheet(null)} onSaved={() => void reload()} />
       <ScheduleSheet key={series?.occurrenceId ?? "new"} visible={sheet === "schedule"} nodeId={id} title={node.title} series={series}
-        usual={usual ?? data.parentUsual}
+        usual={usual.length ? usual : data.parentUsual}
         onClose={() => { setSheet(null); setSeries(null); }} onSaved={(text) => { setMessage(text); void reload(); }} />
     </Screen>
   );

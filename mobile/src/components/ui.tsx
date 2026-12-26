@@ -1,3 +1,4 @@
+import { t } from "../theme";
 import { Children, isValidElement, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { useFocusEffect } from "expo-router";
@@ -8,14 +9,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { Appear, pressed } from "./motion";
 
 /** Display face for headings; controls and dense text stay in the system sans. */
-export const display = "serif";
+export const display = "PerosnaDisplay";
 
 /** Accents a life area can take. Colour is always paired with its name. */
 export const AREA_ACCENTS = ["#D6A75C", "#B8704F", "#A3AD74", "#8197A8", "#A77E93", "#6F9C94"];
 
 export const color = {
-  bg: "#15120F", card: "#1E1A16", raised: "#2B2520", line: "#3A322A", text: "#F3ECDF",
-  soft: "#CBC0AE", muted: "#978C7C", accent: "#D6A75C", onAccent: "#1B1611", danger: "#D08A6E", good: "#A3AD74", blue: "#8197A8",
+  bg: t("#15120F"), card: t("#1E1A16"), raised: t("#2B2520"), line: t("#3A322A"), text: t("#F3ECDF"),
+  soft: t("#CBC0AE"), muted: t("#978C7C"), accent: t("#D6A75C"), onAccent: t("#1B1611"), danger: t("#D08A6E"), good: t("#A3AD74"), blue: t("#8197A8"),
 };
 
 /** Every mounted view hears about a change made by any other, so none goes stale. */
@@ -110,7 +111,7 @@ export function Card({ title, children, onPress }: { title?: string; children?: 
 
 export const Section = ({ title, link, onLink }: { title: string; link?: string; onLink?: () => void }) => (
   <View style={[ui.header, { marginTop: 10, borderTopWidth: 1, borderTopColor: color.line, paddingTop: 12 }]}>
-    <Text style={[ui.title, { flex: 1, fontSize: 18, fontFamily: display }]}>{title}</Text>
+    <Text style={[ui.title, { flex: 1, fontSize: 18, fontFamily: display, fontWeight: "normal" }]}>{title}</Text>
     {link ? <Pressable accessibilityRole="button" hitSlop={10} onPress={onLink}><Text style={ui.link}>{link}</Text></Pressable> : null}
   </View>
 );
@@ -147,7 +148,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
 }
 
 export const Input = (props: TextInputProps) => (
-  <TextInput placeholderTextColor="#857A6B" {...props} style={[ui.input, props.multiline && { minHeight: 80, textAlignVertical: "top" }, props.style]} />
+  <TextInput placeholderTextColor={t("#857A6B")} {...props} style={[ui.input, props.multiline && { minHeight: 80, textAlignVertical: "top" }, props.style]} />
 );
 
 /** One line to add something: type and press done, or tap +. */
@@ -214,7 +215,7 @@ export const when = (value: string | Date, allDay = false): string => {
 
 export const ui = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 10 },
-  heading: { color: color.text, fontSize: 28, fontFamily: display, fontWeight: "700" },
+  heading: { color: color.text, fontSize: 28, fontFamily: display },
   card: { backgroundColor: color.card, borderRadius: 16, padding: 14, gap: 8, borderWidth: 1, borderColor: color.line },
   title: { color: color.text, fontSize: 15, fontWeight: "700" },
   label: { color: color.muted, fontSize: 11, letterSpacing: 0.8, fontWeight: "700" },
@@ -226,16 +227,16 @@ export const ui = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
   item: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomColor: color.line, borderBottomWidth: 1, paddingHorizontal: 2, paddingVertical: 9 },
   itemTitle: { color: color.text, fontSize: 14, fontWeight: "600" },
-  input: { color: color.text, backgroundColor: "#191511", borderColor: "#40372E", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, minHeight: 46, fontSize: 14 },
+  input: { color: color.text, backgroundColor: t("#191511"), borderColor: t("#40372E"), borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, minHeight: 46, fontSize: 14 },
   button: { minHeight: 44, borderRadius: 14, backgroundColor: color.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   buttonText: { color: color.onAccent, fontWeight: "700", fontSize: 13 },
   plus: { width: 46, height: 46, borderRadius: 10, backgroundColor: color.accent, alignItems: "center", justifyContent: "center" },
-  chip: { borderWidth: 1, borderColor: "#524532", borderRadius: 20, paddingHorizontal: 13, paddingVertical: 9, backgroundColor: color.raised },
-  chipOn: { backgroundColor: "#4A3A20", borderColor: color.accent },
+  chip: { borderWidth: 1, borderColor: t("#524532"), borderRadius: 20, paddingHorizontal: 13, paddingVertical: 9, backgroundColor: color.raised },
+  chipOn: { backgroundColor: t("#4A3A20"), borderColor: color.accent },
   chipText: { color: color.accent, fontSize: 12 },
-  chipTextOn: { color: "#EFD29C", fontWeight: "700" },
+  chipTextOn: { color: t("#EFD29C"), fontWeight: "700" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
-  sheet: { backgroundColor: "#1C1814", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 12 },
+  sheet: { backgroundColor: t("#1C1814"), borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 12 },
 });
 
 export const PERIODS = [["today", "Today", 1], ["week", "7 days", 7], ["month", "30 days", 30], ["all", "All time", 0]] as const;

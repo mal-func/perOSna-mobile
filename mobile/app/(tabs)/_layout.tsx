@@ -1,3 +1,4 @@
+import { t } from "../../src/theme";
 import type { ColorValue } from "react-native";
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -14,10 +15,10 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: "#D6A75C",
-        tabBarInactiveTintColor: "#8D8272",
+        tabBarActiveTintColor: t("#D6A75C"),
+        tabBarInactiveTintColor: t("#8D8272"),
         // The phone's navigation bar sits below the tabs, not on top of them.
-        tabBarStyle: { backgroundColor: "#1A1613", borderTopColor: "#322B24", height: 62 + bottom, paddingTop: 6, paddingBottom: bottom + 6 },
+        tabBarStyle: { backgroundColor: t("#1A1613"), borderTopColor: t("#322B24"), height: 62 + bottom, paddingTop: 6, paddingBottom: bottom + 6 },
         tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
       }}
     >
@@ -31,6 +32,7 @@ export default function TabLayout() {
       <Tabs.Screen name="data" options={{ href: null }} />
       <Tabs.Screen name="settings" options={{ href: null }} />
       <Tabs.Screen name="history" options={{ href: null }} />
+      <Tabs.Screen name="reports" options={{ href: null }} />
     </Tabs>
   );
 }

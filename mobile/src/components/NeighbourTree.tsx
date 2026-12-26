@@ -1,3 +1,4 @@
+import { t } from "../theme";
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
@@ -37,7 +38,7 @@ export function NeighbourTree({ nodeId, path = [], refreshKey, onFocus }: {
             <Text style={ui.muted}>{link.direction === "outgoing" ? "→" : "←"} {link.relationshipType}</Text>
           </Pressable>
         </View>
-        {open.has(link.id) ? <View style={{ paddingLeft: 18, borderLeftWidth: 1, borderLeftColor: "#524532" }}>
+        {open.has(link.id) ? <View style={{ paddingLeft: 18, borderLeftWidth: 1, borderLeftColor: t("#524532") }}>
           <NeighbourTree nodeId={link.relatedNodeId} path={trail} refreshKey={refreshKey} onFocus={onFocus} />
         </View> : null}
       </View>)}

@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
-import { AppState } from "react-native";
+import { AppState, StatusBar } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
+import { useFonts } from "expo-font";
+import { Fraunces_600SemiBold } from "@expo-google-fonts/fraunces/600SemiBold";
+import { isLight, t } from "../src/theme";
 import * as Notifications from "expo-notifications";
 import { initializeDatabase } from "../src/db/initialize";
 import { markReminderOpened, reconcileScheduledReminders, snoozeReminder } from "../src/notifications";
@@ -75,10 +78,14 @@ function NotificationNavigation() {
 }
 
 export default function RootLayout() {
+  // Bundled with the app; if it cannot load, the system face is used.
+  const [loaded, failed] = useFonts({ PerosnaDisplay: Fraunces_600SemiBold });
+  if (!loaded && !failed) return null;
   return (
     <SQLiteProvider databaseName="perosna.db" onInit={initializeLocalApp}>
       <NotificationNavigation />
-      <Stack screenOptions={{ headerShown: false }} />
+      <StatusBar barStyle={isLight ? "dark-content" : "light-content"} />
+      <Stack screenOptions={{ headerShown: false, animation: "fade_from_bottom", contentStyle: { backgroundColor: t("#15120F") } }} />
     </SQLiteProvider>
   );
 }

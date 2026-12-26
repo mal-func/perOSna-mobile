@@ -31,7 +31,7 @@ function Picture({ source, accent, height, children }: { source: number | { uri:
   );
 }
 
-const name = { color: "#FFF8EC", fontFamily: display, fontSize: 20, fontWeight: "700" } as const;
+const name = { color: "#FFF8EC", fontFamily: display, fontSize: 20 } as const;
 const detail = { color: "#E6DBC8", fontSize: 12 } as const;
 
 /** One square of the Explore grid. */

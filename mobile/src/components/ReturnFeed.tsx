@@ -1,3 +1,4 @@
+import { t } from "../theme";
 import { useState } from "react";
 import { ImageBackground, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -25,7 +26,7 @@ export function ReturnFeed({ candidates, choices, choice, onChoose, picture, onR
   return (
     <View style={{ gap: 8 }}>
       <View style={[ui.header, { flexWrap: "wrap" }]}>
-        <Text style={{ color: color.text, fontFamily: display, fontSize: 19, fontWeight: "700" }}>Jump back into</Text>
+        <Text style={{ color: color.text, fontFamily: display, fontSize: 19 }}>Jump back into</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={`Showing ${current.label}. Change`} onPress={() => setChoosing(true)} style={pressed(ui.chip)}>
           <Text style={[ui.chipText, { fontWeight: "700" }]}>{current.label} ▾</Text>
         </Pressable>

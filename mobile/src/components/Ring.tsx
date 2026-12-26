@@ -29,7 +29,7 @@ export function Ring({ slices, selected, onSelect, format, total, totalLabel, si
         </Svg>
       </Bloom>
       <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: 46, right: 46, alignItems: "center", justifyContent: "center" }}>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: color.text, fontFamily: display, fontSize: 26, fontWeight: "700" }}>{format(chosen?.value ?? total)}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: color.text, fontFamily: display, fontSize: 26 }}>{format(chosen?.value ?? total)}</Text>
         <Text numberOfLines={2} style={[ui.muted, { textAlign: "center" }]}>{chosen?.title ?? totalLabel}</Text>
       </View>
     </View>

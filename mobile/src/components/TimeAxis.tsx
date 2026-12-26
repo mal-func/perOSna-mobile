@@ -1,3 +1,4 @@
+import { t } from "../theme";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -89,7 +90,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
     const session = sessionOf(piece);
     const about = describe(tree, session.nodeId, session.title);
     const w = Math.max(3, x(piece.end) - x(piece.start));
-    const tint = about.removed ? "#77716A" : piece.mode === "focus" ? color.accent : color.blue;
+    const tint = about.removed ? t("#77716A") : piece.mode === "focus" ? color.accent : color.blue;
     return (
       <Pressable key={piece.key} accessibilityRole="button"
         accessibilityLabel={`${piece.mode} ${about.title}, ${when(new Date(piece.start))}, ${length(piece.end - piece.start)}`}
@@ -109,8 +110,8 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
       <View style={{ position: "absolute", top: 22, left: 0, right: 0, height: 60 }}>
         {layout.gaps.map((gap) => <Pressable key={gap.key} accessibilityLabel={`Unaccounted, ${length(gap.end - gap.start)}`}
           onPress={() => setDetail({ kind: "gap", start: gap.start, end: gap.end })}
-          style={{ position: "absolute", top: 0, height: 46, left: x(gap.start), width: Math.max(1, x(gap.end) - x(gap.start)), backgroundColor: "#3B2F35", justifyContent: "center", overflow: "hidden" }}>
-          {x(gap.end) - x(gap.start) > 80 ? <Text numberOfLines={1} style={{ color: "#B89AA0", fontSize: 10, paddingHorizontal: 5 }}>Unaccounted</Text> : null}
+          style={{ position: "absolute", top: 0, height: 46, left: x(gap.start), width: Math.max(1, x(gap.end) - x(gap.start)), backgroundColor: t("#3B2F35"), justifyContent: "center", overflow: "hidden" }}>
+          {x(gap.end) - x(gap.start) > 80 ? <Text numberOfLines={1} style={{ color: t("#B89AA0"), fontSize: 10, paddingHorizontal: 5 }}>Unaccounted</Text> : null}
         </Pressable>)}
         {layout.alone.map((piece) => {
           const about = describe(tree, sessionOf(piece).nodeId, sessionOf(piece).title);
@@ -119,7 +120,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
             onPress={() => setDetail({ kind: "session", session: sessionOf(piece), piece })}
             style={{ position: "absolute", top: 8, height: 38, left: x(piece.start), width: w, borderRadius: 4, overflow: "hidden", justifyContent: "center",
               backgroundColor: "rgba(129,151,168,0.30)", borderWidth: 1, borderColor: "rgba(129,151,168,0.65)" }}>
-            {w > 46 ? <Text numberOfLines={1} style={{ color: "#B9CBD8", fontSize: 11, paddingHorizontal: 5 }}>{about.title}</Text> : null}
+            {w > 46 ? <Text numberOfLines={1} style={{ color: t("#B9CBD8"), fontSize: 11, paddingHorizontal: 5 }}>{about.title}</Text> : null}
           </Pressable>;
         })}
         {layout.secondary.map((piece) => bar(piece, false))}
@@ -174,7 +175,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
       </ScrollView>
       <Text style={ui.muted}>
         <Text style={{ color: color.accent }}>■ Focus  </Text><Text style={{ color: color.blue }}>▢ Background  </Text>
-        <Text style={{ color: "#B89AA0" }}>■ Unaccounted  </Text><Text style={{ color: color.soft }}>▢ Planned</Text>
+        <Text style={{ color: t("#B89AA0") }}>■ Unaccounted  </Text><Text style={{ color: color.soft }}>▢ Planned</Text>
       </Text>
 
       {compact ? null : <Unscheduled tree={tree} cards={unscheduled} onSaved={() => void reload()} />}

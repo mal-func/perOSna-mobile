@@ -64,8 +64,8 @@ export function planActual(item: PlannedItem, sessions: readonly TrackingSession
 export const offBy = (minutes: number): string =>
   minutes === 0 ? "on time" : `${Math.abs(minutes)}m ${minutes > 0 ? "late" : "early"}`;
 
-export async function adherence(db: SQLiteDatabase, tree: Tree, rootId: string, now = Date.now()): Promise<Adherence> {
-  const scope = subtree(tree, rootId);
+export async function adherence(db: SQLiteDatabase, tree: Tree, rootId: string | null, now = Date.now(), since = 0): Promise<Adherence> {
+  const scope = rootId ? subtree(tree, rootId) : new Set(tree.keys());
   const sessions = (await allSessions(db)).filter((session) => session.nodeId && scope.has(session.nodeId));
   const planned = await plannedItems(db, tree, scope);
   const result: Adherence = { due: 0, kept: 0, plannedSeconds: 0, trackedSeconds: 0, periods: [], startedCount: 0, averageStartMinutes: null };
@@ -75,6 +75,7 @@ export async function adherence(db: SQLiteDatabase, tree: Tree, rootId: string, 
     return sessions.filter((session) => within.has(session.nodeId!));
   };
   for (const item of planned) {
+    if (plannedEnd(item) < since || Date.parse(item.at) > now) continue;
     const work = workOn(item);
     if (item.period) {
       const from = Date.parse(item.at);

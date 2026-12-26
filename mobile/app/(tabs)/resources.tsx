@@ -1,3 +1,4 @@
+import { t } from "../../src/theme";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -46,7 +47,7 @@ export default function ResourcesScreen() {
   const slices: Slice[] = report.rows.map((row, index) => ({
     id: row.id, title: row.title, value: row.usage[shown] ?? 0, color: tree.get(row.id)?.accent ?? AREA_ACCENTS[index % AREA_ACCENTS.length]!,
   }));
-  if (shown === TIME && report.total[IDLE]) slices.push({ id: IDLE, title: "Idle / unrecorded", value: report.total[IDLE]!, color: "#5A5048" });
+  if (shown === TIME && report.total[IDLE]) slices.push({ id: IDLE, title: "Idle / unrecorded", value: report.total[IDLE]!, color: t("#5A5048") });
   const parts = slices.filter((slice) => slice.value > 0).sort((a, b) => b.value - a.value);
   const within = selected ? (inside.get(selected) ?? []).filter((row) => (row.usage[shown] ?? 0) > 0) : [];
 
@@ -54,6 +55,7 @@ export default function ResourcesScreen() {
     <Screen title="Resources">
       {error ? <Text style={ui.error}>{error}</Text> : null}
       <PeriodChips value={period} onChange={setPeriod} />
+      <Chip label="Reports for any dates" onPress={() => router.push("/(tabs)/reports")} />
       {types.map((type) => {
         const amount = (value: number) => formatAmount(type, type.id, value);
         const sum = summarise(transactions.filter((row) => row.resource_type_id === type.id), since);

@@ -1063,9 +1063,49 @@ export async function deleteNode(db: SQLiteDatabase, nodeId: string): Promise<vo
         id: uuid(), entityType: "node", entityId: item.id, operation: "delete",
         payload: {
           id: item.id, status: "deleted", nodeType: item.node_type, title: item.title,
-          deletedRootId: nodeId, deletedRootTitle: root.title,
+          deletedRootId: nodeId, deletedRootTitle: root.title, previousStatus: item.status,
         },
         eventType: "node_deleted", occurredAt: timestamp, nodeId: item.id,
+      });
+    }
+  });
+}
+
+export interface DeletedItem { id: string; title: string; type: string; deletedAt: string; }
+
+/** The items that were deleted directly; what went with them comes back with them. */
+export async function listDeleted(db: SQLiteDatabase): Promise<DeletedItem[]> {
+  return db.getAllAsync<DeletedItem>(
+    `SELECT n.id, n.title, n.node_type AS type, MAX(e.occurred_at) AS deletedAt
+       FROM memory_nodes n JOIN domain_events e ON e.node_id = n.id AND e.event_type = 'node_deleted'
+      WHERE n.status = 'deleted' AND json_extract(e.metadata_json, '$.deletedRootId') = n.id
+      GROUP BY n.id ORDER BY deletedAt DESC`);
+}
+
+/** Undoes a delete. Plans and reminders it cancelled stay cancelled. */
+export async function restoreDeleted(db: SQLiteDatabase, rootId: string): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const parent = await transaction.getFirstAsync<{ title: string }>(
+      `SELECT p.title FROM memory_hierarchy_edges h JOIN memory_nodes p ON p.id = h.parent_id
+        WHERE h.child_id = ? AND p.status = 'deleted'`, rootId);
+    if (parent) throw new Error(`Restore ${parent.title} first.`);
+    // The latest deletion of each node says what it was deleted with and what it was before.
+    const rows = await transaction.getAllAsync<{ id: string; node_type: string; title: string; root: string | null; previous: string | null }>(
+      `SELECT n.id, n.node_type, n.title, json_extract(e.metadata_json, '$.deletedRootId') AS root,
+              json_extract(e.metadata_json, '$.previousStatus') AS previous
+         FROM memory_nodes n JOIN domain_events e ON e.node_id = n.id AND e.event_type = 'node_deleted'
+        WHERE n.status = 'deleted' ORDER BY e.occurred_at, e.rowid`);
+    const latest = new Map(rows.map((row) => [row.id, row]));
+    const found = [...latest.values()].filter((row) => row.root === rootId);
+    if (!found.length) throw new Error("That item is not deleted.");
+    for (const item of found) {
+      const status = item.previous === "archived" ? "archived" : "active";
+      await transaction.runAsync("UPDATE memory_nodes SET status = ?, updated_at = ? WHERE id = ?", status, timestamp, item.id);
+      await appendChange(transaction, {
+        id: uuid(), entityType: "node", entityId: item.id, operation: "transition",
+        payload: { id: item.id, status, nodeType: item.node_type, title: item.title },
+        eventType: "node_restored", occurredAt: timestamp, nodeId: item.id,
       });
     }
   });
@@ -2414,12 +2454,16 @@ export const LIFECYCLE_TYPES: readonly string[] = ["activity", "project", "pursu
 
 export interface Availability { weekdays: number[]; from: string; to: string; }
 
-/** The days and hours an activity or area is usually worked on. Null removes it. */
-export async function setAvailability(db: SQLiteDatabase, nodeId: string, window: Availability | null): Promise<void> {
-  if (window && (!window.weekdays.length || window.from >= window.to)) throw new Error("Choose days and an end time after the start.");
+/** Stored usual times, including the single window that older versions saved. */
+export const windowsOf = (value: unknown): Availability[] => (Array.isArray(value) ? value : value ? [value] : []) as Availability[];
+
+/** The times of the week an activity or area is usually worked on. Null or none removes them. */
+export async function setAvailability(db: SQLiteDatabase, nodeId: string, value: Availability | Availability[] | null): Promise<void> {
+  const windows = windowsOf(value);
+  if (windows.some((window) => !window.weekdays.length || window.from >= window.to)) throw new Error("Choose days and an end time after the start.");
   await editProperties(db, nodeId, "availability_changed", (properties, nodeType) => {
     if (nodeType !== "life_area" && nodeType !== "activity") throw new Error("Set usual times on a life area or activity.");
-    if (window) properties.availability = window;
+    if (windows.length) properties.availability = windows;
     else delete properties.availability;
   });
 }

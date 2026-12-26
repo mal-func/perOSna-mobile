@@ -4,7 +4,7 @@ import { useSQLiteContext } from "expo-sqlite";
 
 import { changeFromHere, planItem, reminderChoiceFromOffset, type PlanInput, type Repeat } from "../db/plan";
 import type { Availability } from "../db/repository";
-import { insideWindow, windowLabel } from "./UsualTimes";
+import { insideWindow, windowsLabel } from "./UsualTimes";
 import { Button, Chip, DateTimeField, Input, Sheet, ui } from "./ui";
 
 const nextHour = () => { const date = new Date(); date.setHours(date.getHours() + 1, 0, 0, 0); return date; };
@@ -17,7 +17,7 @@ export interface Series {
 }
 
 export function ScheduleSheet({ visible, nodeId, title, usual, series, initialStart, onClose, onSaved }: {
-  visible: boolean; nodeId: string; title: string; usual?: Availability | null; series?: Series | null; initialStart?: Date;
+  visible: boolean; nodeId: string; title: string; usual?: Availability[] | null; series?: Series | null; initialStart?: Date;
   onClose: () => void; onSaved: (message: string) => void;
 }) {
   const db = useSQLiteContext();
@@ -80,8 +80,8 @@ export function ScheduleSheet({ visible, nodeId, title, usual, series, initialSt
         <DateTimeField label="LAST DAY" value={periodEnd ?? inDays(start, 7)} onChange={setPeriodEnd} dateOnly />
         <Input value={target} onChangeText={setTarget} keyboardType="decimal-pad" placeholder="Target hours (optional)" />
       </> : null}
-      {usual && kind === "block" ? <Text style={insideWindow(usual, start, minutes) ? ui.muted : ui.error}>
-        {insideWindow(usual, start, minutes) ? "Within" : "Outside"} the usual times: {windowLabel(usual)}.
+      {usual?.length && kind === "block" ? <Text style={usual.some((window) => insideWindow(window, start, minutes)) ? ui.muted : ui.error}>
+        {usual.some((window) => insideWindow(window, start, minutes)) ? "Within" : "Outside"} the usual times: {windowsLabel(usual)}.
       </Text> : null}
       {kind === "block" ? <>
         <Text style={ui.label}>FOR</Text>

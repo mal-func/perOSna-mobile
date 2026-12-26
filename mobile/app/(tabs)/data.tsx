@@ -1,3 +1,4 @@
+import { t } from "../../src/theme";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
@@ -102,8 +103,8 @@ export default function DataScreen() {
     <View style={styles.panel}>
       <Text style={styles.title}>Backup passphrase</Text>
       <Text style={styles.copy}>Use at least 12 characters. The same passphrase is required to restore; PerOSna cannot recover it.</Text>
-      <TextInput value={passphrase} onChangeText={setPassphrase} secureTextEntry placeholder="Enter backup passphrase" placeholderTextColor="#857A6B" style={styles.password} autoCapitalize="none" autoCorrect={false} />
-      <TextInput value={confirmation} onChangeText={setConfirmation} secureTextEntry placeholder="Repeat passphrase (needed to export)" placeholderTextColor="#857A6B" style={styles.password} autoCapitalize="none" autoCorrect={false} />
+      <TextInput value={passphrase} onChangeText={setPassphrase} secureTextEntry placeholder="Enter backup passphrase" placeholderTextColor={t("#857A6B")} style={styles.password} autoCapitalize="none" autoCorrect={false} />
+      <TextInput value={confirmation} onChangeText={setConfirmation} secureTextEntry placeholder="Repeat passphrase (needed to export)" placeholderTextColor={t("#857A6B")} style={styles.password} autoCapitalize="none" autoCorrect={false} />
     </View>
     <View style={styles.panel}>
       <Text style={styles.title}>Export encrypted backup file</Text>
@@ -132,13 +133,13 @@ export default function DataScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#15120F" }, content: { padding: 22, paddingTop: 64, paddingBottom: 40, gap: 14 },
-  eyebrow: { color: "#D6A75C", fontSize: 10, letterSpacing: 2.4, fontWeight: "700" }, heading: { color: "#F3ECDF", fontSize: 30, fontWeight: "700" },
-  description: { color: "#9F9484", fontSize: 13, lineHeight: 19 }, panel: { backgroundColor: "#1E1A16", borderColor: "#3A322A", borderWidth: 1, borderRadius: 15, padding: 15, gap: 11 },
-  title: { color: "#F3ECDF", fontSize: 15, fontWeight: "700" }, copy: { color: "#9F9484", fontSize: 11, lineHeight: 17 },
-  button: { backgroundColor: "#D6A75C", borderRadius: 9, padding: 12, alignItems: "center" }, buttonText: { color: "#1B1611", fontSize: 11, fontWeight: "700" },
-  secondaryButton: { backgroundColor: "#2B2520", borderWidth: 1, borderColor: "#524532", borderRadius: 9, padding: 12, alignItems: "center" },
-  secondaryButtonText: { color: "#D6A75C", fontSize: 11, fontWeight: "700" }, disabled: { opacity: 0.45 },
-  password: { color: "#F3ECDF", backgroundColor: "#191511", borderColor: "#40372E", borderWidth: 1, borderRadius: 9, padding: 10, fontSize: 11 },
-  selectedFile: { color: "#D6A75C", fontSize: 10 }, success: { color: "#A3AD74", fontSize: 11 }, error: { color: "#D08A6E", fontSize: 11 },
+  screen: { flex: 1, backgroundColor: t("#15120F") }, content: { padding: 22, paddingTop: 64, paddingBottom: 40, gap: 14 },
+  eyebrow: { color: t("#D6A75C"), fontSize: 10, letterSpacing: 2.4, fontWeight: "700" }, heading: { color: t("#F3ECDF"), fontSize: 30, fontWeight: "700" },
+  description: { color: t("#9F9484"), fontSize: 13, lineHeight: 19 }, panel: { backgroundColor: t("#1E1A16"), borderColor: t("#3A322A"), borderWidth: 1, borderRadius: 15, padding: 15, gap: 11 },
+  title: { color: t("#F3ECDF"), fontSize: 15, fontWeight: "700" }, copy: { color: t("#9F9484"), fontSize: 11, lineHeight: 17 },
+  button: { backgroundColor: t("#D6A75C"), borderRadius: 9, padding: 12, alignItems: "center" }, buttonText: { color: t("#1B1611"), fontSize: 11, fontWeight: "700" },
+  secondaryButton: { backgroundColor: t("#2B2520"), borderWidth: 1, borderColor: t("#524532"), borderRadius: 9, padding: 12, alignItems: "center" },
+  secondaryButtonText: { color: t("#D6A75C"), fontSize: 11, fontWeight: "700" }, disabled: { opacity: 0.45 },
+  password: { color: t("#F3ECDF"), backgroundColor: t("#191511"), borderColor: t("#40372E"), borderWidth: 1, borderRadius: 9, padding: 10, fontSize: 11 },
+  selectedFile: { color: t("#D6A75C"), fontSize: 10 }, success: { color: t("#A3AD74"), fontSize: 11 }, error: { color: t("#D08A6E"), fontSize: 11 },
 });
