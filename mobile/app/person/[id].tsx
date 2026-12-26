@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { Text } from "react-native";
+import { Alert, Text } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 
-import { getPerson, listPersonActions, setPersonNote } from "../../src/db/people";
+import { getPerson, listPersonActions, removePersonFromAction, setPersonNote } from "../../src/db/people";
 import { Button, Row, Screen, Section, Input, ui, useData } from "../../src/components/ui";
 
 export default function PersonScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const db = useSQLiteContext();
   const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
@@ -30,6 +30,12 @@ export default function PersonScreen() {
   if (!data) return <Screen back={() => router.back()} title="Person"><Text style={ui.muted}>{error ?? "Person not found."}</Text></Screen>;
 
   const value = note ?? data.person.note ?? "";
+  // Offered only when opened from an action this person is still part of.
+  const here = data.actions.find((action) => action.id === from);
+  const remove = () => Alert.alert(`Remove ${data.person.name} from ${here!.title}?`, "Their other actions and notes stay.", [
+    { text: "Keep", style: "cancel" },
+    { text: "Remove", style: "destructive", onPress: () => void act(() => removePersonFromAction(db, here!.id, id)).then((ok) => { if (ok) router.back(); }) },
+  ]);
   return (
     <Screen back={() => router.back()} title={data.person.name} eyebrow="PERSON" subtitle={`${data.person.actions} associated actions`}>
       <Section title="Activities" />
@@ -48,6 +54,8 @@ export default function PersonScreen() {
       <Input multiline value={value} onChangeText={setNote} placeholder="Notes about this person" />
       {note !== null && note !== (data.person.note ?? "") ? <Button label="Save note"
         onPress={() => void act(() => setPersonNote(db, id, note)).then((ok) => { if (ok) setNote(null); })} /> : null}
+      {here ? <Button subtle label="Remove from this action" onPress={remove} /> : null}
+      {error ? <Text style={ui.error}>{error}</Text> : null}
     </Screen>
   );
 }

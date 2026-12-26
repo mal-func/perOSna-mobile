@@ -31,7 +31,7 @@ export function Involved({ nodeId, archived }: { nodeId: string; archived: boole
   const add = async (who: { personId: string } | { name: string }) => {
     if (await act(() => addPersonToAction(db, nodeId, who))) { setName(""); setSheet(null); }
   };
-  const show = (person: Person) => router.push({ pathname: "/person/[id]", params: { id: person.id } });
+  const show = (person: Person) => router.push({ pathname: "/person/[id]", params: { id: person.id, from: nodeId } });
 
   return (
     <View style={ui.card}>
