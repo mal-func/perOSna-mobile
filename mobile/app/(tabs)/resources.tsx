@@ -67,6 +67,7 @@ export default function ResourcesScreen() {
           </View>
         </Pressable>;
       })}
+      <Button label="Add resource use" onPress={() => setSheet("resource")} />
       <View style={[ui.card, { gap: 12 }]}>
         <View style={ui.row}>
           <Chip label="Time" selected={shown === TIME} onPress={() => { setShown(TIME); setSelected(null); }} />
@@ -86,7 +87,6 @@ export default function ResourcesScreen() {
           <Chip label="Full breakdown" onPress={() => open(shown)} />
         </> : <Text style={ui.muted}>Nothing here for this period yet.</Text>}
       </View>
-      <Button label="Add resource use" onPress={() => setSheet("resource")} />
 
       <Pressable accessibilityRole="button" onPress={() => open(TIME)} style={[ui.card, { gap: 4 }]}>
         <Text style={ui.label}>TIME</Text>
