@@ -30,7 +30,7 @@ The delivery target is a dependable single-device Android app. SQLite on the pho
 
 ### Verification scope
 
-The dedicated `Mobile checks` workflow is the CI pipeline for this repository's active mobile branch. It runs shared-domain tests, mobile typechecking and tests, SQLite migration/offline-boundary checks, Expo validation, Android project generation, APK assembly, and airplane-mode emulator flows.
+The dedicated `Mobile checks` workflow is the CI pipeline for this repository's active mobile branch. It runs shared-domain tests, mobile typechecking and tests, SQLite migration/offline-boundary checks, Expo validation, Android project generation, APK assembly, and airplane-mode emulator flows. See the [mobile guide](mobile/README.md#install-the-test-apk-on-a-phone) for the latest result and how to install the test APK.
 
 The unrelated React web, FastAPI, MySQL and browser integration jobs have been removed from the mobile repository's automatic CI. Their source code remains in the repository, but it is not a gate for the offline Android app.
 

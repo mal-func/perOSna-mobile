@@ -8,6 +8,18 @@ Working branch: `mobile/offline-first`. The phone's SQLite database is the sourc
 
 The mobile CI workflow verifies shared domain logic, mobile TypeScript, SQLite migrations and repository behaviour, the offline architecture boundary, Expo compatibility, Android project generation/build, and basic airplane-mode emulator flows. It does not replace physical-device acceptance testing.
 
+As of 2026-12-27, the push run for commit `a8e7f6c` passed every step, including both emulator flows. The pull request run of the same commit failed because the emulator's own home screen stopped responding and its popup covered the app; the workflow now hides such system popups. A real app crash still fails the flows, because the elements they look for would be missing.
+
+The emulator flows do not exercise reports, restoring deleted items, usual times, the light theme or the animations. Those rest on type checks and, where they have logic, unit tests.
+
+## Install the test APK on a phone
+
+1. On GitHub, open **Actions → Mobile checks** and pick the newest green run for `mobile/offline-first`.
+2. Under **Artifacts**, download `perosna-android-test-arm64-x86_64` and unzip it.
+3. Open the APK on the phone and allow installing from that source.
+
+It is a test build, signed with the Android template's debug key unless you set your own. To sign with your own key, add the repository secrets `PEROSNA_KEYSTORE_BASE64`, `PEROSNA_KEYSTORE_PASSWORD`, `PEROSNA_KEY_ALIAS` and `PEROSNA_KEY_PASSWORD`. Android will not install a build over one signed with a different key: you would have to uninstall first, which deletes the app's data, so export a backup before changing keys.
+
 ## Run locally
 
 From the repository root:
