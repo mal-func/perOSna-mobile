@@ -23,6 +23,7 @@ export default function ResourcesScreen() {
   /** What the ring shows: time, or one resource. */
   const [shown, setShown] = useState<string>(TIME);
   const [selected, setSelected] = useState<string | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
   const { data, error, reload } = useData(async () => {
     const since = periodStart(period);
     const transactions = await listTransactions(db);
@@ -58,10 +59,11 @@ export default function ResourcesScreen() {
       {types.map((type) => {
         const amount = (value: number) => formatAmount(type, type.id, value);
         const sum = summarise(transactions.filter((row) => row.resource_type_id === type.id), since);
-        const funded = sum.opening !== 0 || transactions.some((row) => row.resource_type_id === type.id && row.kind === "addition" && !row.reversed);
+        const funded = transactions.some((row) => row.resource_type_id === type.id && (row.kind === "opening" || (row.kind === "addition" && !row.reversed)));
         return <Pressable key={type.id} accessibilityRole="button" onPress={() => open(type.id)} style={[ui.card, { gap: 4 }]}>
           <Text style={ui.label}>{type.name.toLocaleUpperCase()}{funded ? " BALANCE" : ""}</Text>
-          <Text style={[ui.heading, !funded && { fontSize: 16, color: color.soft }]}>{funded ? amount(sum.balance) : "Set an opening balance ›"}</Text>
+          {funded ? <Text style={ui.heading}>{amount(sum.balance)}</Text>
+            : <View style={{ alignSelf: "flex-start" }}><Chip label="Set an opening balance" onPress={() => setOpening(type.id)} /></View>}
           <View style={ui.row}>
             <Text style={ui.muted}>Used</Text><Text style={ui.text}>{amount(sum.consumed)}</Text>
             {sum.added ? <><Text style={ui.muted}>· added</Text><Text style={ui.text}>{amount(sum.added)}</Text></> : null}
@@ -118,6 +120,7 @@ export default function ResourcesScreen() {
       {data.items ? <Text style={ui.muted}>{data.items} item{data.items === 1 ? "" : "s"} · open them from an action or search.</Text> : null}
 
       <LogResourceSheet visible={sheet === "resource"} general ledger onClose={() => setSheet(null)} onSaved={() => void reload()} />
+      <LogResourceSheet key={opening ?? "none"} visible={opening !== null} typeId={opening ?? undefined} initialKind="opening" general ledger onClose={() => setOpening(null)} onSaved={() => void reload()} />
       <MeasureSheet visible={sheet === "measure"} onClose={() => setSheet(null)} onSaved={() => void reload()} />
       <Button subtle label="Reports for any dates" onPress={() => router.push("/(tabs)/reports")} />
     </Screen>

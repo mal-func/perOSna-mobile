@@ -17,6 +17,7 @@ export function Involved({ nodeId, archived }: { nodeId: string; archived: boole
   const router = useRouter();
   const [sheet, setSheet] = useState<"add" | "resource" | "measure" | null>(null);
   const [name, setName] = useState("");
+  const [limit, setLimit] = useState(8);
   const { data, error, act, reload } = useData(async () => {
     const tree = await loadTree(db);
     return {
@@ -29,7 +30,7 @@ export function Involved({ nodeId, archived }: { nodeId: string; archived: boole
 
   const term = name.trim().toLocaleLowerCase();
   const added = new Set(data.mine.map((person) => person.id));
-  const matches = data.all.filter((person) => !added.has(person.id) && person.name.toLocaleLowerCase().includes(term)).slice(0, 8);
+  const matches = data.all.filter((person) => !added.has(person.id) && person.name.toLocaleLowerCase().includes(term));
   const add = async (who: { personId: string } | { name: string }) => {
     if (await act(() => addPersonToAction(db, nodeId, who))) { setName(""); setSheet(null); }
   };
@@ -62,8 +63,9 @@ export function Involved({ nodeId, archived }: { nodeId: string; archived: boole
 
       <Sheet visible={sheet === "add"} title="Add a person" onClose={() => setSheet(null)}>
         <Input autoFocus value={name} onChangeText={setName} placeholder="Name" />
-        {matches.map((person) => <Row key={person.id} title={person.name}
+        {matches.slice(0, limit).map((person) => <Row key={person.id} title={person.name}
           meta={person.where ? `Same person as in ${person.where}` : "Added before"} onPress={() => void add({ personId: person.id })} />)}
+        {matches.length > limit ? <Chip label={`Show more (${matches.length - limit})`} onPress={() => setLimit(limit + 20)} /> : null}
         {term ? <Button label={`Add “${name.trim()}” as a new person`} onPress={() => void add({ name })} /> : null}
       </Sheet>
       <MeasureSheet visible={sheet === "measure"} contextId={nodeId} onClose={() => setSheet(null)} onSaved={() => void reload()} />

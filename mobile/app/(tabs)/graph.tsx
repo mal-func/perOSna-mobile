@@ -1,12 +1,13 @@
 import { t } from "../../src/theme";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, KeyboardAvoidingView } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { createRelationship, deleteRelationship, updateRelationship, listNodeRelationships, type LocalRelationship } from "../../src/db/repository";
 
 import { NeighbourTree } from "../../src/components/NeighbourTree";
 import { NetworkMap } from "../../src/components/NetworkMap";
+import { NodePicker } from "../../src/components/NodePicker";
 import { Button, Row } from "../../src/components/ui";
 import { containedWith, loadTree, sharedRelations, type Related } from "../../src/db/views";
 
@@ -27,7 +28,6 @@ export default function GraphScreen() {
   const [relationshipType, setRelationshipType] = useState("related to");
   const [relationshipFilter, setRelationshipFilter] = useState<string | null>(null);
   const [held, setHeld] = useState(false);
-  const [nodeQuery, setNodeQuery] = useState("");
   const [selectingRoot, setSelectingRoot] = useState(false);
   const [selectingTarget, setSelectingTarget] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -51,8 +51,7 @@ export default function GraphScreen() {
   const visibleRelationships = relationshipFilter
     ? crossLinks.filter((item) => item.relationshipType === relationshipFilter)
     : crossLinks;
-  const visibleNodes = nodes.filter((node) => !nodeQuery.trim()
-    || node.title.toLocaleLowerCase().includes(nodeQuery.trim().toLocaleLowerCase()));
+  const options = nodes.map((node) => ({ id: node.id, title: node.title, meta: titleCase(node.node_type) }));
 
   const refresh = useCallback(async () => {
     const all = await db.getAllAsync<NodeItem>(
@@ -129,20 +128,15 @@ export default function GraphScreen() {
       <Text style={styles.eyebrow}>EXPLORE</Text>
       <Text style={styles.heading}>Connections</Text>
       <Text style={styles.description}>Links you add, plus those that follow from where items sit and what they share.</Text>
-      <Pressable onPress={() => setSelectingRoot((value) => !value)} style={styles.rootPicker}>
+      <Pressable onPress={() => setSelectingRoot(true)} style={styles.rootPicker}>
         <View style={{ flex: 1 }}>
           <Text style={styles.rootLabel}>FOCUS NODE</Text>
           <Text style={styles.rootTitle}>{root?.title ?? "Select a node"}</Text>
           {root ? <Text style={styles.rootMeta}>{titleCase(root.node_type)}</Text> : null}
         </View>
-        <Text style={styles.rootAction}>{selectingRoot ? "Close" : "Change"}</Text>
+        <Text style={styles.rootAction}>Change</Text>
       </Pressable>
-      {selectingRoot ? <View style={styles.selector}>
-        <TextInput value={nodeQuery} onChangeText={setNodeQuery} placeholder="Find a node…" placeholderTextColor={t("#857A6B")} style={styles.nodeSearch} />
-        {visibleNodes.map((node) => <Pressable key={node.id} onPress={() => void openNode(node.id)} style={styles.selectorRow}>
-          <Text style={styles.selectorTitle}>{node.title}</Text><Text style={styles.selectorType}>{titleCase(node.node_type)}</Text>
-        </Pressable>)}
-      </View> : null}
+      <NodePicker visible={selectingRoot} title="Focus on…" options={options} onPick={(id) => void openNode(id)} onClose={() => setSelectingRoot(false)} />
 
       <NetworkMap selected={rootId} onSelect={(id) => void openNode(id)} refreshKey={relationships} onTouch={setHeld} />
 
@@ -182,14 +176,11 @@ export default function GraphScreen() {
 
       {root ? <View style={styles.panel}>
         <Text style={styles.sectionTitle}>Add a connection</Text>
-        <Pressable onPress={() => setSelectingTarget((value) => !value)} style={styles.selectButton}>
-          <Text style={styles.selectText}>{target?.title ?? "Choose connected item"}</Text><Text style={styles.selectText}>{selectingTarget ? "−" : "+"}</Text>
+        <Pressable onPress={() => setSelectingTarget(true)} style={styles.selectButton}>
+          <Text style={styles.selectText}>{target?.title ?? "Choose connected item"}</Text><Text style={styles.selectText}>+</Text>
         </Pressable>
-        {selectingTarget ? <View style={styles.selector}>
-          {visibleNodes.filter((node) => node.id !== root.id).map((node) => <Pressable key={node.id} onPress={() => { setTargetId(node.id); setSelectingTarget(false); }} style={styles.selectorRow}>
-            <Text style={styles.selectorTitle}>{node.title}</Text><Text style={styles.selectorType}>{titleCase(node.node_type)}</Text>
-          </Pressable>)}
-        </View> : null}
+        <NodePicker visible={selectingTarget} title="Connect to…" options={options.filter((item) => item.id !== root.id)}
+          onPick={(id) => { setTargetId(id); setSelectingTarget(false); }} onClose={() => setSelectingTarget(false)} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.typeChips}>
           {RELATION_TYPES.map((type) => <Pressable key={type} onPress={() => setRelationshipType(type)} style={[styles.typeChip, relationshipType === type && styles.typeChipActive]}>
             <Text style={[styles.typeText, relationshipType === type && styles.typeTextActive]}>{type}</Text>
@@ -255,7 +246,6 @@ function Connection({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: t("#15120F") },
-  nodeSearch: { backgroundColor: t("#191511"), borderRadius: 8, borderWidth: 1, borderColor: t("#3A322A"), color: t("#E9E0D0"), padding: 10, fontSize: 11 },
   filterPanel: { backgroundColor: t("#1E1A16"), borderWidth: 1, borderColor: t("#3A322A"), borderRadius: 14, padding: 12, gap: 8 },
   content: { padding: 22, paddingTop: 64, paddingBottom: 42, gap: 13 },
   eyebrow: { color: t("#D6A75C"), fontSize: 9, letterSpacing: 1.8, fontWeight: "700" },
@@ -266,10 +256,6 @@ const styles = StyleSheet.create({
   rootTitle: { color: t("#F3ECDF"), fontSize: 15, fontWeight: "700", marginTop: 4 },
   rootMeta: { color: t("#918676"), fontSize: 9, marginTop: 3 },
   rootAction: { color: t("#D6A75C"), fontSize: 10, fontWeight: "700" },
-  selector: { maxHeight: 230, backgroundColor: t("#191511"), borderRadius: 11, borderWidth: 1, borderColor: t("#3A322A"), paddingHorizontal: 10 },
-  selectorRow: { flexDirection: "row", justifyContent: "space-between", gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: t("#2D2721") },
-  selectorTitle: { color: t("#E9E0D0"), fontSize: 11, flex: 1 },
-  selectorType: { color: t("#918676"), fontSize: 8 },
   rootCard: { alignItems: "center", backgroundColor: t("#2A231D"), borderColor: t("#786447"), borderWidth: 1, borderRadius: 17, padding: 20, gap: 7 },
   rootBadge: { color: t("#D6A75C"), fontSize: 8, letterSpacing: 1.3, fontWeight: "700" },
   nodeTitle: { color: t("#F3ECDF"), fontSize: 19, fontWeight: "700", textAlign: "center" },

@@ -7,7 +7,7 @@ vi.mock("expo-crypto", () => ({
 
 import { exportLocalBackup, importLocalBackup } from "./backup";
 import { createItem, itemDetail, linkItem, listActionItems, listItems, logItemUse, unlinkItem } from "./items";
-import { listTransactions, moveEntriesToLedger, recordTransaction, reverseTransaction, summarise } from "./ledger";
+import { earlierEntries, listTransactions, moveEntriesToLedger, recordOpening, recordTransaction, reverseTransaction, summarise } from "./ledger";
 import { aggregate, dailySeries, defineMetric, listObservations, recordObservation, removeObservation } from "./metrics";
 import { addResourceType, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
@@ -26,6 +26,29 @@ async function world() {
 const MONEY = "resource-money";
 
 describe("resource ledger", () => {
+  it("sets an opening balance before or after entries without rewriting them", async () => {
+    for (const [basis, expected, rowCount] of [["start", 800, 3], ["now", 1000, 4]] as const) {
+      const { db, practice } = await world();
+      await recordTransaction(db, { typeId: MONEY, kind: "addition", amount: 100, general: true });
+      await recordTransaction(db, { typeId: MONEY, kind: "consumption", amount: 300, contextId: practice });
+      const before = await listTransactions(db, MONEY);
+      expect(earlierEntries(before)).toMatchObject({ count: 2, net: -200 });
+      await recordOpening(db, { typeId: MONEY, amount: 1000, basis });
+      const after = await listTransactions(db, MONEY);
+      expect(summarise(after)).toMatchObject({ opening: 1000, balance: expected });
+      expect(after).toHaveLength(rowCount);
+      expect(after.filter((row) => before.some((old) => old.id === row.id))).toEqual(before);
+      await expect(recordOpening(db, { typeId: MONEY, amount: 1, basis })).rejects.toThrow(/already set/);
+    }
+  });
+
+  it("opens an untouched resource with a single row and refuses zero", async () => {
+    const { db } = await world();
+    await expect(recordOpening(db, { typeId: MONEY, amount: 0, basis: "now" })).rejects.toThrow(/other than zero/);
+    await recordOpening(db, { typeId: MONEY, amount: 50, basis: "now" });
+    expect(await listTransactions(db, MONEY)).toHaveLength(1);
+  });
+
   it("derives the balance from opening, additions, consumption, adjustments and reversals", async () => {
     const { db, practice, area } = await world();
     await recordTransaction(db, { typeId: MONEY, kind: "opening", amount: 1000 });

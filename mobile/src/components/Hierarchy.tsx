@@ -1,11 +1,12 @@
 import { t } from "../theme";
 import { useEffect, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import {
   getBreadcrumbs, listParentCandidates, moveNode, 
 } from "../db/repository";
+import { NodePicker } from "./NodePicker";
 
 export const typeLabel = (value: string) => value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
@@ -33,14 +34,12 @@ export function Breadcrumbs({ nodeId, refreshKey }: { nodeId: string; refreshKey
 export function MoveControl({ nodeId, nodeType, onMoved }: { nodeId: string; nodeType: string; onMoved: () => void }) {
   const db = useSQLiteContext();
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
   const [candidates, setCandidates] = useState<Array<{ id: string; title: string; node_type: string }>>([]);
   const [error, setError] = useState<string | null>(null);
 
   if (nodeType === "life_area") return null;
 
   const toggle = async () => {
-    if (open) { setOpen(false); return; }
     setError(null);
     try {
       setCandidates(await listParentCandidates(db, nodeType, nodeId));
@@ -59,28 +58,15 @@ export function MoveControl({ nodeId, nodeType, onMoved }: { nodeId: string; nod
     ],
   );
 
-  const term = query.trim().toLocaleLowerCase();
-  const matches = candidates.filter((item) => item.title.toLocaleLowerCase().includes(term));
-
   return (
     <View style={styles.section}>
       <Pressable accessibilityRole="button" onPress={() => void toggle()} style={styles.button}>
-        <Text style={styles.link}>{open ? "Cancel move" : "Move to another parent"}</Text>
+        <Text style={styles.link}>Move to another parent</Text>
       </Pressable>
-      {open ? <>
-        <TextInput value={query} onChangeText={setQuery} placeholder="Find a parent" placeholderTextColor={t("#857A6B")} style={styles.input} />
-        {matches.slice(0, 30).map((item) => (
-          <Pressable key={item.id} onPress={() => move(item.id, item.title)} style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>{item.title}</Text>
-              <Text style={styles.meta}>{typeLabel(item.node_type)}</Text>
-            </View>
-          </Pressable>
-        ))}
-        {matches.length > 30 ? <Text style={styles.meta}>Type to narrow {matches.length} choices.</Text> : null}
-        {!matches.length ? <Text style={styles.meta}>No item can be this one’s parent.</Text> : null}
-        {nodeType !== "activity" ? <Pressable onPress={() => move(null, "")} style={styles.button}><Text style={styles.link}>Remove parent</Text></Pressable> : null}
-      </> : null}
+      <NodePicker visible={open} title="Move under…" onClose={() => setOpen(false)}
+        options={candidates.map((item) => ({ id: item.id, title: item.title, meta: typeLabel(item.node_type) }))}
+        onPick={(parentId) => move(parentId, candidates.find((item) => item.id === parentId)!.title)}
+        extra={nodeType !== "activity" ? { label: "Remove parent", onPress: () => move(null, "") } : undefined} />
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );

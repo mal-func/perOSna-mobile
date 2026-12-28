@@ -55,6 +55,24 @@ export interface TransactionInput {
   occurredAt?: string;
 }
 
+interface NewRow { id: string; typeId: string; kind: TransactionInput["kind"]; delta: number; nodeId: string | null; note: string | null; occurredAt: string; at: string; }
+
+/** Writes one row and its history. Call inside a transaction. */
+async function insertRow(db: SQLiteDatabase, row: NewRow): Promise<void> {
+  const { id, typeId, kind, delta, nodeId, at } = row;
+  await db.runAsync(
+    "INSERT INTO resource_transactions (id, resource_type_id, kind, delta, node_id, note, occurred_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    id, typeId, kind, delta, nodeId, row.note, row.occurredAt, at,
+  );
+  await appendChange(db, { id: randomUUID(), entityType: "resource_transaction", entityId: id, operation: "create", payload: { id, typeId, kind, delta, nodeId }, eventType: "resource_logged", occurredAt: at, nodeId });
+}
+
+async function assertNewOpening(db: SQLiteDatabase, typeId: string): Promise<void> {
+  if (await db.getFirstAsync("SELECT id FROM resource_transactions WHERE id = ?", `opening-${typeId}`)) {
+    throw new Error("The opening balance is already set. Record an adjustment instead.");
+  }
+}
+
 export async function recordTransaction(db: SQLiteDatabase, input: TransactionInput): Promise<string> {
   const signed = input.kind === "opening" || input.kind === "adjustment";
   if (!Number.isFinite(input.amount) || input.amount === 0 || (!signed && input.amount < 0)) throw new Error("Enter an amount above zero.");
@@ -63,18 +81,46 @@ export async function recordTransaction(db: SQLiteDatabase, input: TransactionIn
   const at = new Date().toISOString();
   await withLocalTransaction(db, async () => {
     if (!await db.getFirstAsync("SELECT id FROM resource_types WHERE id = ?", input.typeId)) throw new Error("Choose a resource.");
-    if (input.kind === "opening" && await db.getFirstAsync("SELECT id FROM resource_transactions WHERE id = ?", id)) {
-      throw new Error("The opening balance is already set. Record an adjustment instead.");
-    }
+    if (input.kind === "opening") await assertNewOpening(db, input.typeId);
     const nodeId = input.kind === "opening" || (input.general && !input.contextId) ? null
       : input.kind !== "consumption" && !input.contextId ? null : await ensureAction(db, input.contextId);
-    await db.runAsync(
-      "INSERT INTO resource_transactions (id, resource_type_id, kind, delta, node_id, note, occurred_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      id, input.typeId, input.kind, delta, nodeId, input.note?.trim() || null, input.occurredAt ?? at, at,
-    );
-    await appendChange(db, { id: randomUUID(), entityType: "resource_transaction", entityId: id, operation: "create", payload: { id, typeId: input.typeId, kind: input.kind, delta, nodeId }, eventType: "resource_logged", occurredAt: at, nodeId });
+    await insertRow(db, { id, typeId: input.typeId, kind: input.kind, delta, nodeId, note: input.note?.trim() || null, occurredAt: input.occurredAt ?? at, at });
   });
   return id;
+}
+
+/** Entries already in the ledger that an opening balance has to be reconciled with. */
+export interface Earlier { count: number; net: number; first: string | null; }
+export function earlierEntries(transactions: readonly Transaction[]): Earlier {
+  const live = transactions.filter((row) => row.kind !== "reversal" && !row.reversed && row.kind !== "opening");
+  return {
+    count: live.length,
+    net: Math.round(live.reduce((sum, row) => sum + row.delta, 0) * 1e6) / 1e6,
+    first: live.reduce<string | null>((first, row) => first && first < row.occurred_at ? first : row.occurred_at, null),
+  };
+}
+
+/**
+ * Sets the opening balance when entries may already exist. "start": the amount
+ * is what there was before them, so they still count on top. "now": the amount
+ * is what there is today, so a correction cancels their total. Nothing already
+ * recorded is changed.
+ */
+export async function recordOpening(db: SQLiteDatabase, input: { typeId: string; amount: number; basis: "start" | "now"; note?: string | null }): Promise<void> {
+  // The ledger holds only rows that move something.
+  if (!Number.isFinite(input.amount) || input.amount === 0) throw new Error("Enter an amount other than zero.");
+  const at = new Date().toISOString();
+  await withLocalTransaction(db, async () => {
+    if (!await db.getFirstAsync("SELECT id FROM resource_types WHERE id = ?", input.typeId)) throw new Error("Choose a resource.");
+    await assertNewOpening(db, input.typeId);
+    const earlier = earlierEntries(await listTransactions(db, input.typeId));
+    const occurredAt = input.basis === "start" && earlier.first ? new Date(Date.parse(earlier.first) - 1).toISOString() : at;
+    await insertRow(db, { id: `opening-${input.typeId}`, typeId: input.typeId, kind: "opening", delta: input.amount, nodeId: null, note: input.note?.trim() || null, occurredAt, at });
+    if (input.basis === "now" && earlier.net !== 0) {
+      await insertRow(db, { id: randomUUID(), typeId: input.typeId, kind: "adjustment", delta: -earlier.net, nodeId: null,
+        note: "Earlier entries are already counted in the opening balance", occurredAt: at, at });
+    }
+  });
 }
 
 export async function reverseTransaction(db: SQLiteDatabase, id: string): Promise<void> {

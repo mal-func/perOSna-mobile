@@ -84,7 +84,8 @@ export function Screen({ title, eyebrow, accent = color.accent, subtitle, back, 
   );
 }
 
-export function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+/** `fixed` leaves scrolling to the content, for long lists that scroll on their own. */
+export function Sheet({ visible, title, onClose, fixed, children }: { visible: boolean; title: string; onClose: () => void; fixed?: boolean; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
@@ -95,7 +96,8 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
             <Text style={[ui.title, { flex: 1, fontSize: 17 }]}>{title}</Text>
             <Pressable accessibilityRole="button" hitSlop={12} onPress={onClose}><Text style={ui.link}>Close</Text></Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>{children}</ScrollView>
+          {fixed ? <View style={{ flexShrink: 1, gap: 10 }}>{children}</View>
+            : <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>{children}</ScrollView>}
         </Rise>
       </KeyboardAvoidingView>
     </Modal>
