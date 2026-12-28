@@ -10,12 +10,14 @@ import { PlannedRow } from "../../src/components/Planned";
 import { ReturnFeed } from "../../src/components/ReturnFeed";
 import { useJump } from "../../src/components/useJump";
 import { ScheduleSheet } from "../../src/components/ScheduleSheet";
+import { SleepCard } from "../../src/components/SleepCard";
 import { SessionCard } from "../../src/components/Sessions";
 import { TimeAxis } from "../../src/components/TimeAxis";
-import { color, Screen, Section, ui, useData, when } from "../../src/components/ui";
-import { areaSummaries, homePlanSections, returnCandidates } from "../../src/db/insights";
+import { color, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
+import { areaSummaries, homePlanSections, nextSteps, returnCandidates } from "../../src/db/insights";
 import { materializeUpcoming } from "../../src/db/plan";
 import { formatAmount, TIME } from "../../src/db/resources";
+import { sleepState } from "../../src/db/sleep";
 import { listCurrentSessions, startLocalSession, transitionLocalSession } from "../../src/db/repository";
 import { loadTree, pathLabel, plannedItems, recentWork } from "../../src/db/views";
 
@@ -33,12 +35,15 @@ export default function HomeScreen() {
     const sessions = await listCurrentSessions(db);
     const planSections = homePlanSections(await plannedItems(db, tree, null));
     const running = new Set(sessions.map((session) => session.nodeId));
+    const steps = await nextSteps(db, tree, new Set(sessions.flatMap((session) => session.nodeId ? [session.nodeId] : [])));
+    const listed = new Set(steps.map((item) => item.nodeId));
     return {
-      tree, sessions,
+      tree, sessions, steps,
+      sleep: await sleepState(db),
       plans: [...planSections.overdue, ...planSections.upcoming],
       candidates: await returnCandidates(db, tree),
       areas: await areaSummaries(db, tree),
-      recent: (await recentWork(db, tree, null, 10)).filter((item) => !running.has(item.nodeId)).slice(0, 8),
+      recent: (await recentWork(db, tree, null, 10)).filter((item) => !running.has(item.nodeId) && !listed.has(item.nodeId)).slice(0, 8),
     };
   }, [db]);
   const open = (id: string) => router.push(`/node/${id}`);
@@ -49,7 +54,8 @@ export default function HomeScreen() {
   );
   // Focus first: it is what the user is doing now.
   const order = { focus: 0, background: 1, paused: 2, completed: 3 };
-  const sessions = [...(data?.sessions ?? [])].sort((a, b) => order[a.status] - order[b.status]);
+  // The sleep card stands in for the ordinary card of the sleep session.
+  const sessions = (data?.sessions ?? []).filter((session) => session.id !== data?.sleep.active?.id).sort((a, b) => order[a.status] - order[b.status]);
   const together = sessions.filter((session) => session.status === "focus" && session.focusGroupId).length > 1;
 
   return (
@@ -73,6 +79,12 @@ export default function HomeScreen() {
           titleOverride={node?.status === "deleted" ? `Uncategorised · ${session.title}` : undefined}
           onOpen={node?.status === "active" ? () => open(node.id) : undefined} />;
       }) : null}
+      {data ? <SleepCard state={data.sleep} act={act} /> : null}
+
+      {data?.steps.length ? <>
+        <Section title="Next steps" />
+        {data.steps.map((item) => <Row key={item.nodeId} title={item.title} meta={`${item.text}\n${item.path}`} onPress={() => open(item.nodeId)} />)}
+      </> : null}
 
       <Section title="Today" link="Full timeline" onLink={() => router.push("/(tabs)/timeline")} />
       <TimeAxis compact refreshKey={JSON.stringify(data?.sessions.map((session) => [session.id, session.status]))} />
@@ -115,7 +127,7 @@ export default function HomeScreen() {
         </ScrollView>
       </> : null}
 
-      {data && !data.sessions.length && !data.candidates.length && !data.recent.length
+      {data && !data.sessions.length && !data.candidates.length && !data.recent.length && !data.steps.length
         ? <Text style={ui.muted}>Nothing under way yet. Create an action in Explore and start it, or capture a thought.</Text> : null}
 
       <CaptureSheet visible={capturing} onClose={() => setCapturing(false)} onSaved={() => void reload()} />

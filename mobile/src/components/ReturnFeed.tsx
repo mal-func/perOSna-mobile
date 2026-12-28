@@ -7,7 +7,7 @@ import type { Candidate } from "../db/insights";
 import { formatAmount, TIME } from "../db/resources";
 import { coverSource } from "./Cover";
 import { pressed } from "./motion";
-import { Button, color, display, Row, Sheet, ui, when } from "./ui";
+import { Button, color, display, ui, when } from "./ui";
 
 export interface JumpChoice { key: string; label: string; }
 export interface Picture { id: string; title: string; photo?: string; }
@@ -21,21 +21,25 @@ export function ReturnFeed({ candidates, choices, choice, onChoose, picture, onR
 }) {
   const width = useWindowDimensions().width - 36;
   const [page, setPage] = useState(0);
-  const [choosing, setChoosing] = useState(false);
   const current = choices.find((item) => item.key === choice) ?? choices[0]!;
   return (
     <View style={{ gap: 8 }}>
-      <View style={[ui.header, { flexWrap: "wrap" }]}>
-        <Text style={{ color: color.text, fontFamily: display, fontSize: 19 }}>Jump back into</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Showing ${current.label}. Change`} onPress={() => setChoosing(true)} style={pressed(ui.chip)}>
-          <Text style={[ui.chipText, { fontWeight: "700" }]}>{current.label} ▾</Text>
-        </Pressable>
-        <Text style={[ui.muted, { flex: 1, textAlign: "right" }]}>{candidates.length ? `${Math.min(page + 1, candidates.length)}/${candidates.length}` : ""}</Text>
+      {/* The choice sits under the heading, as part of the section. */}
+      <View style={ui.header}>
+        <Text style={{ color: color.text, fontFamily: display, fontSize: 19, flex: 1 }}>Jump back into</Text>
+        <Text style={ui.muted}>{candidates.length ? `${Math.min(page + 1, candidates.length)}/${candidates.length}` : ""}</Text>
       </View>
-      <Sheet visible={choosing} title="Jump back into" onClose={() => setChoosing(false)}>
-        {choices.map((item) => <Row key={item.key} title={item.label} right={item.key === choice ? <Text style={ui.link}>✓</Text> : undefined}
-          onPress={() => { setChoosing(false); setPage(0); onChoose(item.key); }} />)}
-      </Sheet>
+      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false}
+        style={{ backgroundColor: color.raised, borderRadius: 14 }} contentContainerStyle={{ padding: 4, gap: 4 }}>
+        {choices.map((item) => {
+          const on = item.key === current.key;
+          return <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={`Show ${item.label}`} accessibilityState={{ selected: on }}
+            onPress={() => { setPage(0); onChoose(item.key); }}
+            style={pressed({ paddingHorizontal: 14, minHeight: 36, justifyContent: "center", borderRadius: 11, backgroundColor: on ? color.accent : "transparent" })}>
+            <Text style={[ui.chipText, on && { color: color.onAccent, fontWeight: "700" }]}>{item.label}</Text>
+          </Pressable>;
+        })}
+      </ScrollView>
       {candidates.length ? null : <Text style={ui.muted}>Nothing to show in this view yet.</Text>}
       <ScrollView key={choice} horizontal pagingEnabled nestedScrollEnabled showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(event) => setPage(Math.round(event.nativeEvent.contentOffset.x / width))}>

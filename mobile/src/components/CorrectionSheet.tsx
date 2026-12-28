@@ -14,16 +14,19 @@ const draftDate = (value: string) => {
 const draftText = (mode: SegmentDraft["mode"], date: Date) => toDraft(mode, date.toISOString(), date.toISOString()).start;
 
 /** Rewrites a session's intervals. The earlier record stays in the audit log. */
-export function CorrectionSheet({ session, onClose, onSaved }: { session: TrackingSession | null; onClose: () => void; onSaved: () => void }) {
+export function CorrectionSheet({ session, reasonHint = "", onClose, onSaved }: {
+  session: TrackingSession | null; /** Filled in as the reason, when the caller knows why. */ reasonHint?: string;
+  onClose: () => void; onSaved: () => void;
+}) {
   const db = useSQLiteContext();
   const [reason, setReason] = useState("");
   const [drafts, setDrafts] = useState<SegmentDraft[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setReason(""); setError(null);
+    setReason(reasonHint); setError(null);
     setDrafts(session?.segments.map((segment) => toDraft(segment.mode, segment.startedAt, segment.endedAt ?? new Date().toISOString())) ?? []);
-  }, [session]);
+  }, [session, reasonHint]);
 
   const edit = (index: number, change: Partial<SegmentDraft>) =>
     setDrafts((current) => current.map((draft, at) => at === index ? { ...draft, ...change } : draft));

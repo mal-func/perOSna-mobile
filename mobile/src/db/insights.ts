@@ -251,3 +251,26 @@ export async function areaSummaries(db: SQLiteDatabase, tree: Tree, now = Date.n
     };
   }).filter((area) => area.ongoing > 0 || area.weekSeconds > 0).sort((a, b) => b.weekSeconds - a.weekSeconds);
 }
+
+export interface NextStep { nodeId: string; title: string; path: string; text: string; }
+
+/** Where to pick up: open actions with a next step or a checkpoint still to do, latest touched first. */
+export async function nextSteps(db: SQLiteDatabase, tree: Tree, skip: ReadonlySet<string> = new Set(), limit = 4): Promise<NextStep[]> {
+  const rows = await db.getAllAsync<{ id: string; step: string | null; checkpoint: string | null }>(
+    `SELECT n.id,
+       CASE WHEN json_valid(n.properties_json) THEN json_extract(n.properties_json, '$.nextStep') END AS step,
+       (SELECT c.title FROM node_checkpoints c WHERE c.node_id = n.id AND c.completed_at IS NULL AND c.removed_at IS NULL ORDER BY c.created_at, c.id LIMIT 1) AS checkpoint
+       FROM memory_nodes n LEFT JOIN tracking_sessions s ON s.node_id = n.id
+      WHERE n.status = 'active' AND n.node_type IN ('action', 'task')
+      GROUP BY n.id
+      ORDER BY MAX(n.updated_at, COALESCE(MAX(s.updated_at), '')) DESC`);
+  const found: NextStep[] = [];
+  for (const row of rows) {
+    const node = tree.get(row.id);
+    const text = row.step?.trim() || (row.checkpoint ? `☐ ${row.checkpoint}` : "");
+    if (!node || node.done || skip.has(row.id) || !text) continue;
+    found.push({ nodeId: row.id, title: node.title, path: pathLabel(tree, row.id), text });
+    if (found.length === limit) break;
+  }
+  return found;
+}
