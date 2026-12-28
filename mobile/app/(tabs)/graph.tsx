@@ -8,11 +8,11 @@ import { createRelationship, deleteRelationship, updateRelationship, listNodeRel
 import { NeighbourTree } from "../../src/components/NeighbourTree";
 import { NetworkMap } from "../../src/components/NetworkMap";
 import { NodePicker } from "../../src/components/NodePicker";
+import { RELATION_TYPES } from "../../src/relationships";
 import { Button, Row } from "../../src/components/ui";
 import { containedWith, loadTree, sharedRelations, type Related } from "../../src/db/views";
 
 type NodeItem = { id: string; title: string; node_type: string; description: string | null };
-const RELATION_TYPES = ["related to", "prerequisite for", "supports", "depends on", "uses", "explains", "contradicts", "inspired by", "derived from", "relevant to", "references", "continues", "about", "created by", "located at"];
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export default function GraphScreen() {

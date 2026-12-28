@@ -16,6 +16,10 @@ appId: com.malfun.perosna
 - pressKey: ENTER
 - assertVisible: "☐ Keyboard checkpoint"
 # Items are created from the action that first uses them.
+- hideKeyboard
+- scrollUntilVisible:
+    element: "More details"
+- tapOn: "More details"
 - scrollUntilVisible:
     element: "\\+ Item"
 - tapOn: "\\+ Item"
@@ -32,6 +36,7 @@ appId: com.malfun.perosna
 - tapOn: "Asha"
 - assertVisible: "Activities"
 - assertVisible: "Draft chapter"
+- back
 - back
 - back
 # Quick capture must also allow resource use, filed under the default action.
