@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { Ionicons } from "@expo/vector-icons";
 
+import { ACTIVITY_COLOURS } from "../colours";
 import { archiveNode, deleteNode, setAccent, updateNode } from "../db/repository";
 import { reconcileScheduledReminders } from "../notifications";
 import { CoverControls } from "./Cover";
@@ -62,9 +63,9 @@ export function ItemMenu({ node, description, accent, hasPhoto, act, reload }: {
         <Button label="Save changes" onPress={() => void act(() => updateNode(db, node.id, draft)).then((ok) => { if (ok) setOpen(null); })} />
       </Sheet>
       <Sheet visible={open === "look"} title="Colour and picture" onClose={() => setOpen(null)}>
-        <View style={ui.row}>
+        <View style={[ui.row, { flexWrap: "wrap" }]}>
           <Text style={ui.muted}>Colour</Text>
-          {AREA_ACCENTS.map((value, index) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={`Colour ${index + 1}`} accessibilityState={{ selected: accent === value }}
+          {(node.type === "activity" ? ACTIVITY_COLOURS : AREA_ACCENTS).map((value, index) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={`Colour ${index + 1}`} accessibilityState={{ selected: accent === value }}
             onPress={() => void act(() => setAccent(db, node.id, value))} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: value, borderWidth: accent === value ? 3 : 0, borderColor: color.text }} />)}
         </View>
         <CoverControls nodeId={node.id} hasPhoto={hasPhoto} act={act} />

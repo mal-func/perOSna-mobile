@@ -1,0 +1,47 @@
+/** An activity is a place: a tall accented card. An action is a task: a compact one with its state. */
+import { ImageBackground, Pressable, ScrollView, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import type { ReactNode } from "react";
+
+import { Appear, pressed } from "./motion";
+import { color, ui } from "./ui";
+
+export const CardRow = ({ children }: { children: ReactNode }) =>
+  <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 18 }}>{children}</ScrollView>;
+
+export function ActivityCard({ index, title, accent, photo, lines, onPress }: {
+  index: number; title: string; accent: string; photo?: string; lines: string[]; onPress: () => void;
+}) {
+  const words = (
+    <>
+      <Text style={[ui.label, { color: photo ? "#F3D9A4" : accent }]}>ACTIVITY</Text>
+      <Text numberOfLines={2} style={[ui.title, { fontSize: 19 }, photo && { color: "#FFF8EC" }]}>{title}</Text>
+      {lines.map((line) => <Text key={line} numberOfLines={1} style={[ui.muted, photo && { color: "#E6DBC8" }]}>{line}</Text>)}
+    </>
+  );
+  return (
+    <Appear index={index}>
+      <Pressable accessibilityRole="button" onPress={onPress}
+        style={pressed({ width: 210, minHeight: 168, borderRadius: 18, overflow: "hidden", backgroundColor: color.card, borderTopWidth: 8, borderTopColor: accent })}>
+        {photo ? <ImageBackground source={{ uri: photo }} resizeMode="cover" style={{ flex: 1, justifyContent: "flex-end" }}>
+          <LinearGradient colors={["rgba(12,9,7,0.15)", "rgba(12,9,7,0.9)"]} style={{ padding: 12, paddingTop: 48, gap: 3 }}>{words}</LinearGradient>
+        </ImageBackground> : <View style={{ flex: 1, justifyContent: "flex-end", padding: 12, gap: 3 }}>{words}</View>}
+      </Pressable>
+    </Appear>
+  );
+}
+
+export function ActionCard({ index, title, accent, done, next, meta, onPress }: {
+  index: number; title: string; accent: string; done: boolean; next?: string; meta?: string; onPress: () => void;
+}) {
+  return (
+    <Appear index={index}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Action ${title}, ${done ? "done" : "open"}`} onPress={onPress}
+        style={pressed({ width: 180, minHeight: 116, borderRadius: 10, borderWidth: 1, borderColor: color.line, borderLeftWidth: 4, borderLeftColor: accent, padding: 10, gap: 4, opacity: done ? 0.65 : 1 })}>
+        <Text style={ui.label}>{done ? "☑ DONE" : "☐ ACTION"}</Text>
+        <Text numberOfLines={2} style={ui.itemTitle}>{title}</Text>
+        {next ? <Text numberOfLines={2} style={ui.muted}>Next: {next}</Text> : meta ? <Text style={ui.muted}>{meta}</Text> : null}
+      </Pressable>
+    </Appear>
+  );
+}

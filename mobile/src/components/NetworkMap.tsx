@@ -5,7 +5,9 @@ import { useSQLiteContext } from "expo-sqlite";
 import Svg, { Circle, G, Line, Text as SvgText } from "react-native-svg";
 
 import { loadTree, sharedRelations } from "../db/views";
+import { colourOf } from "../colours";
 import { radialLayout, type MapInput } from "../graph/layout";
+import { scopedLayout, scopeOf } from "../graph/scope";
 import { Bloom } from "./motion";
 import { AREA_ACCENTS, Chip, color, ui, useData } from "./ui";
 
@@ -18,8 +20,8 @@ const HEIGHT = 440;
  * to choose it. Solid lines are links the user made; dashed ones follow from
  * shared people, items or resources around the chosen dot.
  */
-export function NetworkMap({ selected, onSelect, refreshKey, onTouch }: {
-  selected: string | null; onSelect: (id: string) => void; refreshKey: unknown;
+export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: {
+  selected: string | null; /** Show only what belongs to the chosen item. */ scoped: boolean; onSelect: (id: string) => void; refreshKey: unknown;
   /** True while a finger is on the map, so the page can hold still. */
   onTouch: (touching: boolean) => void;
 }) {
@@ -61,7 +63,12 @@ export function NetworkMap({ selected, onSelect, refreshKey, onTouch }: {
     const level = LEVEL[node.type as keyof typeof LEVEL];
     return node.status !== "active" || level === undefined || (level === 2 && !actions) ? [] : [{ id: node.id, parentId: node.parentId, level }];
   }) : [];
-  const { placed, extent } = radialLayout(nodes);
+  const known = new Map(nodes.map((node) => [node.id, node]));
+  const scope = scoped && data ? scopeOf(known, selected) : null;
+  const { placed, extent } = scope
+    ? scopedLayout(known, [...data!.links, ...data!.shared.map((item) => ({ source_id: selected!, target_id: item.id }))], scope)
+    : radialLayout(nodes);
+  useEffect(() => { setView({ x: 0, y: 0, zoom: 1 }); }, [scope]);
   const fit = Math.min(width, HEIGHT) / (2 * extent + 90);
   const scale = fit * view.zoom;
 
@@ -72,16 +79,15 @@ export function NetworkMap({ selected, onSelect, refreshKey, onTouch }: {
     if (!chosen || picked.current === chosen.id) return;
     const first = picked.current === null;
     picked.current = chosen.id;
-    if (!first) setView((value) => ({ ...value, x: -chosen.x * fit * value.zoom, y: -chosen.y * fit * value.zoom }));
+    if (!first && !scope) setView((value) => ({ ...value, x: -chosen.x * fit * value.zoom, y: -chosen.y * fit * value.zoom }));
   }, [chosen, fit]);
 
   if (!data) return <Text style={ui.muted}>{error ?? "Drawing the map…"}</Text>;
-  const areas = [...placed.values()].filter((node) => node.level === 0);
-  const areaOf = (id: string): string => {
-    const node = placed.get(id)!;
-    return node.level === 0 || !node.parentId || !placed.has(node.parentId) ? id : areaOf(node.parentId);
+  const areas = [...known.values()].filter((node) => node.level === 0);
+  const tint = (id: string) => {
+    const area = data.tree.get(id)?.type === "life_area" ? areas.findIndex((node) => node.id === id) : -1;
+    return colourOf(data.tree, id) ?? AREA_ACCENTS[Math.max(0, area) % AREA_ACCENTS.length]!;
   };
-  const tint = (id: string) => data.tree.get(areaOf(id))?.accent ?? AREA_ACCENTS[areas.findIndex((area) => area.id === areaOf(id)) % AREA_ACCENTS.length] ?? color.accent;
   const near = new Set(selected ? [selected, ...data.links.flatMap((link) => link.source_id === selected ? [link.target_id] : link.target_id === selected ? [link.source_id] : []),
     ...data.shared.map((item) => item.id), ...[...placed.values()].filter((node) => node.parentId === selected).map((node) => node.id)] : []);
   const line = (key: string, from: string, to: string, stroke: string, width_: number, opacity: number, dash?: string) => {
@@ -95,7 +101,7 @@ export function NetworkMap({ selected, onSelect, refreshKey, onTouch }: {
     <View style={{ gap: 8 }}>
       <View {...responder.panHandlers} onTouchStart={() => onTouch(true)} onTouchEnd={() => onTouch(false)} onTouchCancel={() => onTouch(false)}
         style={{ height: HEIGHT, borderRadius: 18, overflow: "hidden", backgroundColor: t("#100D0B"), borderWidth: 1, borderColor: color.line }}>
-        <Bloom replay={actions}>
+        <Bloom replay={`${actions}:${scope}`}>
           <Svg width={width} height={HEIGHT}>
             <G transform={`translate(${width / 2 + view.x} ${HEIGHT / 2 + view.y}) scale(${scale})`}>
               {[...placed.values()].map((node) => node.parentId ? line(`h:${node.id}`, node.parentId, node.id, tint(node.id), 1.4, 0.35) : null)}
@@ -105,7 +111,7 @@ export function NetworkMap({ selected, onSelect, refreshKey, onTouch }: {
               {[...placed.values()].map((node) => {
                 const on = node.id === selected;
                 const title = data.tree.get(node.id)!.title;
-                const labelled = node.level === 0 || on || near.has(node.id) || scale * RADII_GAP > 46;
+                const labelled = scope !== null || node.level === 0 || on || near.has(node.id) || scale * RADII_GAP > 46;
                 return <G key={node.id}>
                   {on ? <Circle cx={node.x} cy={node.y} r={(DOT[node.level] * fit + 9) / fit} fill={tint(node.id)} opacity={0.25} /> : null}
                   <Circle cx={node.x} cy={node.y} r={Math.max(DOT[node.level], 6 / scale)} fill={tint(node.id)}
@@ -125,7 +131,7 @@ export function NetworkMap({ selected, onSelect, refreshKey, onTouch }: {
       <View style={ui.row}>
         <Chip label="−" onPress={() => setView({ ...view, x: view.x / 1.35, y: view.y / 1.35, zoom: Math.max(0.5, view.zoom / 1.35) })} />
         <Chip label="+" onPress={() => setView({ ...view, x: view.x * 1.35, y: view.y * 1.35, zoom: Math.min(4, view.zoom * 1.35) })} />
-        <Chip label="Whole map" onPress={() => setView({ x: 0, y: 0, zoom: 1 })} />
+        <Chip label="Recentre" onPress={() => setView({ x: 0, y: 0, zoom: 1 })} />
         <Chip label="Actions" selected={actions} onPress={() => setActions(!actions)} />
       </View>
       <Text style={ui.muted}>Drag to move, pinch to zoom, tap a dot. Solid lines are your links; dashed lines come from shared people, items or resources.</Text>

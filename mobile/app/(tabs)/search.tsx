@@ -27,7 +27,8 @@ export default function SearchScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const { scopeNodeId: scopeParam } = useLocalSearchParams<{ scopeNodeId?: string }>();
-  const scopeNodeId = typeof scopeParam === "string" ? scopeParam : undefined;
+  // An empty value means "everything": it clears a scope left over from an earlier visit.
+  const scopeNodeId = typeof scopeParam === "string" && scopeParam ? scopeParam : undefined;
   const [scopeTitle, setScopeTitle] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -192,7 +193,7 @@ export default function SearchScreen() {
       {scopeNodeId ? (
         <View style={styles.scopeRow}>
           <Text style={styles.scopeText}>Within {scopeTitle ?? "selected item"} and its descendants</Text>
-          <Pressable onPress={() => router.replace("/(tabs)/search")}><Text style={styles.clear}>Clear scope</Text></Pressable>
+          <Pressable onPress={() => router.replace({ pathname: "/(tabs)/search", params: { scopeNodeId: "" } })}><Text style={styles.clear}>Search everything</Text></Pressable>
         </View>
       ) : null}
       <View style={styles.searchBox}>

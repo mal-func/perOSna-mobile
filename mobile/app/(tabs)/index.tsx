@@ -47,8 +47,8 @@ export default function HomeScreen() {
     };
   }, [db]);
   const open = (id: string) => router.push(`/node/${id}`);
-  const icon = (name: "search" | "calendar-outline" | "settings-outline", label: string, route: string) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={() => router.push(route as never)} style={{ padding: 6 }}>
+  const icon = (name: "search" | "calendar-outline" | "settings-outline", label: string, route: string, params?: Record<string, string>) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={() => router.push((params ? { pathname: route, params } : route) as never)} style={{ padding: 6 }}>
       <Ionicons name={name} size={20} color={color.muted} />
     </Pressable>
   );
@@ -61,7 +61,7 @@ export default function HomeScreen() {
   return (
     <Screen title="Home" subtitle={new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}
       right={<View style={{ flexDirection: "row", gap: 4 }}>
-        {icon("search", "Search", "/(tabs)/search")}
+        {icon("search", "Search", "/(tabs)/search", { scopeNodeId: "" })}
         {icon("calendar-outline", "Calendar", "/(tabs)/calendar")}
         {icon("settings-outline", "Settings", "/(tabs)/settings")}
       </View>}

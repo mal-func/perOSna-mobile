@@ -40,7 +40,7 @@ export default function ExploreScreen() {
   return (
     <Screen title="Explore">
       <View style={ui.row}>
-        <Chip label="Search" onPress={() => router.push("/(tabs)/search")} />
+        <Chip label="Search" onPress={() => router.push({ pathname: "/(tabs)/search", params: { scopeNodeId: "" } })} />
         <Chip label="Connections" onPress={() => router.push("/(tabs)/graph")} />
       </View>
       {error ? <Text style={ui.error}>{error}</Text> : null}

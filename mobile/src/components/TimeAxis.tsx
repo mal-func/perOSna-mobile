@@ -8,6 +8,7 @@ import type { TrackingSession } from "@perosna/domain";
 import { offBy, planActual } from "../db/insights";
 import { allSessions, describeNode as describe, itemTimeline, loadTree, plannedEnd, plannedItems, sessionLastWorkedAt, subtree, type PlannedItem } from "../db/views";
 import { layoutAxis, stack, ticks, windowFor, ZOOMS, type Piece, type Zoom } from "../timeline/axis";
+import { colourOf } from "../colours";
 import { CorrectionSheet } from "./CorrectionSheet";
 import { ScheduleSheet } from "./ScheduleSheet";
 import { Unscheduled } from "./Unscheduled";
@@ -90,14 +91,14 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
     const session = sessionOf(piece);
     const about = describe(tree, session.nodeId, session.title);
     const w = Math.max(3, x(piece.end) - x(piece.start));
-    const tint = about.removed ? t("#77716A") : piece.mode === "focus" ? color.accent : color.blue;
+    const tint = about.removed ? t("#77716A") : colourOf(tree, session.nodeId) ?? color.accent;
     return (
       <Pressable key={piece.key} accessibilityRole="button"
         accessibilityLabel={`${piece.mode} ${about.title}, ${when(new Date(piece.start))}, ${length(piece.end - piece.start)}`}
         onPress={() => setDetail({ kind: "session", session, piece })} hitSlop={primary ? 0 : 8}
         style={{ position: "absolute", left: x(piece.start), width: w, borderRadius: 4, overflow: "hidden", backgroundColor: tint,
           ...(primary ? { top: 0, height: 46, justifyContent: "center", paddingHorizontal: 5 } : { top: 49, height: 12, opacity: 0.85 }) }}>
-        {primary && w > 46 ? <Text numberOfLines={1} style={{ color: color.onAccent, fontSize: 11, fontWeight: "700" }}>{about.title}</Text> : null}
+        {primary && w > 46 ? <Text numberOfLines={1} style={{ color: "#1A130B", fontSize: 11, fontWeight: "700" }}>{about.title}</Text> : null}
       </Pressable>
     );
   };
@@ -116,11 +117,12 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
         {layout.alone.map((piece) => {
           const about = describe(tree, sessionOf(piece).nodeId, sessionOf(piece).title);
           const w = Math.max(3, x(piece.end) - x(piece.start));
+          const tint = colourOf(tree, sessionOf(piece).nodeId) ?? color.blue;
           return <Pressable key={piece.key} accessibilityRole="button" accessibilityLabel={`background ${about.title}, ${when(new Date(piece.start))}, ${length(piece.end - piece.start)}`}
             onPress={() => setDetail({ kind: "session", session: sessionOf(piece), piece })}
             style={{ position: "absolute", top: 8, height: 38, left: x(piece.start), width: w, borderRadius: 4, overflow: "hidden", justifyContent: "center",
-              backgroundColor: "rgba(129,151,168,0.30)", borderWidth: 1, borderColor: "rgba(129,151,168,0.65)" }}>
-            {w > 46 ? <Text numberOfLines={1} style={{ color: t("#B9CBD8"), fontSize: 11, paddingHorizontal: 5 }}>{about.title}</Text> : null}
+              backgroundColor: `${tint}4D`, borderWidth: 1, borderColor: `${tint}A6` }}>
+            {w > 46 ? <Text numberOfLines={1} style={{ color: color.soft, fontSize: 11, paddingHorizontal: 5 }}>{about.title}</Text> : null}
           </Pressable>;
         })}
         {layout.secondary.map((piece) => bar(piece, false))}
@@ -174,7 +176,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
         {axis}
       </ScrollView>
       <Text style={ui.muted}>
-        <Text style={{ color: color.accent }}>■ Focus  </Text><Text style={{ color: color.blue }}>▢ Background  </Text>
+        <Text style={{ color: color.soft }}>■ Focus  ▢ Background  </Text>
         <Text style={{ color: t("#B89AA0") }}>■ Unaccounted  </Text><Text style={{ color: color.soft }}>▢ Planned</Text>
       </Text>
 

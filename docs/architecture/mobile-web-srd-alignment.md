@@ -50,3 +50,15 @@
 ## Intentionally excluded from this comparison
 
 Cloud authentication, server deployment, API hosting, remote push delivery and cross-device synchronization are excluded because the requested milestone is an offline single-device application. The retained web/backend source is not part of mobile CI.
+
+## Refinement round (2026-12-28)
+
+No schema or shared-contract change. Sleep is an ordinary Background session on
+an action named "Sleep". An opening balance entered after other entries uses
+the existing `opening` kind, plus an `adjustment` row when the owner says the
+amount is the current one; "before these entries" dates the opening row just
+before the earliest entry. The `accent` node property, previously written only
+for life areas, is now also written for activities: a web client should accept
+it on either. Activity pictures use the same `__cover__` attachment as life
+areas. No web files were changed.
+

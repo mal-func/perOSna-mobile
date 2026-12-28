@@ -2468,11 +2468,11 @@ export async function setAvailability(db: SQLiteDatabase, nodeId: string, value:
   });
 }
 
-/** The user's colour for a life area. */
+/** The user's colour for a life area or activity. */
 export async function setAccent(db: SQLiteDatabase, nodeId: string, accent: string | null): Promise<void> {
   if (accent && !/^#[0-9a-f]{6}$/i.test(accent)) throw new Error("Choose one of the colours.");
   await editProperties(db, nodeId, "accent_changed", (properties, nodeType) => {
-    if (nodeType !== "life_area") throw new Error("Only life areas have a colour.");
+    if (nodeType !== "life_area" && nodeType !== "activity") throw new Error("Only life areas and activities have a colour.");
     if (accent) properties.accent = accent;
     else delete properties.accent;
   });

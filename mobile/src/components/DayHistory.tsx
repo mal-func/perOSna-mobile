@@ -7,9 +7,10 @@ import type { TrackingSession } from "@perosna/domain";
 import { allSessions, childrenOf, loadTree, subtree } from "../db/views";
 import { formatAmount, TIME } from "../db/resources";
 import { dayHistory, recentDays, type Block } from "../timeline/days";
+import { colourOf } from "../colours";
 import { CorrectionSheet } from "./CorrectionSheet";
 import { Appear, glide, Grow, pressed } from "./motion";
-import { AREA_ACCENTS, Chip, color, display, ui, useData, when } from "./ui";
+import { Chip, color, display, ui, useData, when } from "./ui";
 
 const length = (seconds: number) => formatAmount(undefined, TIME, seconds);
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -42,10 +43,10 @@ export function DayHistory({ nodeId }: { nodeId: string }) {
   const node = tree.get(nodeId)!;
   const parts = node.type === "life_area" ? childrenOf(tree, nodeId, "activity") : node.type === "activity" ? childrenOf(tree, nodeId, "action") : [];
   const scopes = parts.map((part) => subtree(tree, part.id));
-  const tint = (id: string | null) => {
-    const index = id ? scopes.findIndex((scope) => scope.has(id)) : -1;
-    return index < 0 ? color.accent : AREA_ACCENTS[index % AREA_ACCENTS.length]!;
-  };
+  const mine = colourOf(tree, nodeId) ?? color.accent;
+  const tint = (id: string | null) => colourOf(tree, id) ?? mine;
+  // A legend is only worth showing when the colours tell the parts apart.
+  const varied = new Set(parts.map((part) => tint(part.id))).size > 1;
   const shown = days.slice(-60);
   const blocks = shown.flatMap((day) => day.blocks);
   const chosen = blocks.find((block) => block.key === open) ?? blocks.at(-1)!;
@@ -66,7 +67,7 @@ export function DayHistory({ nodeId }: { nodeId: string }) {
 
       <View accessible accessibilityLabel={`Worked on ${often} of the last ${RECENT} days`} style={{ gap: 5 }}>
         <View style={{ flexDirection: "row", gap: 3 }}>
-          {recent.map((day) => <View key={day.date} style={{ flex: 1, aspectRatio: 0.7, borderRadius: 3, backgroundColor: day.seconds ? color.accent : color.raised,
+          {recent.map((day) => <View key={day.date} style={{ flex: 1, aspectRatio: 0.7, borderRadius: 3, backgroundColor: day.seconds ? mine : color.raised,
             opacity: day.seconds ? 0.4 + 0.6 * (day.seconds / peak) : 1 }} />)}
         </View>
         <Text style={ui.muted}>Worked on {often} of the last {RECENT} days</Text>
@@ -100,9 +101,9 @@ export function DayHistory({ nodeId }: { nodeId: string }) {
         </View>)}
       </ScrollView>
 
-      {parts.length ? <View style={ui.row}>{parts.map((part, index) => days.some((day) => day.blocks.some((block) => block.nodeId && scopes[index]!.has(block.nodeId)))
+      {varied ? <View style={ui.row}>{parts.map((part, index) => days.some((day) => day.blocks.some((block) => block.nodeId && scopes[index]!.has(block.nodeId)))
         ? <View key={part.id} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: AREA_ACCENTS[index % AREA_ACCENTS.length] }} /><Text style={ui.muted}>{part.title}</Text>
+          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: tint(part.id) }} /><Text style={ui.muted}>{part.title}</Text>
         </View> : null)}</View> : null}
 
       <Appear key={chosen.key} style={{ backgroundColor: color.raised, borderRadius: 12, padding: 12, gap: 6 }}>

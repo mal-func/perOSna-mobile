@@ -56,3 +56,18 @@ the remaining gaps to be closed, and the animation to be polished. Done:
   "remove animations" setting is on.
 
 The animation and the light theme have not been reviewed on a phone.
+
+## Refinement brief (2026-12-28)
+
+The owner's refinement brief (items A to N) is implemented. Choices made where
+it left room:
+
+- "Next steps" on Home omits running actions, and Recent work omits what Next
+  steps lists. "Jump back into" is unchanged, so it can show the same action.
+- Action pages keep checkpoints and "Where you left off" above Notes.
+- A search from an item page covers it and everything inside it; notes are
+  included, checkpoints and linked items outside it are not.
+- The map opens showing everything and narrows once something is tapped.
+
+Screens have not been checked on an Android phone.
+

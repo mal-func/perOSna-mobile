@@ -7,7 +7,7 @@ import { listLocalOccurrences, listLocalSchedules, listSessionsInRange } from ".
 export interface TreeNode {
   id: string; type: string; title: string; status: string; parentId: string | null;
   createdAt: string; updatedAt: string; done: boolean;
-  /** Life areas only: the chosen colour. */
+  /** Life areas and activities: the chosen colour. */
   accent?: string;
 }
 export type Tree = Map<string, TreeNode>;

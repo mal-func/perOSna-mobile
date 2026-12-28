@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { calculateTrackingMetrics } from "@perosna/domain";
 
+import { colourOf } from "../../src/colours";
 import { Attachments } from "../../src/components/Attachments";
 import { typeLabel } from "../../src/components/Hierarchy";
 import { Involved } from "../../src/components/Involved";
@@ -18,7 +19,7 @@ import { materializeUpcoming, stopRepeating } from "../../src/db/plan";
 import { windowsOf, type Availability } from "../../src/db/repository";
 import { formatAmount, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
 import {
-  allSessions, childrenOf, containedWith, history, isDormant, lastWorkedByNode, loadTree, loggedRelations, pathOf, plannedItems, recentWork, sharedRelations, subtree,
+  allSessions, childrenOf, containedWith, history, isDormant, lastWorkedByNode, loadTree, loggedRelations, plannedItems, recentWork, sharedRelations, subtree,
   type PlannedItem,
 } from "../../src/db/views";
 
@@ -87,8 +88,7 @@ export default function ItemDetailsScreen() {
   const allActions = [...subtree(tree, id)].map((item) => tree.get(item)!).filter((item) => item.type === "action" && item.id !== id);
   const resources = Object.entries(data.report.total).filter(([, amount]) => amount > 0)
     .map(([typeId, amount]) => formatAmount(data.types.find((type) => type.id === typeId), typeId, amount));
-  const chain = [...pathOf(tree, id), node];
-  const accent = chain.find((item) => item.accent)?.accent ?? color.accent;
+  const accent = colourOf(tree, id) ?? color.accent;
   const usedItems = [...new Map(data.items.filter((item) => subtree(tree, id).has(item.node_id)).map((item) => [item.id, item])).values()];
   const usual = windowsOf(properties.availability);
   // Starts from how it repeats now, so only what is changed changes.

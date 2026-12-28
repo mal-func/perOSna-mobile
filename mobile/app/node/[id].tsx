@@ -7,6 +7,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { calculateTrackingMetrics } from "@perosna/domain";
 
 import { Attachments } from "../../src/components/Attachments";
+import { colourOf } from "../../src/colours";
+import { ActionCard, ActivityCard, CardRow } from "../../src/components/HierarchyCards";
 import { CaptureSheet } from "../../src/components/CaptureSheet";
 import { Checkpoints } from "../../src/components/Checkpoints";
 import { Connections } from "../../src/components/Connections";
@@ -21,13 +23,13 @@ import { SessionCard } from "../../src/components/Sessions";
 import { AddRow, Button, Card, Chip, color, Input, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
 import { useJump } from "../../src/components/useJump";
 import { listCovers } from "../../src/db/covers";
-import { returnCandidates } from "../../src/db/insights";
+import { nextSteps, returnCandidates } from "../../src/db/insights";
 import { materializeUpcoming } from "../../src/db/plan";
 import {
   createNode, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, transitionLocalSession, updateNode,
 } from "../../src/db/repository";
 import { formatAmount, TIME } from "../../src/db/resources";
-import { allSessions, childrenOf, isDormant, lastWorkedByNode, loadTree, pathOf, recentWork, subtree } from "../../src/db/views";
+import { allSessions, childrenOf, isDormant, lastWorkedByNode, loadTree, recentWork, subtree } from "../../src/db/views";
 import { markOpened } from "../../src/opened";
 
 type Record_ = { description: string | null; properties_json: string };
@@ -59,7 +61,8 @@ export default function ItemScreen() {
       details: Object.fromEntries((await db.getAllAsync<{ id: string; description: string | null }>(
         "SELECT n.id, n.description FROM memory_nodes n JOIN memory_hierarchy_edges h ON h.child_id = n.id WHERE h.parent_id = ?", id)).map((item) => [item.id, item.description])),
       sessions: (await listCurrentSessions(db)).filter((session) => session.nodeId && scope.has(session.nodeId)),
-      cover: (await listCovers(db)).get(id),
+      covers: await listCovers(db),
+      steps: await nextSteps(db, tree, new Set(), 1000),
       lastDone: (await db.getAllAsync<{ id: string }>(
         "SELECT id FROM memory_nodes WHERE status = 'active' AND json_extract(properties_json, '$.completedAt') IS NOT NULL ORDER BY json_extract(properties_json, '$.completedAt') DESC"))
         .find((item) => item.id !== id && scope.has(item.id)) ?? null,
@@ -86,13 +89,17 @@ export default function ItemScreen() {
   const children = childType ? childrenOf(tree, id, childType) : [];
   const notes = level === "action" ? [...childrenOf(tree, id, "note"), ...childrenOf(tree, id, "idea")] : [];
   const lastSeen = new Map(data.recent.map((item) => [item.nodeId, item.startedAt]));
-  const chain = [...pathOf(tree, id), node];
-  const accent = chain.find((item) => item.accent)?.accent ?? color.accent;
+  const next = new Map(data.steps.map((item) => [item.nodeId, item.text]));
+  const accent = colourOf(tree, id) ?? color.accent;
   const whereLeft = left ?? { reentryNote: text("reentryNote"), nextStep: text("nextStep") };
   const start = (mode: "focus" | "background") => void act(() => startLocalSession(db, { nodeId: id, title: node.title, mode }));
 
   return (
-    <Screen back={() => router.back()} title={node.title} eyebrow={typeLabel(level).toLocaleUpperCase()} accent={accent} right={!archived ? <ItemMenu key={id} node={node} description={data.description} accent={accent} hasPhoto={Boolean(data.cover)} act={act} reload={() => void reload()} /> : undefined}
+    <Screen back={() => router.back()} title={node.title} eyebrow={typeLabel(level).toLocaleUpperCase()} accent={accent} right={<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        {childType || level === "action" ? <Pressable accessibilityRole="button" accessibilityLabel={`Search inside ${node.title}`} hitSlop={10} style={{ padding: 6 }}
+          onPress={() => router.push({ pathname: "/(tabs)/search", params: { scopeNodeId: id } })}><Ionicons name="search" size={21} color={color.accent} /></Pressable> : null}
+        {!archived ? <ItemMenu key={id} node={node} description={data.description} accent={accent} hasPhoto={Boolean(data.covers.get(id))} act={act} reload={() => void reload()} /> : null}
+      </View>}
       subtitle={[data.dormant.has(id) && (properties.lifecycle ?? "ongoing") === "ongoing" ? "Dormant" : "", archived ? "Archived" : ""].filter(Boolean).join(" · ") || undefined}
       floating={!archived && childType ? <PopIn style={{ position: "absolute", right: 18, bottom: insets.bottom + 16 }}><Pressable accessibilityRole="button" accessibilityLabel="Quick note" onPress={() => setSheet("capture")}
         style={pressed([ui.button, { flexDirection: "row", gap: 6, borderRadius: 26, minHeight: 52 }])}>
@@ -108,8 +115,8 @@ export default function ItemScreen() {
           <Chip key={state} label={label} selected={(properties.lifecycle ?? "ongoing") === state} onPress={() => void act(() => setLifecycle(db, id, state))} />)}
       </View> : null}
 
-      {level === "life_area" ? <CoverHeader id={id} title={node.title} photo={data.cover} accent={accent}
-        summary={`${children.length} activit${children.length === 1 ? "y" : "ies"} · ${formatAmount(undefined, TIME, data.time.uniqueElapsedSeconds)} spent`} /> : null}
+      {level === "life_area" || (level === "activity" && data.covers.has(id)) ? <CoverHeader id={id} title={node.title} photo={data.covers.get(id)} accent={accent}
+        summary={`${level === "life_area" ? `${children.length} activit${children.length === 1 ? "y" : "ies"}` : `Activity · ${children.length} action${children.length === 1 ? "" : "s"}`} · ${formatAmount(undefined, TIME, data.time.uniqueElapsedSeconds)} spent`} /> : null}
       {/* Each level leads with what it is for. */}
       {level === "action" ? <>
         <Card title="Summary">
@@ -143,10 +150,13 @@ export default function ItemScreen() {
             {data.saved.checkpoint ? <Text style={ui.muted}>Checkpoint in {data.saved.title}: {data.saved.checkpoint}</Text> : null}
           </Pressable> : null}
         </View>
+        <Section title="Actions" />
+        {children.length ? <CardRow>
+          {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child, index) => <ActionCard key={child.id} index={index}
+            title={child.title} accent={colourOf(tree, child.id) ?? accent} done={child.done} next={next.get(child.id)}
+            meta={lastSeen.has(child.id) ? `Last started ${when(lastSeen.get(child.id)!)}` : undefined} onPress={() => router.push(`/node/${child.id}`)} />)}
+        </CardRow> : <Text style={ui.muted}>No actions yet.</Text>}
         {!archived ? <AddRow placeholder="New action" onAdd={(title) => act(() => createNode(db, { title, nodeType: "action", parentId: id }))} /> : null}
-        {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child) => <Row key={child.id}
-          title={child.title} lead={<Text style={ui.muted}>{child.done ? "☑" : "☐"}</Text>} onPress={() => router.push(`/node/${child.id}`)}
-          meta={lastSeen.has(child.id) ? `Last started ${when(lastSeen.get(child.id)!)}` : null} />)}
       </> : level === "life_area" ? <>
         {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
         {/* A region of life: what to go back to, then its pursuits. */}
@@ -158,18 +168,15 @@ export default function ItemScreen() {
             else await startLocalSession(db, { nodeId: item.nodeId, title: item.title, mode: "focus" });
           })} /> : null}
         {!archived ? <AddRow placeholder="New activity" onAdd={(title) => act(() => createNode(db, { title, nodeType: "activity", parentId: id }))} /> : null}
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-          {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child) => {
-            const actions = childrenOf(tree, child.id, "action");
+        {children.length ? <CardRow>
+          {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child, index) => {
+            const open = childrenOf(tree, child.id, "action").filter((item) => !item.done).length;
             const latest = data.recent.find((item) => subtree(tree, child.id).has(item.nodeId));
-            return <Pressable key={child.id} accessibilityRole="button" onPress={() => router.push(`/node/${child.id}`)}
-              style={{ width: "47%", flexGrow: 1, minHeight: 92, borderWidth: 1, borderColor: color.line, borderTopWidth: 3, borderTopColor: accent, padding: 10, gap: 3 }}>
-              <Text style={[ui.title, { fontSize: 16 }]}>{child.title}</Text>
-              <Text style={ui.muted}>{actions.filter((item) => !item.done).length} open actions</Text>
-              <Text style={ui.muted}>{data.dormant.has(child.id) ? "Dormant" : latest ? `Lately ${when(latest.startedAt)}` : "Not started"}</Text>
-            </Pressable>;
+            return <ActivityCard key={child.id} index={index} title={child.title} accent={colourOf(tree, child.id) ?? accent} photo={data.covers.get(child.id)}
+              lines={[`${open} open action${open === 1 ? "" : "s"}`, data.dormant.has(child.id) ? "Dormant" : latest ? `Lately ${when(latest.startedAt)}` : "Not started"]}
+              onPress={() => router.push(`/node/${child.id}`)} />;
           })}
-        </View>
+        </CardRow> : null}
       </> : <>
         <Card><Text style={ui.text}>{data.description || "No details yet."}</Text></Card>
         <Attachments nodeId={id} archived={archived} />

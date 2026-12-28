@@ -8,9 +8,7 @@ Working branch: `mobile/offline-first`. The phone's SQLite database is the sourc
 
 The mobile CI workflow verifies shared domain logic, mobile TypeScript, SQLite migrations and repository behaviour, the offline architecture boundary, Expo compatibility, Android project generation/build, and basic airplane-mode emulator flows. It does not replace physical-device acceptance testing.
 
-As of 2026-12-27, the push run for commit `a8e7f6c` passed every step, including both emulator flows. The pull request run of the same commit failed because the emulator's own home screen stopped responding and its popup covered the app; the workflow now hides such system popups. A real app crash still fails the flows, because the elements they look for would be missing.
-
-The emulator flows do not exercise reports, restoring deleted items, usual times, the light theme or the animations. Those rest on type checks and, where they have logic, unit tests.
+The emulator flows cover hierarchy creation, tracking, capture, items, people, resource use, sleep start and end, and opening the opening-balance form. They do not exercise the graph, scoped search, connections, the item menu, reports, restoring deleted items, usual times, the light theme or animations. Check the latest run under **Actions** for the current result.
 
 ## Install the test APK on a phone
 
@@ -45,11 +43,13 @@ The primary hierarchy is exactly three levels:
 
 Notes, ideas and captured material are supporting records attached beneath an action; they are not additional hierarchy levels or alternative names for the three primary levels.
 
-- **Home:** running and paused sessions first, today on the time axis, a "Jump back into" picture feed (recent, a life area, most or least active), then plans, recent work and life-area summaries.
-- **Explore:** a grid of picture tiles, one per life area, with its time and activity count; search; and a pan-and-zoom network map of life areas, activities, actions and their links. New installs start with Research, Career, Health, Personal, Music, Fitness and Finance; these are ordinary editable/deletable life areas.
-- **Item pages:** a life area opens with its picture, a jump-back-in feed and its activities; an activity with where it stands and its actions; an action with Start/Done, checkpoints and next step. Each shows the days it was worked on and for how long, a summary and measurements.
+- **Home:** running and paused sessions first, a sleep control, next steps for open actions, today on the time axis, a "Jump back into" picture feed with its choices inline (recent, a life area, most or least active), then plans, recent work and life-area summaries.
+- **Explore:** a grid of picture tiles, one per life area, with its time and activity count; search; and a pan-and-zoom network map of life areas, activities, actions and their links. Tapping a dot narrows the map to that item and what it contains, keeping linked items outside it; **Whole map** goes back. New installs start with Research, Career, Health, Personal, Music, Fitness and Finance; these are ordinary editable/deletable life areas.
+- **Item pages:** a life area opens with its picture, a jump-back-in feed and a sideways row of activity cards; an activity with where it stands and a row of action cards; an action with a summary, Start / Track planning (background) / Done, checkpoints, where you left off and notes. Each has Connections (add, open, remove), search inside the item, and at the bottom the days it was worked on. Schedule, items, people, resources, measurements, plan versus actual, usual times and the change log are on **More details**. Edit, move, colour and picture, archive and delete are in the **⋮** menu.
+- **Colours:** each activity gets a steady colour from a fixed set (repeats happen), which its actions inherit on cards, the timeline and the map. It can be changed, and an activity can have its own picture.
+- **Sleep:** **Start sleep** on Home starts an ordinary background session on an action called Sleep (created under Health if there is none); **End sleep** completes it, and its times can be corrected afterwards. Nothing is detected automatically. Renaming the action makes the next sleep create a new one.
 - **Timeline:** one horizontal axis opening at NOW. Focus is the prominent lane; background fills the lane quietly when nothing is in Focus and sits under it otherwise; unaccounted time fills gaps. Unscheduled actions are listed below with filters and a Schedule button.
-- **Resources:** finite balances from an append-only ledger (Money first), a tappable ring chart of time or any resource by life area (with idle time), and manually recorded Metrics.
+- **Resources:** finite balances from an append-only ledger (Money first). **Set an opening balance** opens a form; if entries already exist you choose whether the amount is what you had before them or what you have now (the latter adds a correction, and changes no row), a tappable ring chart of time or any resource by life area (with idle time), and manually recorded Metrics.
 - **Items:** books, instruments, apps and so on, created from an action and reused by others under one ID. No Library tab.
 - **Calendar:** scheduled actions, date/time blocks, periods, deadlines and recurring occurrences.
 - **Reports:** any range of dates, with time per life area and day, completed actions, resource use and schedule adherence. Reached from Resources or Settings.

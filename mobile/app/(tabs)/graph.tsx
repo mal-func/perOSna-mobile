@@ -9,7 +9,7 @@ import { NeighbourTree } from "../../src/components/NeighbourTree";
 import { NetworkMap } from "../../src/components/NetworkMap";
 import { NodePicker } from "../../src/components/NodePicker";
 import { RELATION_TYPES } from "../../src/relationships";
-import { Button, Row } from "../../src/components/ui";
+import { Button, Chip, Row } from "../../src/components/ui";
 import { containedWith, loadTree, sharedRelations, type Related } from "../../src/db/views";
 
 type NodeItem = { id: string; title: string; node_type: string; description: string | null };
@@ -28,6 +28,14 @@ export default function GraphScreen() {
   const [relationshipType, setRelationshipType] = useState("related to");
   const [relationshipFilter, setRelationshipFilter] = useState<string | null>(null);
   const [held, setHeld] = useState(false);
+  /** Off shows the whole map; choosing something narrows it to that part. */
+  const [scoped, setScoped] = useState(false);
+  const [parentId, setParentId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!rootId) return setParentId(null);
+    void db.getFirstAsync<{ parent_id: string }>("SELECT parent_id FROM memory_hierarchy_edges WHERE child_id = ?", rootId)
+      .then((row) => setParentId(row?.parent_id ?? null)).catch(() => setParentId(null));
+  }, [db, rootId]);
   const [selectingRoot, setSelectingRoot] = useState(false);
   const [selectingTarget, setSelectingTarget] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -65,6 +73,7 @@ export default function GraphScreen() {
 
   const openNode = async (id: string) => {
     setRootId(id);
+    setScoped(true);
     setSelectingRoot(false);
     setTargetId(null);
     setRelationships(await listNodeRelationships(db, id));
@@ -138,7 +147,11 @@ export default function GraphScreen() {
       </Pressable>
       <NodePicker visible={selectingRoot} title="Focus on…" options={options} onPick={(id) => void openNode(id)} onClose={() => setSelectingRoot(false)} />
 
-      <NetworkMap selected={rootId} onSelect={(id) => void openNode(id)} refreshKey={relationships} onTouch={setHeld} />
+      {scoped ? <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+        <Chip label="Whole map" onPress={() => setScoped(false)} />
+        {parentId ? <Chip label={`‹ ${nodes.find((node) => node.id === parentId)?.title ?? "Up a level"}`} onPress={() => void openNode(parentId)} /> : null}
+      </View> : null}
+      <NetworkMap scoped={scoped} selected={rootId} onSelect={(id) => void openNode(id)} refreshKey={relationships} onTouch={setHeld} />
 
       {root ? <View style={styles.rootCard}>
         <Text style={styles.rootBadge}>CHOSEN</Text>
