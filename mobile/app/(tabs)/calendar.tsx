@@ -43,7 +43,7 @@ export default function CalendarScreen() {
   const selected = (data?.items ?? []).filter((item) => daysOf(item).includes(day));
 
   return (
-    <Screen title="Calendar" back={() => router.back()}>
+    <Screen title="Calendar" eyebrow="PLANS & ROUTINES" accent={color.blue} subtitle="Give important actions a place in time." back={() => router.back()}>
       <View style={ui.header}>
         <Chip label="‹" onPress={() => move(-1)} />
         <Text style={[ui.title, { flex: 1, textAlign: "center" }]}>{month.toLocaleDateString([], { month: "long", year: "numeric" })}</Text>

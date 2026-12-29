@@ -12,11 +12,11 @@ import { Appear, glide, pressed, Rise } from "./motion";
 export const display = "PerosnaDisplay";
 
 /** Accents a life area can take. Colour is always paired with its name. */
-export const AREA_ACCENTS = ["#D6A75C", "#B8704F", "#A3AD74", "#8197A8", "#A77E93", "#6F9C94"];
+export const AREA_ACCENTS = ["#D47A48", "#668C82", "#D5A45E", "#B9A1C9", "#86A88B", "#8197A8"];
 
 export const color = {
-  bg: t("#15120F"), card: t("#1E1A16"), raised: t("#2B2520"), line: t("#3A322A"), text: t("#F3ECDF"),
-  soft: t("#CBC0AE"), muted: t("#978C7C"), accent: t("#D6A75C"), onAccent: t("#1B1611"), danger: t("#D08A6E"), good: t("#A3AD74"), blue: t("#8197A8"),
+  bg: t("#111923"), card: t("#19242D"), raised: t("#22313A"), line: t("#35434A"), text: t("#F0E5D2"),
+  soft: t("#B8B5AA"), muted: t("#929B9A"), accent: t("#D47A48"), onAccent: t("#111923"), danger: t("#D46F65"), good: t("#86A88B"), blue: t("#668C82"),
 };
 
 /** Every mounted view hears about a change made by any other, so none goes stale. */
@@ -65,7 +65,7 @@ export function Screen({ title, eyebrow, accent = color.accent, subtitle, back, 
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: color.bg }}>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 18, paddingTop: insets.top + 14, paddingBottom: floating ? 96 : insets.bottom + 32, gap: 12 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 20, paddingTop: insets.top + 20, paddingBottom: floating ? 112 : insets.bottom + 40, gap: 18 }}>
         {back ? <Pressable accessibilityRole="button" hitSlop={10} onPress={back}><Text style={ui.link}>‹ Back</Text></Pressable> : null}
         {title ? <View style={ui.header}>
           <View style={{ flex: 1, gap: 2 }}>
@@ -112,7 +112,7 @@ export function Card({ title, children, onPress }: { title?: string; children?: 
 }
 
 export const Section = ({ title, link, onLink }: { title: string; link?: string; onLink?: () => void }) => (
-  <View style={[ui.header, { marginTop: 10, borderTopWidth: 1, borderTopColor: color.line, paddingTop: 12 }]}>
+  <View style={[ui.header, { marginTop: 10, borderTopWidth: 1, borderTopColor: color.line, paddingTop: 14 }]}>
     <Text style={[ui.title, { flex: 1, fontSize: 18, fontFamily: display, fontWeight: "normal" }]}>{title}</Text>
     {link ? <Pressable accessibilityRole="button" hitSlop={10} onPress={onLink}><Text style={ui.link}>{link}</Text></Pressable> : null}
   </View>
@@ -150,7 +150,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
 }
 
 export const Input = (props: TextInputProps) => (
-  <TextInput placeholderTextColor={t("#857A6B")} {...props} style={[ui.input, props.multiline && { minHeight: 80, textAlignVertical: "top" }, props.style]} />
+  <TextInput placeholderTextColor={color.muted} {...props} style={[ui.input, props.multiline && { minHeight: 80, textAlignVertical: "top" }, props.style]} />
 );
 
 /** One line to add something: type and press done, or tap +. */
@@ -217,10 +217,10 @@ export const when = (value: string | Date, allDay = false): string => {
 
 export const ui = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 10 },
-  heading: { color: color.text, fontSize: 28, fontFamily: display },
-  card: { backgroundColor: color.card, borderRadius: 16, padding: 14, gap: 8, borderWidth: 1, borderColor: color.line },
-  title: { color: color.text, fontSize: 15, fontWeight: "700" },
-  label: { color: color.muted, fontSize: 11, letterSpacing: 0.8, fontWeight: "700" },
+  heading: { color: color.text, fontSize: 34, lineHeight: 40, fontFamily: display, letterSpacing: -0.7 },
+  card: { backgroundColor: color.card, borderRadius: 20, padding: 17, gap: 10, borderWidth: 1, borderColor: color.line },
+  title: { color: color.text, fontSize: 16, fontWeight: "700" },
+  label: { color: color.muted, fontSize: 10, letterSpacing: 1.35, fontWeight: "800" },
   text: { color: color.soft, fontSize: 14, lineHeight: 20 },
   muted: { color: color.muted, fontSize: 12, lineHeight: 17 },
   link: { color: color.accent, fontSize: 13, fontWeight: "600" },
@@ -229,16 +229,16 @@ export const ui = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
   item: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomColor: color.line, borderBottomWidth: 1, paddingHorizontal: 2, paddingVertical: 9 },
   itemTitle: { color: color.text, fontSize: 14, fontWeight: "600" },
-  input: { color: color.text, backgroundColor: t("#191511"), borderColor: t("#40372E"), borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, minHeight: 46, fontSize: 14 },
-  button: { minHeight: 44, borderRadius: 14, backgroundColor: color.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  input: { color: color.text, backgroundColor: color.raised, borderColor: color.line, borderWidth: 1, borderRadius: 15, paddingHorizontal: 14, minHeight: 48, fontSize: 14 },
+  button: { minHeight: 46, borderRadius: 16, backgroundColor: color.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   buttonText: { color: color.onAccent, fontWeight: "700", fontSize: 13 },
-  plus: { width: 46, height: 46, borderRadius: 10, backgroundColor: color.accent, alignItems: "center", justifyContent: "center" },
-  chip: { borderWidth: 1, borderColor: t("#524532"), borderRadius: 20, paddingHorizontal: 13, paddingVertical: 9, backgroundColor: color.raised },
-  chipOn: { backgroundColor: t("#4A3A20"), borderColor: color.accent },
+  plus: { width: 48, height: 48, borderRadius: 15, backgroundColor: color.accent, alignItems: "center", justifyContent: "center" },
+  chip: { borderWidth: 1, borderColor: color.line, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: color.raised },
+  chipOn: { backgroundColor: t("#3A302B"), borderColor: color.accent },
   chipText: { color: color.accent, fontSize: 12 },
-  chipTextOn: { color: t("#EFD29C"), fontWeight: "700" },
+  chipTextOn: { color: color.text, fontWeight: "700" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
-  sheet: { backgroundColor: t("#1C1814"), borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 12 },
+  sheet: { backgroundColor: color.card, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, gap: 14, borderTopWidth: 1, borderColor: color.line },
 });
 
 export const PERIODS = [["today", "Today", 1], ["week", "7 days", 7], ["month", "30 days", 30], ["all", "All time", 0]] as const;

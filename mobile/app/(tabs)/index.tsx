@@ -59,7 +59,7 @@ export default function HomeScreen() {
   const together = sessions.filter((session) => session.status === "focus" && session.focusGroupId).length > 1;
 
   return (
-    <Screen title="Home" subtitle={new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}
+    <Screen title="Today" eyebrow="YOUR SPACE" accent={color.blue} subtitle={new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}
       right={<View style={{ flexDirection: "row", gap: 4 }}>
         {icon("search", "Search", "/(tabs)/search", { scopeNodeId: "" })}
         {icon("calendar-outline", "Calendar", "/(tabs)/calendar")}

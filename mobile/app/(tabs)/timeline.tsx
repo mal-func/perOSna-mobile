@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 
 import { TimeAxis } from "../../src/components/TimeAxis";
-import { Chip, Screen, useData } from "../../src/components/ui";
+import { Chip, Screen, useData, color } from "../../src/components/ui";
 import { loadTree } from "../../src/db/views";
 
 /** One axis for everything, opening at now. */
@@ -16,7 +16,7 @@ export default function TimelineScreen() {
     .filter((node) => node.status === "active" && (node.type === "life_area" || node.type === "activity")), [db]);
 
   return (
-    <Screen title="Timeline">
+    <Screen title="Timeline" eyebrow="TIME, IN CONTEXT" accent={color.blue} subtitle="See where your time went, what overlapped and what is coming next.">
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         <Chip label="Calendar" onPress={() => router.push("/(tabs)/calendar")} />
         <Chip label="History log" onPress={() => router.push("/(tabs)/history")} />
