@@ -38,7 +38,7 @@ export default function ExploreScreen() {
   const open = (id: string) => router.push(`/node/${id}`);
 
   return (
-    <Screen title="Explore">
+    <Screen title="Explore" eyebrow="YOUR WORLD" accent={color.blue} subtitle="Life areas, activities and the small actions that connect them.">
       <View style={ui.row}>
         <Chip label="Search" onPress={() => router.push({ pathname: "/(tabs)/search", params: { scopeNodeId: "" } })} />
         <Chip label="Connections" onPress={() => router.push("/(tabs)/graph")} />
