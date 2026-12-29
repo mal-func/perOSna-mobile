@@ -67,6 +67,7 @@ Quick capture can create an action, note, idea or resource-use entry. It files r
 - [Original PerOSna web-app SRS v3.0](../docs/reference/perosna-webapp-srs-v3.md) — preserved source document.
 - [Mobile/web SRS alignment](../docs/architecture/mobile-web-srd-alignment.md) — what was changed on request, what is aligned, and what remains different.
 - [Mobile offline acceptance SRS](../docs/architecture/mobile-offline-srs.md) — offline implementation and release requirements.
+- [Future integrations and social roadmap](../docs/product/future-integrations-and-social-roadmap.md) — planned app/device integrations, fitness data, online sync, connected people and shared activities, Discord presence, and periodic recaps.
 
 The mobile SRS additionally specifies one-time starter categories and deletion/history semantics. The original web SRS includes a conceptual DELETE node endpoint but does not define cascading deletion or how historical time should be attributed after deletion.
 
