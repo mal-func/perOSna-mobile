@@ -22,10 +22,10 @@ export const coverSource = (title: string, id: string, photo?: string) => photo 
 /** A picture with its words on a shaded foot. */
 function Picture({ source, accent, height, children }: { source: number | { uri: string }; accent: string; height?: number; children: ReactNode }) {
   return (
-    <View style={[{ borderRadius: 20, overflow: "hidden", justifyContent: "flex-end" }, height ? { height } : { aspectRatio: 1 }]}>
+    <View style={[{ borderRadius: 24, overflow: "hidden", justifyContent: "flex-end" }, height ? { height } : { aspectRatio: 1 }]}>
       {/* The picture eases back while the words stay still. */}
       <Settle style={StyleSheet.absoluteFill}><Image source={source} resizeMode="cover" style={{ width: "100%", height: "100%" }} /></Settle>
-      <LinearGradient colors={["rgba(17,25,35,0.02)", "rgba(17,25,35,0.92)"]} style={{ padding: 12, paddingTop: 36, gap: 2 }}>
+      <LinearGradient colors={["rgba(17,25,35,0.02)", "rgba(17,25,35,0.92)"]} style={{ padding: 15, paddingTop: 48, gap: 3 }}>
         <View style={{ width: 24, height: 3, borderRadius: 2, backgroundColor: accent, marginBottom: 4 }} />
         {children}
       </LinearGradient>
@@ -33,7 +33,7 @@ function Picture({ source, accent, height, children }: { source: number | { uri:
   );
 }
 
-const name = { color: "#F0E5D2", fontFamily: display, fontSize: 21, lineHeight: 26 } as const;
+const name = { color: "#F0E5D2", fontFamily: display, fontSize: 23, lineHeight: 28 } as const;
 const detail = { color: "#D8D2C5", fontSize: 12 } as const;
 
 /** One square of the Explore grid. */

@@ -22,7 +22,7 @@ export function ActivityCard({ index, title, accent, photo, lines, onPress }: {
   return (
     <Appear index={index}>
       <Pressable accessibilityRole="button" onPress={onPress}
-        style={pressed({ width: 210, minHeight: 168, borderRadius: 20, overflow: "hidden", backgroundColor: color.card, borderTopWidth: 8, borderTopColor: accent })}>
+        style={pressed({ width: 224, minHeight: 178, borderRadius: 22, overflow: "hidden", backgroundColor: color.card, borderTopWidth: 5, borderTopColor: accent })}>
         {photo ? <ImageBackground source={{ uri: photo }} resizeMode="cover" style={{ flex: 1, justifyContent: "flex-end" }}>
           <LinearGradient colors={["rgba(12,9,7,0.15)", "rgba(12,9,7,0.9)"]} style={{ padding: 12, paddingTop: 48, gap: 3 }}>{words}</LinearGradient>
         </ImageBackground> : <View style={{ flex: 1, justifyContent: "flex-end", padding: 12, gap: 3 }}>{words}</View>}
@@ -37,7 +37,7 @@ export function ActionCard({ index, title, accent, done, next, meta, onPress }: 
   return (
     <Appear index={index}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Action ${title}, ${done ? "done" : "open"}`} onPress={onPress}
-        style={pressed({ width: 180, minHeight: 116, borderRadius: 14, borderWidth: 1, borderColor: color.line, borderLeftWidth: 4, borderLeftColor: accent, padding: 13, gap: 6, opacity: done ? 0.65 : 1 })}>
+        style={pressed({ width: 188, minHeight: 126, borderRadius: 18, borderWidth: 1, borderColor: color.line, borderLeftWidth: 4, borderLeftColor: accent, padding: 15, gap: 8, opacity: done ? 0.65 : 1 })}>
         <Text style={ui.label}>{done ? "☑ DONE" : "☐ ACTION"}</Text>
         <Text numberOfLines={2} style={ui.itemTitle}>{title}</Text>
         {next ? <Text numberOfLines={2} style={ui.muted}>Next: {next}</Text> : meta ? <Text style={ui.muted}>{meta}</Text> : null}

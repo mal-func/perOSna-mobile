@@ -65,7 +65,7 @@ export function Screen({ title, eyebrow, accent = color.accent, subtitle, back, 
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: color.bg }}>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 20, paddingTop: insets.top + 18, paddingBottom: floating ? 104 : insets.bottom + 36, gap: 16 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 20, paddingTop: insets.top + 20, paddingBottom: floating ? 112 : insets.bottom + 40, gap: 18 }}>
         {back ? <Pressable accessibilityRole="button" hitSlop={10} onPress={back}><Text style={ui.link}>‹ Back</Text></Pressable> : null}
         {title ? <View style={ui.header}>
           <View style={{ flex: 1, gap: 2 }}>
@@ -112,7 +112,7 @@ export function Card({ title, children, onPress }: { title?: string; children?: 
 }
 
 export const Section = ({ title, link, onLink }: { title: string; link?: string; onLink?: () => void }) => (
-  <View style={[ui.header, { marginTop: 10, borderTopWidth: 1, borderTopColor: color.line, paddingTop: 12 }]}>
+  <View style={[ui.header, { marginTop: 10, borderTopWidth: 1, borderTopColor: color.line, paddingTop: 14 }]}>
     <Text style={[ui.title, { flex: 1, fontSize: 18, fontFamily: display, fontWeight: "normal" }]}>{title}</Text>
     {link ? <Pressable accessibilityRole="button" hitSlop={10} onPress={onLink}><Text style={ui.link}>{link}</Text></Pressable> : null}
   </View>
@@ -150,7 +150,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
 }
 
 export const Input = (props: TextInputProps) => (
-  <TextInput placeholderTextColor={t("#857A6B")} {...props} style={[ui.input, props.multiline && { minHeight: 80, textAlignVertical: "top" }, props.style]} />
+  <TextInput placeholderTextColor={color.muted} {...props} style={[ui.input, props.multiline && { minHeight: 80, textAlignVertical: "top" }, props.style]} />
 );
 
 /** One line to add something: type and press done, or tap +. */
@@ -217,10 +217,10 @@ export const when = (value: string | Date, allDay = false): string => {
 
 export const ui = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 10 },
-  heading: { color: color.text, fontSize: 30, lineHeight: 36, fontFamily: display },
-  card: { backgroundColor: color.card, borderRadius: 18, padding: 16, gap: 9, borderWidth: 1, borderColor: color.line },
-  title: { color: color.text, fontSize: 15, fontWeight: "700" },
-  label: { color: color.muted, fontSize: 11, letterSpacing: 0.8, fontWeight: "700" },
+  heading: { color: color.text, fontSize: 34, lineHeight: 40, fontFamily: display, letterSpacing: -0.7 },
+  card: { backgroundColor: color.card, borderRadius: 20, padding: 17, gap: 10, borderWidth: 1, borderColor: color.line },
+  title: { color: color.text, fontSize: 16, fontWeight: "700" },
+  label: { color: color.muted, fontSize: 10, letterSpacing: 1.35, fontWeight: "800" },
   text: { color: color.soft, fontSize: 14, lineHeight: 20 },
   muted: { color: color.muted, fontSize: 12, lineHeight: 17 },
   link: { color: color.accent, fontSize: 13, fontWeight: "600" },
@@ -229,16 +229,16 @@ export const ui = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
   item: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomColor: color.line, borderBottomWidth: 1, paddingHorizontal: 2, paddingVertical: 9 },
   itemTitle: { color: color.text, fontSize: 14, fontWeight: "600" },
-  input: { color: color.text, backgroundColor: color.raised, borderColor: color.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, minHeight: 46, fontSize: 14 },
-  button: { minHeight: 44, borderRadius: 14, backgroundColor: color.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  input: { color: color.text, backgroundColor: color.raised, borderColor: color.line, borderWidth: 1, borderRadius: 15, paddingHorizontal: 14, minHeight: 48, fontSize: 14 },
+  button: { minHeight: 46, borderRadius: 16, backgroundColor: color.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   buttonText: { color: color.onAccent, fontWeight: "700", fontSize: 13 },
-  plus: { width: 46, height: 46, borderRadius: 10, backgroundColor: color.accent, alignItems: "center", justifyContent: "center" },
-  chip: { borderWidth: 1, borderColor: t("#524532"), borderRadius: 20, paddingHorizontal: 13, paddingVertical: 9, backgroundColor: color.raised },
-  chipOn: { backgroundColor: t("#4A3A20"), borderColor: color.accent },
+  plus: { width: 48, height: 48, borderRadius: 15, backgroundColor: color.accent, alignItems: "center", justifyContent: "center" },
+  chip: { borderWidth: 1, borderColor: color.line, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: color.raised },
+  chipOn: { backgroundColor: t("#3A302B"), borderColor: color.accent },
   chipText: { color: color.accent, fontSize: 12 },
-  chipTextOn: { color: t("#EFD29C"), fontWeight: "700" },
+  chipTextOn: { color: color.text, fontWeight: "700" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
-  sheet: { backgroundColor: t("#1C1814"), borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 12 },
+  sheet: { backgroundColor: color.card, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, gap: 14, borderTopWidth: 1, borderColor: color.line },
 });
 
 export const PERIODS = [["today", "Today", 1], ["week", "7 days", 7], ["month", "30 days", 30], ["all", "All time", 0]] as const;
