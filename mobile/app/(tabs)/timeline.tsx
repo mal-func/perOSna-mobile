@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 
 import { TimeAxis } from "../../src/components/TimeAxis";
-import { Chip, Screen, useData } from "../../src/components/ui";
+import { Chip, Screen, useData, color } from "../../src/components/ui";
 import { loadTree } from "../../src/db/views";
 
 /** One axis for everything, opening at now. */

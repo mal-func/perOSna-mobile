@@ -94,7 +94,7 @@ export function CoverControls({ nodeId, hasPhoto, act }: { nodeId: string; hasPh
               {COVER_CHOICES.map((item) => (
                 <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={`Use ${item.label} cover`} onPress={() => choosePreset(item.key)} style={{ width: "48%", borderRadius: 14, overflow: "hidden" }}>
                   <Image source={PAINTED[item.key]} style={{ width: "100%", height: 92 }} resizeMode="cover" />
-                  <Text style={{ color: color.text, padding: 7, backgroundColor: color.surface }}>{item.label}</Text>
+                  <Text style={{ color: color.text, padding: 7, backgroundColor: color.raised }}>{item.label}</Text>
                 </Pressable>
               ))}
             </View>
