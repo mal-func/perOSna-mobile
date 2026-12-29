@@ -1587,12 +1587,60 @@ export async function reviewLocalSession(
   });
 }
 
+/** Accounts for time after the fact: a finished session for an item, between two past times. */
+export async function recordPastSession(
+  db: SQLiteDatabase,
+  input: { nodeId: string; mode: "focus" | "background"; startedAt: string; endedAt: string },
+): Promise<string> {
+  const id = uuid();
+  const segmentId = uuid();
+  const timestamp = now();
+  if (!(Date.parse(input.endedAt) > Date.parse(input.startedAt))) throw new Error("The end must be after the start.");
+  if (Date.parse(input.endedAt) > Date.parse(timestamp)) throw new Error("Only time that has passed can be recorded.");
+  await withLocalTransaction(db, async (transaction) => {
+    const node = await transaction.getFirstAsync<{ title: string }>(
+      "SELECT title FROM memory_nodes WHERE id = ? AND status = 'active'", input.nodeId,
+    );
+    if (!node) throw new Error("Tracking requires an active item.");
+    const session = transitionSession(
+      startSession({ id, nodeId: input.nodeId, title: node.title, mode: input.mode, at: input.startedAt, segmentId }),
+      { action: "complete", at: input.endedAt },
+    );
+    await transaction.runAsync(
+      `INSERT INTO tracking_sessions
+        (id, node_id, title, status, started_at, ended_at, revision, created_at, updated_at)
+        VALUES (?, ?, ?, 'completed', ?, ?, 0, ?, ?)`,
+      id, input.nodeId, node.title, session.startedAt, session.endedAt, timestamp, timestamp,
+    );
+    await transaction.runAsync(
+      `INSERT INTO tracking_session_segments
+        (id, session_id, mode, started_at, ended_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)`,
+      segmentId, id, input.mode, session.startedAt, session.endedAt, timestamp,
+    );
+    // The first record of tracked time decides where unaccounted time starts to be counted.
+    await transaction.runAsync(
+      `UPDATE user_tracking_state SET tracking_started_at = ?, revision = revision + 1, updated_at = ?
+        WHERE user_id = 'local-user' AND tracking_started_at IS NULL`,
+      session.startedAt, timestamp,
+    );
+    await appendChange(transaction, {
+      id: uuid(), entityType: "tracking_session", eventEntityType: "session", entityId: id, operation: "create",
+      payload: { ...session, recordedAfterwards: true }, eventType: "session_recorded",
+      occurredAt: timestamp, nodeId: input.nodeId, sessionId: id,
+    });
+  });
+  return id;
+}
+
 export async function correctLocalSession(
   db: SQLiteDatabase,
   sessionId: string,
   reason: string,
   correctedSegments: readonly HistoricalSegmentInput[],
   correctedAt = now(),
+  /** A running or paused session is finished at its corrected end. */
+  finish = false,
 ): Promise<void> {
   const correctionId = uuid();
   await withLocalTransaction(db, async (transaction) => {
@@ -1633,6 +1681,11 @@ export async function correctLocalSession(
         correctedAt,
         membership.id,
       );
+    }
+    if (finish && result.session.status !== "completed") {
+      result.session.status = "completed";
+      result.session.currentStateSince = null;
+      result.session.endedAt = result.correction.segments.at(-1)!.endedAt;
     }
     await transaction.runAsync(
       `UPDATE tracking_sessions

@@ -9,7 +9,7 @@ import { offBy, planActual } from "../db/insights";
 import { allSessions, describeNode as describe, itemTimeline, loadTree, plannedEnd, plannedItems, sessionLastWorkedAt, subtree, type PlannedItem } from "../db/views";
 import { layoutAxis, stack, ticks, windowFor, ZOOMS, type Piece, type Zoom } from "../timeline/axis";
 import { colourOf } from "../colours";
-import { CorrectionSheet } from "./CorrectionSheet";
+import { CorrectionSheet, RecordTimeSheet } from "./CorrectionSheet";
 import { ScheduleSheet } from "./ScheduleSheet";
 import { Unscheduled } from "./Unscheduled";
 import { Button, Chip, color, DateTimeField, Row, Sheet, ui, useData, when } from "./ui";
@@ -37,6 +37,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
   const [chosen, setChosen] = useState<number | "now" | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [correcting, setCorrecting] = useState<TrackingSession | null>(null);
+  const [recording, setRecording] = useState<{ start: number; end: number } | null>(null);
   const [picking, setPicking] = useState(false);
   /** The future time long-pressed, to schedule this item then. */
   const [planAt, setPlanAt] = useState<Date | null>(null);
@@ -152,7 +153,8 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
         </Pressable>;
       })}
       {now >= from && now <= to ? <View pointerEvents="none" style={{ position: "absolute", left: x(now) - 1, top: 16, bottom: 0, width: 2, backgroundColor: color.text }}>
-        <Text style={{ position: "absolute", top: -16, left: -13, color: color.bg, backgroundColor: color.text, fontSize: 9, fontWeight: "800", paddingHorizontal: 3, borderRadius: 3 }}>NOW</Text>
+        {/* A set width: left to the 2px line, the badge collapses into a stray sliver beside it. */}
+        <Text numberOfLines={1} style={{ position: "absolute", top: -16, left: -14, width: 30, textAlign: "center", color: color.bg, backgroundColor: color.text, fontSize: 9, fontWeight: "800", borderRadius: 3 }}>NOW</Text>
       </View> : null}
     </View>
   );
@@ -192,7 +194,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
               <Text key={item.corrected_at} style={ui.muted}>Corrected {when(item.corrected_at)}: {item.reason}</Text>)
             : <Text style={ui.muted}>Source: recorded by the timer, not edited.</Text>}
           {detail.session.nodeId && !describe(tree, detail.session.nodeId, "").removed ? <Button label="Open" onPress={() => { const id = detail.session.nodeId!; setDetail(null); router.push(`/node/${id}`); }} /> : null}
-          <Button subtle label="Edit history" onPress={() => { setCorrecting(detail.session); setDetail(null); }} />
+          <Button subtle label="Edit times" onPress={() => { setCorrecting(detail.session); setDetail(null); }} />
         </> : detail?.kind === "plan" ? <>
           <Text style={ui.text}>{detail.item.deadline ? "Deadline " : "Planned for "}{when(detail.item.at, detail.item.allDay)}{detail.item.end ? ` to ${when(detail.item.end, detail.item.allDay)}` : ""}{detail.item.repeats ? " · repeats" : ""} · {detail.item.status}</Text>
           {(() => {
@@ -204,7 +206,8 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
           <Button label="Open" onPress={() => { const id = detail.item.nodeId; setDetail(null); router.push(`/node/${id}`); }} />
         </> : detail?.kind === "gap" ? <>
           <Text style={ui.text}>{when(new Date(detail.start))} to {when(new Date(detail.end))} · {length(detail.end - detail.start)}</Text>
-          <Text style={ui.muted}>Nothing was running. To account for it, edit the history of the session next to it.</Text>
+          <Text style={ui.muted}>Nothing was running. Record what you were doing, or tap the session beside it and move its start or end.</Text>
+          <Button label="Record this time" onPress={() => { setRecording({ start: detail.start, end: detail.end }); setDetail(null); }} />
         </> : null}
       </Sheet>
       <Sheet visible={picking} title="Go to date" onClose={() => setPicking(false)}>
@@ -212,6 +215,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
       </Sheet>
       {planAt && nodeId ? <ScheduleSheet visible nodeId={nodeId} title={tree.get(nodeId)!.title} initialStart={planAt}
         onClose={() => setPlanAt(null)} onSaved={() => void reload()} /> : null}
+      <RecordTimeSheet gap={recording} onClose={() => setRecording(null)} onSaved={() => void reload()} />
       <CorrectionSheet session={correcting} onClose={() => setCorrecting(null)} onSaved={() => void reload()} />
     </View>
   );

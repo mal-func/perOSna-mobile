@@ -110,7 +110,7 @@ export function DayHistory({ nodeId }: { nodeId: string }) {
         <Text style={ui.itemTitle}>{(chosen.nodeId && tree.get(chosen.nodeId)?.title) || session.title}</Text>
         <Text style={ui.text}>{when(new Date(chosen.start))} to {clock(chosen.end)} · {length((chosen.end - chosen.start) / 1000)}</Text>
         <Text style={ui.muted}>{chosen.mode === "focus" ? "In focus" : "In background"}{session.endedAt ? "" : " · still open"}</Text>
-        <View style={ui.row}><Chip label="Edit history" onPress={() => setCorrecting(session)} /></View>
+        <View style={ui.row}><Chip label="Edit times" onPress={() => setCorrecting(session)} /></View>
       </Appear>
       <CorrectionSheet session={correcting} onClose={() => setCorrecting(null)} onSaved={() => void reload()} />
     </View>
