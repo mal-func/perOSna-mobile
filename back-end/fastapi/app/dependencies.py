@@ -11,7 +11,8 @@ def safe_user(user: User) -> dict:
     permissions = sorted({permission.key for role in user.roles for permission in role.permissions})
     return {"id": user.id, "email": user.email, "name": user.name, "roles": roles, "permissions": permissions}
 async def get_current_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
-    token = request.cookies.get("access_token")
+    authorization = request.headers.get("authorization", "")
+    token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else request.cookies.get("access_token")
     if not token: raise HTTPException(401, detail=("UNAUTHORIZED", "Authentication is required."))
     try: subject = verify_access_token(token).get("sub")
     except InvalidTokenError: raise HTTPException(401, detail=("UNAUTHORIZED", "Your session is invalid or has expired.")) from None

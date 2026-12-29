@@ -1,0 +1,120 @@
+# PerOSna Mobile
+
+Offline-first Android client built with Expo, React Native and on-device SQLite.
+
+## Current status
+
+Working branch: `mobile/offline-first`. The phone's SQLite database is the source of truth. The core app does not require an account, backend, or network connection.
+
+The mobile CI workflow verifies shared domain logic, mobile TypeScript, SQLite migrations and repository behaviour, the offline architecture boundary, Expo compatibility, Android project generation/build, and basic airplane-mode emulator flows. It does not replace physical-device acceptance testing.
+
+The emulator flows cover hierarchy creation, tracking, capture, items, people, resource use, sleep start and end, and opening the opening-balance form. They do not exercise the graph, scoped search, connections, the item menu, reports, restoring deleted items, usual times, the light theme or animations. Check the latest run under **Actions** for the current result.
+
+## Install the test APK on a phone
+
+1. On GitHub, open **Actions → Mobile checks** and pick the newest green run for `mobile/offline-first`.
+2. Under **Artifacts**, download `perosna-android-test-arm64-x86_64` and unzip it.
+3. Open the APK on the phone and allow installing from that source.
+
+It is a test build, signed with the Android template's debug key unless you set your own. To sign with your own key, add the repository secrets `PEROSNA_KEYSTORE_BASE64`, `PEROSNA_KEYSTORE_PASSWORD`, `PEROSNA_KEY_ALIAS` and `PEROSNA_KEY_PASSWORD`. Android will not install a build over one signed with a different key: you would have to uninstall first, which deletes the app's data, so export a backup before changing keys.
+
+## Run locally
+
+From the repository root:
+
+```bash
+npm install
+npm run mobile:start
+```
+
+For Android:
+
+```bash
+npm run mobile:android
+```
+
+## Product structure
+
+The primary hierarchy is exactly three levels:
+
+1. **Life area**
+2. **Activity**
+3. **Action**
+
+Notes, ideas and captured material are supporting records attached beneath an action; they are not additional hierarchy levels or alternative names for the three primary levels.
+
+- **Home:** running and paused sessions first, a sleep control, next steps for open actions, today on the time axis, a "Jump back into" picture feed with its choices inline (recent, a life area, most or least active), then plans, recent work and life-area summaries.
+- **Explore:** a grid of picture tiles, one per life area, with its time and activity count; search; and a pan-and-zoom network map of life areas, activities, actions and their links. Tapping a dot narrows the map to that item and what it contains, keeping linked items outside it; **Whole map** goes back. New installs start with Research, Career, Health, Personal, Music, Fitness and Finance; these are ordinary editable/deletable life areas.
+- **Item pages:** a life area opens with its picture, a jump-back-in feed and a sideways row of activity cards; an activity with where it stands and a row of action cards; an action with a summary, Start / Track planning (background) / Done, checkpoints, where you left off and notes. Each has Connections (add, open, remove), search inside the item, and at the bottom the days it was worked on. Schedule, items, people, resources, measurements, plan versus actual, usual times and the change log are on **More details**. Edit, move, colour and picture, archive and delete are in the **⋮** menu.
+- **Colours:** each activity gets a steady colour from a fixed set (repeats happen), which its actions inherit on cards, the timeline and the map. It can be changed, and an activity can have its own picture.
+- **Sleep:** **Start sleep** on Home starts an ordinary background session on an action called Sleep (created under Health if there is none); **End sleep** completes it, and its times can be corrected afterwards. Nothing is detected automatically. Renaming the action makes the next sleep create a new one.
+- **Timeline:** one horizontal axis opening at NOW. Focus is the prominent lane; background fills the lane quietly when nothing is in Focus and sits under it otherwise; unaccounted time fills gaps. Unscheduled actions are listed below with filters and a Schedule button.
+- **Resources:** finite balances from an append-only ledger (Money first). **Set an opening balance** opens a form; if entries already exist you choose whether the amount is what you had before them or what you have now (the latter adds a correction, and changes no row), a tappable ring chart of time or any resource by life area (with idle time), and manually recorded Metrics.
+- **Items:** books, instruments, apps and so on, created from an action and reused by others under one ID. No Library tab.
+- **Calendar:** scheduled actions, date/time blocks, periods, deadlines and recurring occurrences.
+- **Reports:** any range of dates, with time per life area and day, completed actions, resource use and schedule adherence. Reached from Resources or Settings.
+- **Settings / History / Backup:** secondary screens reached from Home. Settings offers a dark or light theme, applied on the next launch.
+
+Deleting a life area or activity removes its full primary subtree from active views; deleting an action removes that action. Historical sessions, resource entries, corrections and audit records are preserved. Future schedules, recurrence and reminders are cancelled. Deleted items can be restored from the bottom of Explore, together with what was deleted with them; cancelled plans and reminders stay cancelled. A parent that is also deleted must be restored first.
+
+People are attached to Actions (not a hierarchy level or destination). Each has a unique ID; the same record is reused across Actions, which relates those Actions and their Activities. A person can carry a note. Related-item suggestions are derived from shared people and shared non-time, non-money resource use; conceptual graph links remain explicit.
+
+Quick capture can create an action, note, idea or resource-use entry. It files records into the three-level hierarchy using reusable placeholders. A global capture is placed under Uncategorised → Untitled activity → Untitled action; capture inside a life area or activity reuses that context and fills only the missing levels.
+
+## SRS documents
+
+- [Owner feedback on visual design and interaction, 2026-12-26](../docs/reference/perosna-mobile-feedback-2026-12-26.md) — the latest decisions.
+- [Original PerOSna web-app SRS v3.0](../docs/reference/perosna-webapp-srs-v3.md) — preserved source document.
+- [Mobile/web SRS alignment](../docs/architecture/mobile-web-srd-alignment.md) — what was changed on request, what is aligned, and what remains different.
+- [Mobile offline acceptance SRS](../docs/architecture/mobile-offline-srs.md) — offline implementation and release requirements.
+
+The mobile SRS additionally specifies one-time starter categories and deletion/history semantics. The original web SRS includes a conceptual DELETE node endpoint but does not define cascading deletion or how historical time should be attributed after deletion.
+
+The web-app SRS remains the comparison baseline. The mobile app intentionally differs where the owner requested a simpler three-level hierarchy, no Inbox, and resource reporting with idle time. Online authentication and synchronization are excluded from the mobile release comparison.
+
+## Local data and architecture
+
+All core records are stored locally in SQLite. Screens read from local repositories and shared TypeScript domain logic; local operations do not depend on network requests. Sign-in and sync adapters are dormant future integration points.
+
+Local mutations and their domain-event/change-log records are written transactionally. Stable UUIDs and append-only history preserve a path to later synchronization without making a server authoritative for single-device use.
+
+Backups use PBKDF2-SHA256 key derivation and XChaCha20-Poly1305 authenticated encryption. Export reads a consistent SQLite snapshot. The passphrase is not stored. Restore is a non-destructive merge: existing records are not overwritten. Native notification identifiers are device-specific and are not reactivated by restoring a backup.
+
+## Verification commands
+
+From the repository root:
+
+```bash
+npm run domain:typecheck
+npm run domain:test
+npm run mobile:typecheck
+npm run mobile:test
+python mobile/scripts/verify_schema.py
+python mobile/scripts/verify_offline_boundary.py
+cd mobile && npx expo install --check && npx expo-doctor
+```
+
+GitHub Actions additionally generates the native Android project, assembles a standalone test APK and runs the airplane-mode emulator flows. The APK is a test artifact, not a production release.
+
+## Remaining release gates
+
+- [ ] Physical Android validation: cold start, offline use, backgrounding, force-stop, relaunch and device restart.
+- [ ] Notification validation: granted/denied/re-enabled permissions, delivery, Start/Snooze/Dismiss actions and reboot rescheduling.
+- [ ] Backup/restore on a real device: export/share, document picker, wrong passphrase, tampered file, fresh-install restore, merge restore and interrupted recovery.
+- [ ] Upgrade validation from supported older SQLite schemas on Android.
+- [ ] Native acceptance for concurrent sessions through process death, historical corrections, invalid hierarchy operations, recurrence/timezone boundaries, search and contextual resumption.
+- [ ] Signed production APK/AAB using a protected release keystore; verify clean install and upgrade.
+- [ ] Phone usability pass for keyboard avoidance, capture, navigation, timelines and large data sets.
+
+## Future synchronization boundary
+
+Sync is intentionally out of scope for the offline milestone and is not considered complete. Before enabling it, cover nodes, relationships, tracking sessions/segments/corrections, schedules, recurrence, reminders, resources, attachments and history; apply remote operations transactionally and idempotently; and preserve ordered tracking/correction history. Local reads and writes must remain usable if a server is unavailable.
+
+## Making and checking a backup
+
+1. Open **Backup & restore** and enter a passphrase of at least 12 characters twice.
+2. Tap **Create and share backup file** and save it outside app storage.
+3. Tap **Choose backup file**, select the saved file, then **Verify file without restoring**.
+4. Keep the passphrase somewhere separate. It cannot be recovered.
+
+Restore merges records; existing device records win. A fresh install is required for an exact copy of the backup contents.

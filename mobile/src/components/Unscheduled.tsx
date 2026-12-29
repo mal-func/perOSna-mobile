@@ -1,0 +1,45 @@
+import { useState } from "react";
+import { Text, View } from "react-native";
+import { useRouter } from "expo-router";
+
+import { childrenOf, pathLabel, subtree, type TimelineCard, type Tree } from "../db/views";
+import { ScheduleSheet } from "./ScheduleSheet";
+import { Chip, Input, Row, ui, when } from "./ui";
+
+/** Open actions with no time yet, under the axis, each one tap from being scheduled. */
+export function Unscheduled({ tree, cards, onSaved }: { tree: Tree; cards: TimelineCard[]; onSaved: () => void }) {
+  const router = useRouter();
+  const [area, setArea] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [newest, setNewest] = useState(false);
+  const [all, setAll] = useState(false);
+  const [planning, setPlanning] = useState<{ id: string; title: string } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const scope = area ? subtree(tree, area) : null;
+  const term = query.trim().toLocaleLowerCase();
+  const found = cards.filter((card) => (!scope || scope.has(card.nodeId)) && card.title.toLocaleLowerCase().includes(term));
+  const ordered = newest ? [...found].reverse() : found;
+  const areas = childrenOf(tree, null, "life_area").filter((item) => cards.some((card) => subtree(tree, item.id).has(card.nodeId)));
+  return (
+    <View style={[ui.card, { gap: 9 }]}>
+      <Text style={ui.title}>Not yet scheduled · {cards.length}</Text>
+      {cards.length ? <>
+        <View style={ui.row}>
+          <Chip label="All areas" selected={!area} onPress={() => setArea(null)} />
+          {areas.map((item) => <Chip key={item.id} label={item.title} selected={area === item.id} onPress={() => setArea(item.id)} />)}
+          <Chip label={newest ? "Newest first" : "Oldest first"} onPress={() => setNewest(!newest)} />
+        </View>
+        <Input value={query} onChangeText={setQuery} placeholder="Find a task" />
+      </> : <Text style={ui.muted}>Every open task has a time.</Text>}
+      {message ? <Text style={ui.success}>{message}</Text> : null}
+      {ordered.slice(0, all ? undefined : 6).map((card) => <Row key={card.key} title={card.title}
+        meta={[pathLabel(tree, card.nodeId), `added ${when(tree.get(card.nodeId)!.createdAt, true)}`].filter(Boolean).join(" · ")}
+        onPress={() => router.push(`/node/${card.nodeId}`)}
+        right={<Chip label="Schedule" onPress={() => setPlanning({ id: card.nodeId, title: card.title })} />} />)}
+      {cards.length && !ordered.length ? <Text style={ui.muted}>No task matches.</Text> : null}
+      {ordered.length > 6 ? <Chip label={all ? "Show fewer" : `Show all ${ordered.length}`} onPress={() => setAll(!all)} /> : null}
+      {planning ? <ScheduleSheet visible nodeId={planning.id} title={planning.title} onClose={() => setPlanning(null)}
+        onSaved={(text) => { setMessage(text); onSaved(); }} /> : null}
+    </View>
+  );
+}

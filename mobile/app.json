@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "PerOSna",
+    "slug": "perosna",
+    "scheme": "perosna",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-notifications",
+      "expo-secure-store",
+      "expo-document-picker",
+      "expo-file-system",
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false,
+          "microphonePermission": false,
+          "photosPermission": "PerOSna uses a photo you choose as a life area's picture. It stays on this phone."
+        }
+      ],
+      "./plugins/withReleaseSigning"
+    ],
+    "android": {
+      "package": "com.malfun.perosna",
+      "softwareKeyboardLayoutMode": "resize"
+    },
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
