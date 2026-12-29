@@ -16,7 +16,7 @@ export default function TimelineScreen() {
     .filter((node) => node.status === "active" && (node.type === "life_area" || node.type === "activity")), [db]);
 
   return (
-    <Screen title="Timeline">
+    <Screen title="Timeline" eyebrow="TIME, IN CONTEXT" accent={color.blue} subtitle="See where your time went, what overlapped and what is coming next.">
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         <Chip label="Calendar" onPress={() => router.push("/(tabs)/calendar")} />
         <Chip label="History log" onPress={() => router.push("/(tabs)/history")} />

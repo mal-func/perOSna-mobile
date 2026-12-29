@@ -38,7 +38,7 @@ export default function ResourcesScreen() {
       metrics: await listMetrics(db), items: (await listItems(db)).length,
     };
   }, [db, period]);
-  if (!data) return <Screen title="Resources"><Text style={ui.muted}>{error ?? "Loading…"}</Text></Screen>;
+  if (!data) return <Screen title="Resources" eyebrow="WHAT YOU HAVE" accent={color.accent} subtitle="Time, money and the measurements you choose to keep."><Text style={ui.muted}>{error ?? "Loading…"}</Text></Screen>;
 
   const { since, transactions, observations, types, report, metrics, tree, inside } = data;
   const time = (seconds: number) => formatAmount(undefined, TIME, seconds);
