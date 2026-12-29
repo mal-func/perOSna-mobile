@@ -25,7 +25,6 @@ appId: com.malfun.perosna
 - tapOn: "New note"
 - inputText: "Temporary note"
 - pressKey: ENTER
-- hideKeyboard
 - scrollUntilVisible:
     element: "Temporary note"
 - tapOn: "Temporary note"

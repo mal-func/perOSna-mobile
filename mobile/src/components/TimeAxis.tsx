@@ -9,6 +9,7 @@ import { offBy, planActual } from "../db/insights";
 import { allSessions, describeNode as describe, itemTimeline, loadTree, plannedEnd, plannedItems, sessionLastWorkedAt, subtree, type PlannedItem } from "../db/views";
 import { layoutAxis, stack, ticks, windowFor, ZOOMS, type Piece, type Zoom } from "../timeline/axis";
 import { colourOf } from "../colours";
+import { pressed } from "./motion";
 import { CorrectionSheet, RecordTimeSheet } from "./CorrectionSheet";
 import { ScheduleSheet } from "./ScheduleSheet";
 import { Unscheduled } from "./Unscheduled";
@@ -162,15 +163,20 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
   return (
     <View style={{ gap: 8 }}>
       {compact ? null : <>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {/* Where in time, then how much of it. */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Earlier" onPress={() => setChosen(anchor - ZOOMS[zoom].past)} style={pressed(ui.chip)}><Text style={ui.link}>‹</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Go to date" onPress={() => setPicking(true)} style={pressed({ flex: 1, alignItems: "center", paddingVertical: 8 })}>
+            <Text style={[ui.title, { fontSize: 14 }]}>{new Date(anchor).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })} ▾</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Later" onPress={() => setChosen(anchor + ZOOMS[zoom].future)} style={pressed(ui.chip)}><Text style={ui.link}>›</Text></Pressable>
           <Chip label="Now" onPress={goNow} />
-          <Chip label="Go to date" onPress={() => setPicking(true)} />
-          {(Object.keys(ZOOMS) as Zoom[]).map((key) => <Chip key={key} label={ZOOMS[key].label} selected={zoom === key} onPress={() => setZoom(key)} />)}
-        </ScrollView>
-        <View style={ui.row}>
-          <Chip label="‹ Earlier" onPress={() => setChosen(anchor - ZOOMS[zoom].past)} />
-          <Text style={[ui.muted, { flex: 1, textAlign: "center" }]}>{new Date(anchor).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</Text>
-          <Chip label="Later ›" onPress={() => setChosen(anchor + ZOOMS[zoom].future)} />
+        </View>
+        <View style={{ flexDirection: "row", backgroundColor: color.card, borderRadius: 10, padding: 3 }}>
+          {(Object.keys(ZOOMS) as Zoom[]).map((key) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: zoom === key }}
+            onPress={() => setZoom(key)} style={{ flex: 1, alignItems: "center", paddingVertical: 7, borderRadius: 8, backgroundColor: zoom === key ? color.raised : "transparent" }}>
+            <Text style={{ color: zoom === key ? color.accent : color.muted, fontSize: 12, fontWeight: "600" }}>{ZOOMS[key].label}</Text>
+          </Pressable>)}
         </View>
       </>}
       <ScrollView key={`${zoom}:${chosen}`} ref={scroller} horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false}

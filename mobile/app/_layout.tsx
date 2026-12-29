@@ -6,6 +6,7 @@ import { useFonts } from "expo-font";
 import { Fraunces_600SemiBold } from "@expo-google-fonts/fraunces/600SemiBold";
 import { isLight, t } from "../src/theme";
 import * as Notifications from "expo-notifications";
+import { TabFrame } from "../src/components/TabBar";
 import { initializeDatabase } from "../src/db/initialize";
 import { markReminderOpened, reconcileScheduledReminders, snoozeReminder } from "../src/notifications";
 import { startPlannedAction } from "../src/notificationActions";
@@ -85,7 +86,9 @@ export default function RootLayout() {
     <SQLiteProvider databaseName="perosna.db" onInit={initializeLocalApp}>
       <NotificationNavigation />
       <StatusBar barStyle={isLight ? "dark-content" : "light-content"} />
-      <Stack screenOptions={{ headerShown: false, animation: "fade_from_bottom", contentStyle: { backgroundColor: t("#15120F") } }} />
+      <TabFrame>
+        <Stack screenOptions={{ headerShown: false, animation: "fade_from_bottom", contentStyle: { backgroundColor: t("#15120F") } }} />
+      </TabFrame>
     </SQLiteProvider>
   );
 }

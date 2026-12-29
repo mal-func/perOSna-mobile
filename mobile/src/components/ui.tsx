@@ -7,6 +7,7 @@ import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 
 import { Appear, glide, pressed, Rise } from "./motion";
+import { useSystemBottom } from "./TabBar";
 
 /** Display face for headings; controls and dense text stay in the system sans. */
 export const display = "PerosnaDisplay";
@@ -59,13 +60,13 @@ export function useData<T>(load: () => Promise<T>, deps: readonly unknown[]) {
 }
 
 /** A scrolling page that stays above the keyboard and clear of system bars. */
-export function Screen({ title, eyebrow, accent = color.accent, subtitle, back, right, children, floating }: {
-  title?: string; eyebrow?: string; accent?: string; subtitle?: string; back?: () => void; right?: ReactNode; children: ReactNode; floating?: ReactNode;
+export function Screen({ title, eyebrow, accent = color.accent, subtitle, back, right, children, floating, still }: {
+  title?: string; eyebrow?: string; accent?: string; subtitle?: string; back?: () => void; right?: ReactNode; children: ReactNode; floating?: ReactNode; /** Holds the page still while something inside is dragged. */ still?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: color.bg }}>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 18, paddingTop: insets.top + 14, paddingBottom: floating ? 96 : insets.bottom + 32, gap: 12 }}>
+      <ScrollView scrollEnabled={!still} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 18, paddingTop: insets.top + 14, paddingBottom: floating ? 96 : insets.bottom + 32, gap: 12 }}>
         {back ? <Pressable accessibilityRole="button" hitSlop={10} onPress={back}><Text style={ui.link}>‹ Back</Text></Pressable> : null}
         {title ? <View style={ui.header}>
           <View style={{ flex: 1, gap: 2 }}>
@@ -86,12 +87,12 @@ export function Screen({ title, eyebrow, accent = color.accent, subtitle, back, 
 
 /** `fixed` leaves scrolling to the content, for long lists that scroll on their own. */
 export function Sheet({ visible, title, onClose, fixed, children }: { visible: boolean; title: string; onClose: () => void; fixed?: boolean; children: ReactNode }) {
-  const insets = useSafeAreaInsets();
+  const bottom = useSystemBottom();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={ui.backdrop}>
         <Pressable style={{ flex: 1 }} accessibilityLabel="Close" onPress={onClose} />
-        <Rise style={[ui.sheet, { paddingBottom: insets.bottom + 14, maxHeight: "85%" }]}>
+        <Rise style={[ui.sheet, { paddingBottom: bottom + 14, maxHeight: "85%" }]}>
           <View style={ui.header}>
             <Text style={[ui.title, { flex: 1, fontSize: 17 }]}>{title}</Text>
             <Pressable accessibilityRole="button" hitSlop={12} onPress={onClose}><Text style={ui.link}>Close</Text></Pressable>

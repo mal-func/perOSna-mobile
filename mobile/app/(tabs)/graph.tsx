@@ -1,307 +1,144 @@
-import { t } from "../../src/theme";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, KeyboardAvoidingView } from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { createRelationship, deleteRelationship, updateRelationship, listNodeRelationships, type LocalRelationship } from "../../src/db/repository";
 
 import { NeighbourTree } from "../../src/components/NeighbourTree";
 import { NetworkMap } from "../../src/components/NetworkMap";
 import { NodePicker } from "../../src/components/NodePicker";
-import { RELATION_TYPES } from "../../src/relationships";
-import { Button, Chip, Row } from "../../src/components/ui";
+import { Button, Chip, Collapsible, color, Row, Screen, Section, Sheet, ui } from "../../src/components/ui";
+import { createRelationship, deleteRelationship, listNodeRelationships, updateRelationship, type LocalRelationship } from "../../src/db/repository";
 import { containedWith, loadTree, sharedRelations, type Related } from "../../src/db/views";
+import { RELATION_TYPES } from "../../src/relationships";
 
-type NodeItem = { id: string; title: string; node_type: string; description: string | null };
+type NodeItem = { id: string; title: string; node_type: string };
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
+type Dialog = { kind: "root" } | { kind: "add"; targetId: string | null; type: string; picking: boolean }
+  | { kind: "edit"; link: LocalRelationship; type: string } | { kind: "filter" } | null;
 
+const Types = ({ value, onChange }: { value: string; onChange: (type: string) => void }) =>
+  <View style={ui.row}>{RELATION_TYPES.map((type) => <Chip key={type} label={type} selected={value === type} onPress={() => onChange(type)} />)}</View>;
+
+/** One item and what it is linked to. The map is for looking around; the list is for changing links. */
 export default function GraphScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const { rootId: routeRootId } = useLocalSearchParams<{ rootId?: string }>();
   const [nodes, setNodes] = useState<NodeItem[]>([]);
   const [rootId, setRootId] = useState<string | null>(null);
-  const [relationships, setRelationships] = useState<LocalRelationship[]>([]);
-  const [targetId, setTargetId] = useState<string | null>(null);
-  const [editingRelationshipId, setEditingRelationshipId] = useState<string | null>(null);
-  const [editingRelationshipType, setEditingRelationshipType] = useState("related to");
-  const [relationshipType, setRelationshipType] = useState("related to");
-  const [relationshipFilter, setRelationshipFilter] = useState<string | null>(null);
-  const [held, setHeld] = useState(false);
+  const [links, setLinks] = useState<LocalRelationship[]>([]);
+  const [derived, setDerived] = useState<Related[]>([]);
+  const [parentId, setParentId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<Dialog>(null);
   /** Off shows the whole map; choosing something narrows it to that part. */
   const [scoped, setScoped] = useState(false);
-  const [parentId, setParentId] = useState<string | null>(null);
-  useEffect(() => {
-    if (!rootId) return setParentId(null);
-    void db.getFirstAsync<{ parent_id: string }>("SELECT parent_id FROM memory_hierarchy_edges WHERE child_id = ?", rootId)
-      .then((row) => setParentId(row?.parent_id ?? null)).catch(() => setParentId(null));
-  }, [db, rootId]);
-  const [selectingRoot, setSelectingRoot] = useState(false);
-  const [selectingTarget, setSelectingTarget] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [held, setHeld] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const root = nodes.find((node) => node.id === rootId) ?? null;
-  const [derived, setDerived] = useState<Related[]>([]);
+
+  const refresh = useCallback(async () => {
+    const all = await db.getAllAsync<NodeItem>(
+      "SELECT id, title, node_type FROM memory_nodes WHERE status = 'active' ORDER BY title COLLATE NOCASE");
+    setNodes(all);
+    const id = rootId ?? all[0]?.id ?? null;
+    if (id !== rootId) setRootId(id);
+    setLinks(id ? await listNodeRelationships(db, id) : []);
+  }, [db, rootId]);
+  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+
+  const openNode = (id: string) => { setRootId(id); setScoped(true); setFilter(null); setError(null); setDialog(null); };
+  useEffect(() => { if (typeof routeRootId === "string") openNode(routeRootId); }, [routeRootId]);
+
   useEffect(() => {
-    if (!rootId) return setDerived([]);
+    if (!rootId) return;
     void loadTree(db).then(async (tree) => {
-      const inside = tree.get(rootId)?.parentId ? tree.get(tree.get(rootId)!.parentId!)!.title : "";
+      const parent = tree.get(rootId)?.parentId ?? null;
+      setParentId(parent);
+      const inside = parent ? tree.get(parent)!.title : "";
       setDerived([
         ...await sharedRelations(db, tree, rootId),
         ...containedWith(tree, rootId).map((node) => ({ id: node.id, title: node.title, reason: `also in ${inside}` })),
       ].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index));
     }).catch(() => setDerived([]));
-  }, [db, rootId, relationships]);
-  const target = nodes.find((node) => node.id === targetId) ?? null;
-  const crossLinks = relationships.filter((item) =>
-    !["contains", "part of"].includes(item.relationshipType.toLocaleLowerCase()),
-  );
-  const visibleRelationships = relationshipFilter
-    ? crossLinks.filter((item) => item.relationshipType === relationshipFilter)
-    : crossLinks;
+  }, [db, rootId, links]);
+
+  const change = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+      setError(null);
+      setDialog(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save that connection.");
+    }
+  };
+
+  const root = nodes.find((node) => node.id === rootId) ?? null;
   const options = nodes.map((node) => ({ id: node.id, title: node.title, meta: titleCase(node.node_type) }));
-
-  const refresh = useCallback(async () => {
-    const all = await db.getAllAsync<NodeItem>(
-      "SELECT id, title, node_type, description FROM memory_nodes WHERE status = 'active' ORDER BY title COLLATE NOCASE",
-    );
-    setNodes(all);
-    if (!rootId && all.length) setRootId(all[0].id);
-    if (rootId) setRelationships(await listNodeRelationships(db, rootId));
-  }, [db, rootId]);
-  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
-
-  const openNode = async (id: string) => {
-    setRootId(id);
-    setScoped(true);
-    setSelectingRoot(false);
-    setTargetId(null);
-    setRelationships(await listNodeRelationships(db, id));
-  };
-  useEffect(() => {
-    if (typeof routeRootId === "string" && routeRootId !== rootId) {
-      void openNode(routeRootId);
-    }
-  }, [routeRootId]);
-
-  const addLink = async () => {
-    try {
-      if (!root || !target) throw new Error("Choose a target node.");
-      await createRelationship(db, { sourceId: root.id, targetId: target.id, relationshipType });
-      setMessage("Relationship created.");
-      setError(null);
-      setTargetId(null);
-      setSelectingTarget(false);
-      setRelationships(await listNodeRelationships(db, root.id));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not create relationship.");
-    }
-  };
-  const saveRelationshipEdit = async () => {
-    if (!editingRelationshipId) return;
-    try {
-      await updateRelationship(db, editingRelationshipId, editingRelationshipType);
-      setMessage("Relationship updated. The previous type remains in local change history.");
-      setError(null);
-      setEditingRelationshipId(null);
-      if (rootId) setRelationships(await listNodeRelationships(db, rootId));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not update relationship.");
-    }
-  };
-
-  const beginRelationshipEdit = (item: LocalRelationship) => {
-    setEditingRelationshipId(item.id);
-    setEditingRelationshipType(item.relationshipType);
-    setError(null);
-    setMessage(null);
-  };
-
-  const removeLink = async (item: LocalRelationship) => {
-    try {
-      await deleteRelationship(db, item.id);
-      setRelationships(await listNodeRelationships(db, rootId!));
-      setMessage("Relationship removed. Its deletion is recorded in the change history.");
-      setError(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not remove relationship.");
-    }
-  };
-
-  const outgoing = visibleRelationships.filter((item) => item.direction === "outgoing");
-  const incoming = visibleRelationships.filter((item) => item.direction === "incoming");
+  const added = links.filter((item) => !["contains", "part of"].includes(item.relationshipType.toLocaleLowerCase()));
+  const types = [...new Set(added.map((item) => item.relationshipType))];
+  const visible = filter ? added.filter((item) => item.relationshipType === filter) : added;
+  const close = () => { setDialog(null); setError(null); };
+  const problem = error ? <Text style={ui.error}>{error}</Text> : null;
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-    <ScrollView scrollEnabled={!held} style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-      <Text style={styles.eyebrow}>EXPLORE</Text>
-      <Text style={styles.heading}>Connections</Text>
-      <Text style={styles.description}>Links you add, plus those that follow from where items sit and what they share.</Text>
-      <Pressable onPress={() => setSelectingRoot(true)} style={styles.rootPicker}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.rootLabel}>FOCUS NODE</Text>
-          <Text style={styles.rootTitle}>{root?.title ?? "Select a node"}</Text>
-          {root ? <Text style={styles.rootMeta}>{titleCase(root.node_type)}</Text> : null}
-        </View>
-        <Text style={styles.rootAction}>Change</Text>
-      </Pressable>
-      <NodePicker visible={selectingRoot} title="Focus on…" options={options} onPick={(id) => void openNode(id)} onClose={() => setSelectingRoot(false)} />
+    <Screen title="Connections" eyebrow="EXPLORE" still={held}>
+      {root ? <Row title={root.title} meta={`${titleCase(root.node_type)} · tap to choose another`} onPress={() => setDialog({ kind: "root" })} />
+        : <Text style={ui.muted}>Create a life area in Explore first.</Text>}
+      <View style={ui.row}>
+        {root ? <Chip label="Open its page" onPress={() => router.push(`/node/${root.id}`)} /> : null}
+        {scoped && parentId ? <Chip label={`‹ ${nodes.find((node) => node.id === parentId)?.title ?? "Up a level"}`} onPress={() => openNode(parentId)} /> : null}
+        {scoped ? <Chip label="Whole map" onPress={() => setScoped(false)} /> : null}
+      </View>
+      <NetworkMap scoped={scoped} selected={rootId} onSelect={openNode} refreshKey={links} onTouch={setHeld} />
 
-      {scoped ? <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-        <Chip label="Whole map" onPress={() => setScoped(false)} />
-        {parentId ? <Chip label={`‹ ${nodes.find((node) => node.id === parentId)?.title ?? "Up a level"}`} onPress={() => void openNode(parentId)} /> : null}
-      </View> : null}
-      <NetworkMap scoped={scoped} selected={rootId} onSelect={(id) => void openNode(id)} refreshKey={relationships} onTouch={setHeld} />
+      {root ? <>
+        <Section title="Connections" link={types.length > 1 || filter ? (filter ? `Showing: ${filter}` : "Filter") : undefined} onLink={() => setDialog({ kind: "filter" })} />
+        {visible.map((item) => <Row key={item.id} title={item.relatedNodeTitle} meta={`${item.direction === "outgoing" ? "→" : "←"} ${item.relationshipType} · ${titleCase(item.relatedNodeType)}`}
+          onPress={() => openNode(item.relatedNodeId)}
+          right={<Pressable accessibilityRole="button" accessibilityLabel={`Edit connection to ${item.relatedNodeTitle}`} hitSlop={12}
+            onPress={() => setDialog({ kind: "edit", link: item, type: item.relationshipType })}><Text style={ui.link}>Edit</Text></Pressable>} />)}
+        {!visible.length ? <Text style={ui.muted}>No connections added yet.</Text> : null}
+        <Button label="Add a connection" onPress={() => setDialog({ kind: "add", targetId: null, type: "related to", picking: false })} />
+        {derived.length ? <Collapsible title={`Related automatically (${derived.length})`}>
+          {derived.map((item) => <Row key={item.id} title={item.title} meta={item.reason} onPress={() => openNode(item.id)} />)}
+        </Collapsible> : null}
+        <Collapsible title="Explore further out">
+          <NeighbourTree key={root.id} nodeId={root.id} refreshKey={links} onFocus={openNode} />
+        </Collapsible>
+      </> : null}
 
-      {root ? <View style={styles.rootCard}>
-        <Text style={styles.rootBadge}>CHOSEN</Text>
-        <Text style={styles.nodeTitle}>{root.title}</Text>
-        {root.description ? <Text style={styles.nodeDescription}>{root.description}</Text> : null}
-        <Text style={styles.nodeType}>{titleCase(root.node_type)}</Text>
-        <Button label="Open" onPress={() => router.push(`/node/${root.id}`)} />
-      </View> : <Text style={styles.empty}>Create a life area in Explore first.</Text>}
-
-      {derived.length ? <View style={styles.panel}>
-        <Text style={styles.sectionTitle}>Related automatically</Text>
-        {derived.map((item) => <Row key={item.id} title={item.title} meta={item.reason} onPress={() => void openNode(item.id)} />)}
-      </View> : null}
-
-      {message ? <Text style={styles.success}>{message}</Text> : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      {root ? <View style={styles.panel}>
-        <Text style={styles.sectionTitle}>Explore outward</Text>
-        <NeighbourTree key={root.id} nodeId={root.id} refreshKey={relationships} onFocus={(id) => void openNode(id)} />
-      </View> : null}
-
-      {root ? <View style={styles.filterPanel}>
-        <Text style={styles.sectionTitle}>Filter connections</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.typeChips}>
-          <Pressable onPress={() => setRelationshipFilter(null)} style={[styles.typeChip, relationshipFilter === null && styles.typeChipActive]}>
-            <Text style={[styles.typeText, relationshipFilter === null && styles.typeTextActive]}>All types</Text>
-          </Pressable>
-          {RELATION_TYPES.map((type) => <Pressable key={type} onPress={() => setRelationshipFilter(type)}
-            style={[styles.typeChip, relationshipFilter === type && styles.typeChipActive]}>
-            <Text style={[styles.typeText, relationshipFilter === type && styles.typeTextActive]}>{type}</Text>
-          </Pressable>)}
-        </ScrollView>
-      </View> : null}
-
-      {root ? <View style={styles.panel}>
-        <Text style={styles.sectionTitle}>Add a connection</Text>
-        <Pressable onPress={() => setSelectingTarget(true)} style={styles.selectButton}>
-          <Text style={styles.selectText}>{target?.title ?? "Choose connected item"}</Text><Text style={styles.selectText}>+</Text>
-        </Pressable>
-        <NodePicker visible={selectingTarget} title="Connect to…" options={options.filter((item) => item.id !== root.id)}
-          onPick={(id) => { setTargetId(id); setSelectingTarget(false); }} onClose={() => setSelectingTarget(false)} />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.typeChips}>
-          {RELATION_TYPES.map((type) => <Pressable key={type} onPress={() => setRelationshipType(type)} style={[styles.typeChip, relationshipType === type && styles.typeChipActive]}>
-            <Text style={[styles.typeText, relationshipType === type && styles.typeTextActive]}>{type}</Text>
-          </Pressable>)}
-        </ScrollView>
-        <Pressable onPress={() => void addLink()} style={styles.primary}><Text style={styles.primaryText}>Create relationship</Text></Pressable>
-      </View> : null}
-
-      {root ? <View style={styles.connections}>
-        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Outgoing</Text><Text style={styles.count}>{outgoing.length}</Text></View>
-        {outgoing.map((item) => <Connection key={item.id} item={item}
-          onOpen={() => void openNode(item.relatedNodeId)} onRemove={() => void removeLink(item)}
-          onEdit={() => beginRelationshipEdit(item)} editing={editingRelationshipId === item.id}
-          editType={editingRelationshipType} onEditTypeChange={setEditingRelationshipType}
-          onSaveEdit={() => void saveRelationshipEdit()} onCancelEdit={() => setEditingRelationshipId(null)} />)}
-        {!outgoing.length ? <Text style={styles.emptySmall}>No outgoing relationships.</Text> : null}
-        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Incoming</Text><Text style={styles.count}>{incoming.length}</Text></View>
-        {incoming.map((item) => <Connection key={item.id} item={item}
-          onOpen={() => void openNode(item.relatedNodeId)} onRemove={() => void removeLink(item)}
-          onEdit={() => beginRelationshipEdit(item)} editing={editingRelationshipId === item.id}
-          editType={editingRelationshipType} onEditTypeChange={setEditingRelationshipType}
-          onSaveEdit={() => void saveRelationshipEdit()} onCancelEdit={() => setEditingRelationshipId(null)} />)}
-        {!incoming.length ? <Text style={styles.emptySmall}>No incoming relationships.</Text> : null}
-      </View> : null}
-    </ScrollView></KeyboardAvoidingView>
+      <NodePicker visible={dialog?.kind === "root"} title="Focus on…" options={options} onPick={openNode} onClose={close} />
+      <NodePicker visible={dialog?.kind === "add" && dialog.picking} title="Connect to…" options={options.filter((item) => item.id !== rootId)}
+        onPick={(targetId) => setDialog((current) => current?.kind === "add" ? { ...current, targetId, picking: false } : current)}
+        onClose={() => setDialog((current) => current?.kind === "add" ? { ...current, picking: false } : current)} />
+      <Sheet visible={dialog?.kind === "add" && !dialog.picking} title={`Connect ${root?.title ?? ""}`} onClose={close}>
+        {dialog?.kind === "add" ? <>
+          <View style={ui.row}><Chip label={nodes.find((node) => node.id === dialog.targetId)?.title ?? "Choose an item"} selected={Boolean(dialog.targetId)}
+            onPress={() => setDialog({ ...dialog, picking: true })} /></View>
+          <Types value={dialog.type} onChange={(type) => setDialog({ ...dialog, type })} />
+          {problem}
+          <Button label="Create connection" onPress={() => void change(async () => {
+            if (!dialog.targetId) throw new Error("Choose what to connect to.");
+            await createRelationship(db, { sourceId: rootId!, targetId: dialog.targetId, relationshipType: dialog.type });
+          })} />
+        </> : null}
+      </Sheet>
+      <Sheet visible={dialog?.kind === "edit"} title={dialog?.kind === "edit" ? dialog.link.relatedNodeTitle : ""} onClose={close}>
+        {dialog?.kind === "edit" ? <>
+          <Types value={dialog.type} onChange={(type) => setDialog({ ...dialog, type })} />
+          {problem}
+          <Button label="Save" onPress={() => void change(() => updateRelationship(db, dialog.link.id, dialog.type))} />
+          <Pressable accessibilityRole="button" hitSlop={10} onPress={() => Alert.alert("Remove this connection?", "Both items stay. The removal is kept in the change history.", [
+            { text: "Cancel", style: "cancel" },
+            { text: "Remove", style: "destructive", onPress: () => void change(() => deleteRelationship(db, dialog.link.id)) },
+          ])}><Text style={[ui.link, { color: color.danger }]}>Remove connection</Text></Pressable>
+        </> : null}
+      </Sheet>
+      <Sheet visible={dialog?.kind === "filter"} title="Show which type" onClose={close}>
+        <View style={ui.row}>{[null, ...types].map((type) => <Chip key={type ?? "all"} label={type ?? "All types"} selected={filter === type}
+          onPress={() => { setFilter(type); close(); }} />)}</View>
+      </Sheet>
+    </Screen>
   );
 }
-
-function Connection({
-  item, onOpen, onRemove, onEdit, editing, editType, onEditTypeChange, onSaveEdit, onCancelEdit,
-}: {
-  item: LocalRelationship;
-  onOpen: () => void;
-  onRemove: () => void;
-  onEdit: () => void;
-  editing: boolean;
-  editType: string;
-  onEditTypeChange: (value: string) => void;
-  onSaveEdit: () => void;
-  onCancelEdit: () => void;
-}) {
-  return <View style={styles.connectionRow}>
-    <Pressable onPress={onOpen} style={styles.connectionMain}>
-      <Text style={styles.connectionTitle}>{item.relatedNodeTitle}</Text>
-      <Text style={styles.connectionMeta}>{item.relationshipType} · {titleCase(item.relatedNodeType)}</Text>
-    </Pressable>
-    <Pressable onPress={onEdit} style={styles.editButton}><Text style={styles.editText}>Edit</Text></Pressable>
-    <Pressable onPress={onRemove} style={styles.removeButton}><Text style={styles.removeText}>Remove</Text></Pressable>
-    {editing ? <View style={styles.editPanel}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.typeChips}>
-        {RELATION_TYPES.map((type) => <Pressable key={type} onPress={() => onEditTypeChange(type)}
-          style={[styles.typeChip, editType === type && styles.typeChipActive]}>
-          <Text style={[styles.typeText, editType === type && styles.typeTextActive]}>{type}</Text>
-        </Pressable>)}
-      </ScrollView>
-      <View style={styles.editActions}>
-        <Pressable onPress={onSaveEdit} style={styles.editSave}><Text style={styles.primaryText}>Save type</Text></Pressable>
-        <Pressable onPress={onCancelEdit} style={styles.editCancel}><Text style={styles.editText}>Cancel</Text></Pressable>
-      </View>
-    </View> : null}
-  </View>;
-}
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: t("#15120F") },
-  filterPanel: { backgroundColor: t("#1E1A16"), borderWidth: 1, borderColor: t("#3A322A"), borderRadius: 14, padding: 12, gap: 8 },
-  content: { padding: 22, paddingTop: 64, paddingBottom: 42, gap: 13 },
-  eyebrow: { color: t("#D6A75C"), fontSize: 9, letterSpacing: 1.8, fontWeight: "700" },
-  heading: { color: t("#F3ECDF"), fontSize: 32, fontWeight: "700" },
-  description: { color: t("#9F9484"), fontSize: 12, lineHeight: 18 },
-  rootPicker: { flexDirection: "row", alignItems: "center", backgroundColor: t("#1E1A16"), borderWidth: 1, borderColor: t("#4A4035"), borderRadius: 13, padding: 13 },
-  rootLabel: { color: t("#A99C84"), fontSize: 8, letterSpacing: 1.2, fontWeight: "700" },
-  rootTitle: { color: t("#F3ECDF"), fontSize: 15, fontWeight: "700", marginTop: 4 },
-  rootMeta: { color: t("#918676"), fontSize: 9, marginTop: 3 },
-  rootAction: { color: t("#D6A75C"), fontSize: 10, fontWeight: "700" },
-  rootCard: { alignItems: "center", backgroundColor: t("#2A231D"), borderColor: t("#786447"), borderWidth: 1, borderRadius: 17, padding: 20, gap: 7 },
-  rootBadge: { color: t("#D6A75C"), fontSize: 8, letterSpacing: 1.3, fontWeight: "700" },
-  nodeTitle: { color: t("#F3ECDF"), fontSize: 19, fontWeight: "700", textAlign: "center" },
-  nodeDescription: { color: t("#B0A492"), fontSize: 10, textAlign: "center", lineHeight: 15 },
-  nodeType: { color: t("#B5A98F"), fontSize: 9, textTransform: "uppercase" },
-  panel: { backgroundColor: t("#1E1A16"), borderWidth: 1, borderColor: t("#3A322A"), borderRadius: 14, padding: 13, gap: 10 },
-  sectionTitle: { color: t("#E9E0D0"), fontSize: 13, fontWeight: "700" },
-  selectButton: { flexDirection: "row", justifyContent: "space-between", backgroundColor: t("#191511"), borderRadius: 9, padding: 11 },
-  selectText: { color: t("#C0B5A3"), fontSize: 10 },
-  typeChips: { gap: 6 },
-  typeChip: { borderRadius: 18, borderWidth: 1, borderColor: t("#40372E"), paddingHorizontal: 9, paddingVertical: 7 },
-  typeChipActive: { backgroundColor: t("#3B3021"), borderColor: t("#9C7A45") },
-  typeText: { color: t("#9F9484"), fontSize: 8 },
-  typeTextActive: { color: t("#E8C483"), fontWeight: "700" },
-  primary: { backgroundColor: t("#D6A75C"), borderRadius: 9, padding: 11, alignItems: "center" },
-  primaryText: { color: t("#1B1611"), fontSize: 10, fontWeight: "700" },
-  connections: { gap: 8 },
-  sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8 },
-  count: { color: t("#857A6B"), fontSize: 10 },
-  connectionRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10, backgroundColor: t("#1E1A16"), borderWidth: 1, borderColor: t("#3A322A"), borderRadius: 11, padding: 11 },
-  editButton: { padding: 6 },
-  editText: { color: t("#D6A75C"), fontSize: 9, fontWeight: "600" },
-  editPanel: { width: "100%", gap: 8, paddingTop: 7, borderTopWidth: 1, borderTopColor: t("#3A322A") },
-  editActions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  editSave: { backgroundColor: t("#D6A75C"), borderRadius: 7, paddingHorizontal: 10, paddingVertical: 7 },
-  editCancel: { padding: 7 },
-  connectionMain: { flex: 1, gap: 4 },
-  connectionTitle: { color: t("#F3ECDF"), fontSize: 12, fontWeight: "600" },
-  connectionMeta: { color: t("#A99C84"), fontSize: 9 },
-  removeButton: { padding: 6 },
-  removeText: { color: t("#C98D83"), fontSize: 9 },
-  empty: { color: t("#8D8272"), fontSize: 11, padding: 15 },
-  emptySmall: { color: t("#857A6B"), fontSize: 10, paddingVertical: 5 },
-  success: { color: t("#A3AD74"), fontSize: 10 },
-  error: { color: t("#D08A6E"), fontSize: 10 },
-});
