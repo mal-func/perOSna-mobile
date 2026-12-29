@@ -10,23 +10,23 @@ import { Attachments } from "../../src/components/Attachments";
 import { colourOf } from "../../src/colours";
 import { ActionCard, ActivityCard, CardRow } from "../../src/components/HierarchyCards";
 import { CaptureSheet } from "../../src/components/CaptureSheet";
-import { Checkpoints } from "../../src/components/Checkpoints";
 import { Connections } from "../../src/components/Connections";
 import { CoverHeader } from "../../src/components/Cover";
 import { DayHistory } from "../../src/components/DayHistory";
 import { Breadcrumbs, typeLabel } from "../../src/components/Hierarchy";
 import { ItemMenu } from "../../src/components/ItemMenu";
+import { EntryEditor, NotesArea } from "../../src/components/NotesArea";
 import { PopIn, pressed } from "../../src/components/motion";
 import { ReturnFeed } from "../../src/components/ReturnFeed";
 import { ScheduleSheet } from "../../src/components/ScheduleSheet";
 import { SessionCard } from "../../src/components/Sessions";
-import { AddRow, Button, Card, Chip, color, Input, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
+import { AddRow, Button, Card, Chip, color, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
 import { useJump } from "../../src/components/useJump";
 import { listCovers } from "../../src/db/covers";
 import { nextSteps, returnCandidates } from "../../src/db/insights";
 import { materializeUpcoming } from "../../src/db/plan";
 import {
-  createNode, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, transitionLocalSession, updateNode,
+  createNode, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, transitionLocalSession,
 } from "../../src/db/repository";
 import { formatAmount, TIME } from "../../src/db/resources";
 import { allSessions, childrenOf, isDormant, lastWorkedByNode, loadTree, recentWork, subtree } from "../../src/db/views";
@@ -40,7 +40,7 @@ export default function ItemScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState<"capture" | null>(null);
-  const [left, setLeft] = useState<{ reentryNote: string; nextStep: string } | null>(null);
+  const [editingNote, setEditingNote] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const jump = useJump(db, id);
@@ -58,8 +58,6 @@ export default function ItemScreen() {
     const worked = await lastWorkedByNode(db);
     return {
       node, tree, properties, description: record?.description ?? "",
-      details: Object.fromEntries((await db.getAllAsync<{ id: string; description: string | null }>(
-        "SELECT n.id, n.description FROM memory_nodes n JOIN memory_hierarchy_edges h ON h.child_id = n.id WHERE h.parent_id = ?", id)).map((item) => [item.id, item.description])),
       sessions: (await listCurrentSessions(db)).filter((session) => session.nodeId && scope.has(session.nodeId)),
       covers: await listCovers(db),
       steps: await nextSteps(db, tree, new Set(), 1000),
@@ -87,11 +85,9 @@ export default function ItemScreen() {
   const text = (key: string) => typeof properties[key] === "string" ? properties[key] as string : "";
   const childType = level === "life_area" ? "activity" : level === "activity" ? "action" : null;
   const children = childType ? childrenOf(tree, id, childType) : [];
-  const notes = level === "action" ? [...childrenOf(tree, id, "note"), ...childrenOf(tree, id, "idea")] : [];
   const lastSeen = new Map(data.recent.map((item) => [item.nodeId, item.startedAt]));
   const next = new Map(data.steps.map((item) => [item.nodeId, item.text]));
   const accent = colourOf(tree, id) ?? color.accent;
-  const whereLeft = left ?? { reentryNote: text("reentryNote"), nextStep: text("nextStep") };
   const start = (mode: "focus" | "background") => void act(() => startLocalSession(db, { nodeId: id, title: node.title, mode }));
 
   return (
@@ -130,15 +126,8 @@ export default function ItemScreen() {
           </View> : null}
         </Card>
         {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
-        <Checkpoints nodeId={id} archived={archived} />
-        <Card title="Where you left off">
-          <Input multiline editable={!archived} value={whereLeft.reentryNote} onChangeText={(reentryNote) => setLeft({ ...whereLeft, reentryNote })} placeholder="What happened, what was on your mind" />
-          <Input editable={!archived} value={whereLeft.nextStep} onChangeText={(nextStep) => setLeft({ ...whereLeft, nextStep })} placeholder="Next step" />
-          {left ? <Button label="Save" onPress={() => void act(async () => { await updateNode(db, id, { title: node.title, ...left }); setLeft(null); })} /> : null}
-        </Card>
-        <Section title="Notes and ideas" />
-        {!archived ? <AddRow placeholder="New note" onAdd={(title) => act(() => createNode(db, { title, nodeType: "note", parentId: id }))} /> : null}
-        {notes.map((note) => <Row key={note.id} title={note.title} meta={data.details[note.id]} onPress={() => router.push(`/node/${note.id}`)} />)}
+        <NotesArea nodeId={id} nodeTitle={node.title} archived={archived} reentryNote={text("reentryNote")} nextStep={text("nextStep")}
+          refreshKey={data} onChanged={() => void reload()} />
       </> : level === "activity" ? <>
         {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
         {/* A pursuit: where it stands, then its actions. */}
@@ -178,7 +167,10 @@ export default function ItemScreen() {
           })}
         </CardRow> : null}
       </> : <>
-        <Card><Text style={ui.text}>{data.description || "No details yet."}</Text></Card>
+        <Card onPress={(node.type === "note" || node.type === "idea") && !archived ? () => setEditingNote(true) : undefined}>
+          <Text style={ui.text}>{data.description || "No details yet."}</Text></Card>
+        {node.type === "note" || node.type === "idea" ? <EntryEditor nodeId={node.parentId ?? id} nodeTitle="" onClose={() => setEditingNote(false)} onChanged={() => void reload()}
+          entry={editingNote ? { kind: node.type, id, title: node.title, details: data.description || null, completedAt: null, createdAt: "" } : null} /> : null}
         <Attachments nodeId={id} archived={archived} />
       </>}
 

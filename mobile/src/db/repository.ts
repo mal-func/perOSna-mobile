@@ -992,8 +992,8 @@ export async function deleteNode(db: SQLiteDatabase, nodeId: string): Promise<vo
       "SELECT node_type, title, status FROM memory_nodes WHERE id = ?", nodeId,
     );
     if (!root || root.status !== "active") throw new Error("Active item not found.");
-    if (!["life_area", "activity", "action", "task"].includes(root.node_type)) {
-      throw new Error("Only life areas, activities and actions can be deleted here.");
+    if (!["life_area", "activity", "action", "task", "note", "idea"].includes(root.node_type)) {
+      throw new Error("Only life areas, activities, actions and notes can be deleted here.");
     }
     const descendants = await transaction.getAllAsync<{ id: string; node_type: string; title: string; status: string }>(
       `WITH RECURSIVE subtree(id) AS (
@@ -1505,6 +1505,24 @@ export async function addCheckpoint(db: SQLiteDatabase, nodeId: string, title: s
     });
   });
   return id;
+}
+
+export async function renameCheckpoint(db: SQLiteDatabase, checkpointId: string, title: string): Promise<void> {
+  const clean = title.trim();
+  if (!clean) throw new Error("Give the checkpoint a title.");
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const row = await transaction.getFirstAsync<{ node_id: string; title: string }>(
+      "SELECT node_id, title FROM node_checkpoints WHERE id = ? AND removed_at IS NULL", checkpointId,
+    );
+    if (!row) throw new Error("Checkpoint not found.");
+    await transaction.runAsync("UPDATE node_checkpoints SET title = ?, updated_at = ? WHERE id = ?", clean, timestamp, checkpointId);
+    await appendChange(transaction, {
+      id: uuid(), entityType: "checkpoint", entityId: checkpointId, operation: "update",
+      payload: { id: checkpointId, nodeId: row.node_id, title: clean, previousTitle: row.title },
+      eventType: "checkpoint_renamed", occurredAt: timestamp, nodeId: row.node_id,
+    });
+  });
 }
 
 export async function changeCheckpoint(db: SQLiteDatabase, checkpointId: string, action: "complete" | "reopen" | "remove"): Promise<void> {

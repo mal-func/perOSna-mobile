@@ -1,0 +1,147 @@
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Pressable, Text, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useSQLiteContext } from "expo-sqlite";
+import { Ionicons } from "@expo/vector-icons";
+
+import { listNoteEntries, type NoteEntry } from "../db/notes";
+import { addCheckpoint, changeCheckpoint, createNode, deleteNode, renameCheckpoint, updateNode } from "../db/repository";
+import { pressed } from "./motion";
+import { AddRow, Button, Chip, color, Input, Section, Sheet, ui, when } from "./ui";
+
+type Editing = NoteEntry | { kind: "left"; reentryNote: string; nextStep: string };
+
+const message = (cause: unknown) => cause instanceof Error ? cause.message : "Could not save that.";
+
+/** Edits one entry. Saving, removing and closing are separate controls. */
+export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOpen }: {
+  nodeId: string; nodeTitle: string; entry: Editing | null;
+  onClose: () => void; onChanged: () => void; onOpen?: (id: string) => void;
+}) {
+  const db = useSQLiteContext();
+  const [first, setFirst] = useState("");
+  const [second, setSecond] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setError(null);
+    setFirst(entry ? entry.kind === "left" ? entry.reentryNote : entry.title : "");
+    setSecond(entry ? entry.kind === "left" ? entry.nextStep : entry.details ?? "" : "");
+  }, [entry]);
+
+  const run = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+      onChanged();
+      onClose();
+    } catch (cause) {
+      setError(message(cause));
+    }
+  };
+  if (!entry) return null;
+  const save = () => run(() => entry.kind === "left"
+    ? updateNode(db, nodeId, { title: nodeTitle, reentryNote: first, nextStep: second })
+    : entry.kind === "checkpoint" ? renameCheckpoint(db, entry.id, first)
+      : updateNode(db, entry.id, { title: first, description: second }));
+  const remove = () => {
+    if (entry.kind === "left") return;
+    const checkpoint = entry.kind === "checkpoint";
+    Alert.alert(checkpoint ? "Remove checkpoint?" : `Remove this ${entry.kind}?`,
+      checkpoint ? entry.title : `${entry.title}\n\nIt can be restored from the bottom of Explore.`, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Remove", style: "destructive", onPress: () => void run(() => checkpoint ? changeCheckpoint(db, entry.id, "remove") : deleteNode(db, entry.id)) },
+      ]);
+  };
+
+  return (
+    <Sheet visible title={entry.kind === "left" ? "Where you left off" : `Edit ${entry.kind}`} onClose={onClose}>
+      <Input multiline={entry.kind !== "checkpoint"} value={first} onChangeText={setFirst}
+        placeholder={entry.kind === "left" ? "What happened, what was on your mind" : "Title"} />
+      {entry.kind !== "checkpoint" ? <Input multiline={entry.kind !== "left"} value={second} onChangeText={setSecond}
+        placeholder={entry.kind === "left" ? "Next step" : "Details"} /> : null}
+      {error ? <Text style={ui.error}>{error}</Text> : null}
+      <Button label="Save" onPress={() => void save()} />
+      <Button subtle label="Cancel" onPress={onClose} />
+      {entry.kind !== "left" ? <View style={[ui.row, { justifyContent: "space-between" }]}>
+        <Pressable accessibilityRole="button" hitSlop={10} onPress={remove}><Text style={[ui.link, { color: color.danger }]}>Remove {entry.kind}</Text></Pressable>
+        {onOpen && entry.kind !== "checkpoint" ? <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { onClose(); onOpen(entry.id); }}>
+          <Text style={ui.link}>Attachments and more</Text></Pressable> : null}
+      </View> : null}
+    </Sheet>
+  );
+}
+
+/** Everything written about an action: where you left off, checkpoints, notes and ideas. */
+export function NotesArea({ nodeId, nodeTitle, archived, reentryNote, nextStep, refreshKey, onChanged }: {
+  nodeId: string; nodeTitle: string; archived: boolean; reentryNote: string; nextStep: string;
+  refreshKey: unknown; onChanged: () => void;
+}) {
+  const db = useSQLiteContext();
+  const router = useRouter();
+  const [entries, setEntries] = useState<NoteEntry[]>([]);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [adding, setAdding] = useState<"note" | "checkpoint">("note");
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try { setEntries(await listNoteEntries(db, nodeId)); } catch (cause) { setError(message(cause)); }
+  }, [db, nodeId]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useEffect(() => { void load(); }, [load, refreshKey]);
+
+  const act = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+      setError(null);
+      await load();
+      onChanged();
+      return true;
+    } catch (cause) {
+      setError(message(cause));
+      return false;
+    }
+  };
+  const checkpoints = entries.filter((item) => item.kind === "checkpoint");
+  const done = checkpoints.filter((item) => item.completedAt).length;
+  const left = Boolean(reentryNote || nextStep);
+
+  return (
+    <View style={{ gap: 9 }}>
+      <Section title="Notes" />
+      {checkpoints.length ? <Text style={ui.muted}>Checkpoints: {done} of {checkpoints.length} done</Text> : null}
+      {left || !archived ? <Pressable accessibilityRole="button" accessibilityLabel="Edit where you left off" disabled={archived}
+        onPress={() => setEditing({ kind: "left", reentryNote, nextStep })} style={pressed([ui.card, { gap: 3 }])}>
+        <Text style={ui.label}>WHERE YOU LEFT OFF</Text>
+        {reentryNote ? <Text style={ui.text}>{reentryNote}</Text> : null}
+        {nextStep ? <Text style={[ui.text, { color: color.text }]}>Next step: {nextStep}</Text> : null}
+        {!left ? <Text style={ui.muted}>Tap to note what happened and what comes next.</Text> : null}
+      </Pressable> : null}
+      {entries.map((entry) => <View key={entry.id} style={[ui.card, { flexDirection: "row", alignItems: "flex-start", gap: 10 }]}>
+        {entry.kind === "checkpoint" ? <Pressable disabled={archived} hitSlop={12} accessibilityRole="checkbox"
+          accessibilityLabel={`Checkpoint ${entry.title}`} accessibilityState={{ checked: Boolean(entry.completedAt) }}
+          onPress={() => void act(() => changeCheckpoint(db, entry.id, entry.completedAt ? "reopen" : "complete"))}>
+          <Ionicons name={entry.completedAt ? "checkbox" : "square-outline"} size={22} color={color.accent} />
+        </Pressable> : null}
+        <Pressable accessibilityRole="button" disabled={archived} onPress={() => setEditing(entry)} style={pressed({ flex: 1, gap: 3 })}>
+          <Text style={[ui.text, { color: color.text }]}>{entry.title}</Text>
+          {entry.details ? <Text style={ui.muted}>{entry.details}</Text> : null}
+          {entry.completedAt ? <Text style={ui.muted}>Done {when(entry.completedAt)}</Text> : null}
+          {entry.kind === "idea" ? <Text style={ui.muted}>Idea</Text> : null}
+        </Pressable>
+      </View>)}
+      {!entries.length ? <Text style={ui.muted}>Nothing written yet.</Text> : null}
+      {!archived ? <>
+        <View style={ui.row}>
+          <Chip label="Note" selected={adding === "note"} onPress={() => setAdding("note")} />
+          <Chip label="Checkpoint" selected={adding === "checkpoint"} onPress={() => setAdding("checkpoint")} />
+        </View>
+        <AddRow key={adding} placeholder={adding === "note" ? "New note" : "Add a checkpoint, then press done"}
+          onAdd={(title) => act(() => adding === "note"
+            ? createNode(db, { title, nodeType: "note", parentId: nodeId })
+            : addCheckpoint(db, nodeId, title))} />
+      </> : null}
+      {error ? <Text style={ui.error}>{error}</Text> : null}
+      <EntryEditor nodeId={nodeId} nodeTitle={nodeTitle} entry={editing} onClose={() => setEditing(null)}
+        onChanged={() => { void load(); onChanged(); }} onOpen={(id) => router.push(`/node/${id}`)} />
+    </View>
+  );
+}

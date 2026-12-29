@@ -9,12 +9,30 @@ appId: com.malfun.perosna
 - scrollUntilVisible:
     element: "Draft chapter"
 - tapOn: "Draft chapter"
-- assertVisible: "Checkpoints"
+- scrollUntilVisible:
+    element: "Notes"
 # Checkpoint entry must remain usable while the Android keyboard is open.
+- scrollUntilVisible:
+    element: "Checkpoint"
+    centerElement: true
+- tapOn: "Checkpoint"
 - tapOn: "Add a checkpoint, then press done"
 - inputText: "Keyboard checkpoint"
 - pressKey: ENTER
-- assertVisible: "☐ Keyboard checkpoint"
+- assertVisible: "Keyboard checkpoint"
+# Tapping a note opens it for editing, and it can be removed.
+- tapOn: "Note"
+- tapOn: "New note"
+- inputText: "Temporary note"
+- pressKey: ENTER
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Temporary note"
+- tapOn: "Temporary note"
+- assertVisible: "Edit note"
+- tapOn: "Remove note"
+- tapOn: "(?i)remove"
+- assertNotVisible: "Temporary note"
 # Items are created from the action that first uses them.
 - scrollUntilVisible:
     element: "More details"
