@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { calculateTrackingMetrics } from "@perosna/domain";
 
+import { ActionHero } from "../../src/components/ActionHero";
 import { Attachments } from "../../src/components/Attachments";
 import { colourOf } from "../../src/colours";
 import { ActionCard, ActivityCard, CardRow } from "../../src/components/HierarchyCards";
@@ -16,7 +17,7 @@ import { DayHistory } from "../../src/components/DayHistory";
 import { Breadcrumbs, typeLabel } from "../../src/components/Hierarchy";
 import { ItemMenu } from "../../src/components/ItemMenu";
 import { EntryEditor, NotesArea } from "../../src/components/NotesArea";
-import { PopIn, pressed } from "../../src/components/motion";
+import { glide, PopIn, pressed } from "../../src/components/motion";
 import { ReturnFeed } from "../../src/components/ReturnFeed";
 import { ScheduleSheet } from "../../src/components/ScheduleSheet";
 import { SessionCard } from "../../src/components/Sessions";
@@ -26,7 +27,7 @@ import { listCovers } from "../../src/db/covers";
 import { nextSteps, returnCandidates } from "../../src/db/insights";
 import { materializeUpcoming } from "../../src/db/plan";
 import {
-  createNode, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, transitionLocalSession,
+  createNode, listCheckpoints, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, transitionLocalSession,
 } from "../../src/db/repository";
 import { formatAmount, TIME } from "../../src/db/resources";
 import { allSessions, childrenOf, isDormant, lastWorkedByNode, loadTree, recentWork, subtree } from "../../src/db/views";
@@ -64,6 +65,7 @@ export default function ItemScreen() {
       lastDone: (await db.getAllAsync<{ id: string }>(
         "SELECT id FROM memory_nodes WHERE status = 'active' AND json_extract(properties_json, '$.completedAt') IS NOT NULL ORDER BY json_extract(properties_json, '$.completedAt') DESC"))
         .find((item) => item.id !== id && scope.has(item.id)) ?? null,
+      checkpoints: await listCheckpoints(db, id),
       sessionCount: (await allSessions(db)).filter((session) => session.nodeId && scope.has(session.nodeId)).length,
       saved: (await returnCandidates(db, tree, Date.now(), 1000)).find((item) => scope.has(item.nodeId) && (item.nextStep || item.checkpoint)) ?? null,
       recent: await recentWork(db, tree, scope, 5),
@@ -88,7 +90,7 @@ export default function ItemScreen() {
   const lastSeen = new Map(data.recent.map((item) => [item.nodeId, item.startedAt]));
   const next = new Map(data.steps.map((item) => [item.nodeId, item.text]));
   const accent = colourOf(tree, id) ?? color.accent;
-  const start = (mode: "focus" | "background") => void act(() => startLocalSession(db, { nodeId: id, title: node.title, mode }));
+  const start = (mode: "focus" | "background") => void act(async () => { glide(); await startLocalSession(db, { nodeId: id, title: node.title, mode }); });
 
   return (
     <Screen back={() => router.back()} title={node.title} eyebrow={typeLabel(level).toLocaleUpperCase()} accent={accent} right={<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -115,18 +117,25 @@ export default function ItemScreen() {
         summary={`${level === "life_area" ? `${children.length} activit${children.length === 1 ? "y" : "ies"}` : `Activity · ${children.length} action${children.length === 1 ? "" : "s"}`} · ${formatAmount(undefined, TIME, data.time.uniqueElapsedSeconds)} spent`} /> : null}
       {/* Each level leads with what it is for. */}
       {level === "action" ? <>
-        <Card title="Summary">
-          <Text style={ui.text}>{node.done ? "Done" : "Open"} · {data.sessionCount} session{data.sessionCount === 1 ? "" : "s"}{data.recent[0] ? ` · last worked ${when(data.recent[0].startedAt)}` : ""}</Text>
-          <Text style={ui.muted}>Focus {formatAmount(undefined, TIME, data.time.focusSeconds)} · background {formatAmount(undefined, TIME, data.time.backgroundSeconds)}</Text>
-          {data.description ? <Text style={ui.text}>{data.description}</Text> : null}
-          {text("nextStep") ? <Text style={[ui.text, { color: color.text }]}>Next step: {text("nextStep")}</Text> : null}
+        <ActionHero accent={accent}
+          state={data.sessions.some((item) => item.status === "focus") ? "focus" : data.sessions.some((item) => item.status === "background") ? "background"
+            : data.sessions.length ? "paused" : node.done ? "done" : "open"}
+          line={data.recent[0] ? `Last worked ${when(data.recent[0].startedAt)}` : "Not worked on yet"}
+          next={node.done ? null : text("nextStep") || data.checkpoints.find((item) => !item.completed_at)?.title || null}
+          done={data.checkpoints.filter((item) => item.completed_at).length} total={data.checkpoints.length}
+          stats={[
+            { label: "Focus", value: formatAmount(undefined, TIME, data.time.focusSeconds) },
+            { label: "Background", value: formatAmount(undefined, TIME, data.time.backgroundSeconds) },
+            { label: data.sessionCount === 1 ? "Session" : "Sessions", value: String(data.sessionCount) },
+          ]}
+          description={data.description}>
           {!archived ? <View style={ui.row}>
             {!data.sessions.length ? <><Button label="Start" onPress={() => start("focus")} /><Button subtle label="Track planning (background)" onPress={() => start("background")} /></> : null}
-            <Button subtle label={node.done ? "✓ Done" : "Mark done"} onPress={() => void act(() => setTaskStatus(db, id, node.done ? "todo" : "completed"))} />
+            <Button subtle label={node.done ? "✓ Done" : "Mark done"} onPress={() => void act(async () => { glide(); await setTaskStatus(db, id, node.done ? "todo" : "completed"); })} />
           </View> : null}
-        </Card>
+        </ActionHero>
         {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
-        <NotesArea nodeId={id} nodeTitle={node.title} archived={archived} reentryNote={text("reentryNote")} nextStep={text("nextStep")}
+        <NotesArea accent={accent} nodeId={id} nodeTitle={node.title} archived={archived} reentryNote={text("reentryNote")} nextStep={text("nextStep")}
           refreshKey={data} onChanged={() => void reload()} />
       </> : level === "activity" ? <>
         {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}

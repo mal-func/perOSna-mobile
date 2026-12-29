@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { listNoteEntries, type NoteEntry } from "../db/notes";
 import { addCheckpoint, changeCheckpoint, createNode, deleteNode, renameCheckpoint, updateNode } from "../db/repository";
-import { pressed } from "./motion";
+import { glide, pressed } from "./motion";
 import { AddRow, Button, Chip, color, Input, Section, Sheet, ui, when } from "./ui";
 
 type Editing = NoteEntry | { kind: "left"; reentryNote: string; nextStep: string };
@@ -71,8 +71,8 @@ export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOp
 }
 
 /** Everything written about an action: where you left off, checkpoints, notes and ideas. */
-export function NotesArea({ nodeId, nodeTitle, archived, reentryNote, nextStep, refreshKey, onChanged }: {
-  nodeId: string; nodeTitle: string; archived: boolean; reentryNote: string; nextStep: string;
+export function NotesArea({ accent, nodeId, nodeTitle, archived, reentryNote, nextStep, refreshKey, onChanged }: {
+  accent: string; nodeId: string; nodeTitle: string; archived: boolean; reentryNote: string; nextStep: string;
   refreshKey: unknown; onChanged: () => void;
 }) {
   const db = useSQLiteContext();
@@ -92,6 +92,8 @@ export function NotesArea({ nodeId, nodeTitle, archived, reentryNote, nextStep, 
     try {
       await work();
       setError(null);
+      // Cards slide in and out rather than jumping.
+      glide();
       await load();
       onChanged();
       return true;
@@ -109,20 +111,22 @@ export function NotesArea({ nodeId, nodeTitle, archived, reentryNote, nextStep, 
       <Section title="Notes" />
       {checkpoints.length ? <Text style={ui.muted}>Checkpoints: {done} of {checkpoints.length} done</Text> : null}
       {left || !archived ? <Pressable accessibilityRole="button" accessibilityLabel="Edit where you left off" disabled={archived}
-        onPress={() => setEditing({ kind: "left", reentryNote, nextStep })} style={pressed([ui.card, { gap: 3 }])}>
+        onPress={() => setEditing({ kind: "left", reentryNote, nextStep })} style={pressed([ui.card, { gap: 3, borderStyle: "dashed", borderColor: `${accent}80` }])}>
         <Text style={ui.label}>WHERE YOU LEFT OFF</Text>
         {reentryNote ? <Text style={ui.text}>{reentryNote}</Text> : null}
         {nextStep ? <Text style={[ui.text, { color: color.text }]}>Next step: {nextStep}</Text> : null}
         {!left ? <Text style={ui.muted}>Tap to note what happened and what comes next.</Text> : null}
       </Pressable> : null}
-      {entries.map((entry) => <View key={entry.id} style={[ui.card, { flexDirection: "row", alignItems: "flex-start", gap: 10 }]}>
+      {entries.map((entry) => <View key={entry.id} style={[ui.card, { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+        entry.kind === "checkpoint" ? { borderRadius: 26, paddingVertical: 11 } : { borderLeftWidth: 4, borderLeftColor: accent },
+        entry.completedAt ? { opacity: 0.65 } : null]}>
         {entry.kind === "checkpoint" ? <Pressable disabled={archived} hitSlop={12} accessibilityRole="checkbox"
           accessibilityLabel={`Checkpoint ${entry.title}`} accessibilityState={{ checked: Boolean(entry.completedAt) }}
           onPress={() => void act(() => changeCheckpoint(db, entry.id, entry.completedAt ? "reopen" : "complete"))}>
           <Ionicons name={entry.completedAt ? "checkbox" : "square-outline"} size={22} color={color.accent} />
         </Pressable> : null}
         <Pressable accessibilityRole="button" disabled={archived} onPress={() => setEditing(entry)} style={pressed({ flex: 1, gap: 3 })}>
-          <Text style={[ui.text, { color: color.text }]}>{entry.title}</Text>
+          <Text style={[ui.text, { color: color.text }, entry.completedAt ? { textDecorationLine: "line-through" } : null]}>{entry.title}</Text>
           {entry.details ? <Text style={ui.muted}>{entry.details}</Text> : null}
           {entry.completedAt ? <Text style={ui.muted}>Done {when(entry.completedAt)}</Text> : null}
           {entry.kind === "idea" ? <Text style={ui.muted}>Idea</Text> : null}
