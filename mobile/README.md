@@ -35,6 +35,8 @@ npm run mobile:android
 
 ## Product structure
 
+The bar with Home, Explore, Timeline and Resources stays on every page except while the keyboard is open or a sheet covers it.
+
 The primary hierarchy is exactly three levels:
 
 1. **Life area**
@@ -45,10 +47,10 @@ Notes, ideas and captured material are supporting records attached beneath an ac
 
 - **Home:** running and paused sessions first, a sleep control, next steps for open actions, today on the time axis, a "Jump back into" picture feed with its choices inline (recent, a life area, most or least active), then plans, recent work and life-area summaries.
 - **Explore:** a grid of picture tiles, one per life area, with its time and activity count; search; and a pan-and-zoom network map of life areas, activities, actions and their links. Tapping a dot narrows the map to that item and what it contains, keeping linked items outside it; **Whole map** goes back. New installs start with Research, Career, Health, Personal, Music, Fitness and Finance; these are ordinary editable/deletable life areas.
-- **Item pages:** a life area opens with its picture, a jump-back-in feed and a sideways row of activity cards; an activity with where it stands and a row of action cards; an action with a summary, Start / Track planning (background) / Done, checkpoints, where you left off and notes. Each has Connections (add, open, remove), search inside the item, and at the bottom the days it was worked on. Schedule, items, people, resources, measurements, plan versus actual, usual times and the change log are on **More details**. Edit, move, colour and picture, archive and delete are in the **⋮** menu.
+- **Item pages:** a life area opens with its picture, a jump-back-in feed and a sideways row of activity cards; an activity with where it stands and a row of action cards; an action with a header showing its state, next step, checkpoint progress and time, with Start / Track planning (background) / Done, then one **Notes** list holding where you left off, checkpoints, notes and ideas (oldest first, new ones at the bottom; tap any to edit or remove it). Each has Connections (add, open, remove), search inside the item, and at the bottom the days it was worked on. Schedule, items, people, resources, measurements, plan versus actual, usual times and the change log are on **More details**. Edit, move, colour and picture, archive and delete are in the **⋮** menu.
 - **Colours:** each activity gets a steady colour from a fixed set (repeats happen), which its actions inherit on cards, the timeline and the map. It can be changed, and an activity can have its own picture.
 - **Sleep:** **Start sleep** on Home starts an ordinary background session on an action called Sleep (created under Health if there is none); **End sleep** completes it, and its times can be corrected afterwards. Nothing is detected automatically. Renaming the action makes the next sleep create a new one.
-- **Timeline:** one horizontal axis opening at NOW. Focus is the prominent lane; background fills the lane quietly when nothing is in Focus and sits under it otherwise; unaccounted time fills gaps. Unscheduled actions are listed below with filters and a Schedule button.
+- **Timeline:** one horizontal axis opening at NOW. Focus is the prominent lane; background fills the lane quietly when nothing is in Focus and sits under it otherwise; unaccounted time fills gaps. Unscheduled actions are listed below with filters and a Schedule button. Tap a session to change its start and end; tap unaccounted time to record what you were doing. Overlapping Focus time is named before saving but not blocked. A running or paused session ends when its times are saved. **Showing** picks what the axis covers.
 - **Resources:** finite balances from an append-only ledger (Money first). **Set an opening balance** opens a form; if entries already exist you choose whether the amount is what you had before them or what you have now (the latter adds a correction, and changes no row), a tappable ring chart of time or any resource by life area (with idle time), and manually recorded Metrics.
 - **Items:** books, instruments, apps and so on, created from an action and reused by others under one ID. No Library tab.
 - **Calendar:** scheduled actions, date/time blocks, periods, deadlines and recurring occurrences.

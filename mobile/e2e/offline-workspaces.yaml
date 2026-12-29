@@ -52,9 +52,8 @@ appId: com.malfun.perosna
 - tapOn: "Asha"
 - assertVisible: "Activities"
 - assertVisible: "Draft chapter"
-- back
-- back
-- back
+# The bottom bar is on detail pages too.
+- tapOn: "Home"
 # Quick capture must also allow resource use, filed under the default action.
 - tapOn: "Quick note"
 - tapOn: "Resource"

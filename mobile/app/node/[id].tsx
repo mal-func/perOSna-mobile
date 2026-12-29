@@ -178,7 +178,7 @@ export default function ItemScreen() {
       </> : <>
         <Card onPress={(node.type === "note" || node.type === "idea") && !archived ? () => setEditingNote(true) : undefined}>
           <Text style={ui.text}>{data.description || "No details yet."}</Text></Card>
-        {node.type === "note" || node.type === "idea" ? <EntryEditor nodeId={node.parentId ?? id} nodeTitle="" onClose={() => setEditingNote(false)} onChanged={() => void reload()}
+        {node.type === "note" || node.type === "idea" ? <EntryEditor nodeId={node.parentId ?? id} nodeTitle="" onClose={() => setEditingNote(false)} onChanged={() => void reload()} onRemoved={() => router.back()}
           entry={editingNote ? { kind: node.type, id, title: node.title, details: data.description || null, completedAt: null, createdAt: "" } : null} /> : null}
         <Attachments nodeId={id} archived={archived} />
       </>}

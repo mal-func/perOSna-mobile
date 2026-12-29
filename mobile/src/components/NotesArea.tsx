@@ -14,9 +14,9 @@ type Editing = NoteEntry | { kind: "left"; reentryNote: string; nextStep: string
 const message = (cause: unknown) => cause instanceof Error ? cause.message : "Could not save that.";
 
 /** Edits one entry. Saving, removing and closing are separate controls. */
-export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOpen }: {
+export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOpen, onRemoved }: {
   nodeId: string; nodeTitle: string; entry: Editing | null;
-  onClose: () => void; onChanged: () => void; onOpen?: (id: string) => void;
+  onClose: () => void; onChanged: () => void; onOpen?: (id: string) => void; /** Called after removal in place of onChanged. */ onRemoved?: () => void;
 }) {
   const db = useSQLiteContext();
   const [first, setFirst] = useState("");
@@ -26,12 +26,13 @@ export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOp
     setError(null);
     setFirst(entry ? entry.kind === "left" ? entry.reentryNote : entry.title : "");
     setSecond(entry ? entry.kind === "left" ? entry.nextStep : entry.details ?? "" : "");
-  }, [entry]);
+    // Keyed by which entry it is, so a re-render never overwrites what is being typed.
+  }, [entry?.kind, entry && "id" in entry ? entry.id : null]);
 
-  const run = async (work: () => Promise<unknown>) => {
+  const run = async (work: () => Promise<unknown>, after = onChanged) => {
     try {
       await work();
-      onChanged();
+      after();
       onClose();
     } catch (cause) {
       setError(message(cause));
@@ -48,7 +49,7 @@ export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOp
     Alert.alert(checkpoint ? "Remove checkpoint?" : `Remove this ${entry.kind}?`,
       checkpoint ? entry.title : `${entry.title}\n\nIt can be restored from the bottom of Explore.`, [
         { text: "Cancel", style: "cancel" },
-        { text: "Remove", style: "destructive", onPress: () => void run(() => checkpoint ? changeCheckpoint(db, entry.id, "remove") : deleteNode(db, entry.id)) },
+        { text: "Remove", style: "destructive", onPress: () => void run(() => checkpoint ? changeCheckpoint(db, entry.id, "remove") : deleteNode(db, entry.id), onRemoved ?? onChanged) },
       ]);
   };
 

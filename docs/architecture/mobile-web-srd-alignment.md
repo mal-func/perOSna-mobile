@@ -44,7 +44,7 @@
 5. **Analytics breadth:** date-range reports and app-wide adherence exist; reports cannot be exported.
 6. **Search and graph scale:** contextual search and a pan-and-zoom network map exist; performance with large networks, accessibility and device-size testing remain to be validated.
 7. **Native acceptance:** CI emulator flows do not prove behaviour on physical devices for keyboard avoidance, notification permissions, reboot, native file sharing, backup restore or force-stop recovery.
-8. **Deletion recovery:** deleted items are removed from active views and cannot currently be restored from the app UI; their records remain in backups/history. An in-app recycle bin/undo is not implemented.
+8. **Deletion recovery:** deleted items, including notes, can be restored from the bottom of Explore. Cancelled plans and reminders stay cancelled, and removed checkpoints cannot be restored.
 9. **Release packaging:** the current CI artifact is a test APK, not a signed production release.
 
 ## Intentionally excluded from this comparison
@@ -62,3 +62,26 @@ for life areas, is now also written for activities: a web client should accept
 it on either. Activity pictures use the same `__cover__` attachment as life
 areas. No web files were changed.
 
+
+## Usability round (2026-12-30, refinement brief section O)
+
+No schema change. Contract additions a web or sync client should accept:
+
+- `note` and `idea` nodes can now be soft-deleted like other items.
+- `checkpoint_renamed` events (checkpoint `update` operation).
+- Time recorded after the fact is an ordinary completed session, logged as
+  `session_recorded` with a `create` operation on `tracking_session`.
+- A correction made in the app to a running or paused session also completes it.
+  Previously it was left paused, where time added by resuming it was not shown,
+  because a correction replaces the whole segment list.
+
+Checkpoints stay in `node_checkpoints` and re-entry text stays in node
+properties; the Notes list only reads them together.
+
+Deviation from the brief (O6): the detail routes were not moved under the tab
+layout. A single bar is drawn outside the navigator instead, so routes, back
+behaviour and deep links are unchanged. Pressing a tab on a detail page closes
+the detail pages and opens that tab.
+
+Not verified on a device: the `NOW` badge fix for the stray line (O4), the bar
+with the keyboard open, the date and time pickers, and the new animations.
