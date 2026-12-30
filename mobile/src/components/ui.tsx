@@ -23,6 +23,8 @@ export const color = {
 /** Every mounted view hears about a change made by any other, so none goes stale. */
 const changed = new Set<() => void>();
 export const notifyChanged = () => changed.forEach((listener) => listener());
+/** For things outside a screen that follow changes; returns the way to stop. */
+export const onChanged = (listener: () => void) => { changed.add(listener); return () => { changed.delete(listener); }; };
 
 /** Loads on every focus and after any change; `reload` to ask again. */
 export function useData<T>(load: () => Promise<T>, deps: readonly unknown[]) {

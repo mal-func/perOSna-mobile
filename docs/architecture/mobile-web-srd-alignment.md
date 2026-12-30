@@ -85,3 +85,10 @@ the detail pages and opens that tab.
 
 Not verified on a device: the `NOW` badge fix for the stray line (O4), the bar
 with the keyboard open, the date and time pickers, and the new animations.
+
+## Notifications and dated notes (2026-12-30, sections Q)
+
+- New action notes are titled with their local date; older titles are kept. Each action page has a month calendar of tracked days.
+- Reminder, ongoing, check-in and sleep notifications are described in `mobile/README.md`, with their Android limits.
+- Changed rule: confirming "still working" now restarts the inactivity wait. Before, a session was asked about only once.
+- No schema change. The on/off choices and snooze time are stored in the phone's secure store and are not part of backups.

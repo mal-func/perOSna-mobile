@@ -154,7 +154,8 @@ describe("planning", () => {
     expect(reminderChoiceFromOffset(600)).toBe(10);
     expect(reminderChoiceFromOffset(3600)).toBe(60);
     expect(reminderChoiceFromOffset(86400)).toBe(1440);
-    expect(reminderChoiceFromOffset(900)).toBe("custom");
+    expect(reminderChoiceFromOffset(900)).toBe(15);
+    expect(reminderChoiceFromOffset(2700)).toBe("custom");
   });
 
   it("shows scheduled and repeating actions, with unplanned ones after them on the timeline", async () => {

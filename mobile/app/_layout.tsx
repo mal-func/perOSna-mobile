@@ -10,6 +10,17 @@ import { TabFrame } from "../src/components/TabBar";
 import { initializeDatabase } from "../src/db/initialize";
 import { markReminderOpened, reconcileScheduledReminders, snoozeReminder } from "../src/notifications";
 import { startPlannedAction } from "../src/notificationActions";
+import { answerSessionNotification } from "../src/sessionNotifications";
+import { NotificationSync } from "../src/components/NotificationSync";
+import { notifyChanged } from "../src/components/ui";
+
+// Without this Android shows nothing while the app is open.
+Notifications.setNotificationHandler({
+  handleNotification: async (notification) => {
+    const quiet = notification.request.content.data?.kind === "ongoing";
+    return { shouldShowBanner: !quiet, shouldShowList: true, shouldPlaySound: !quiet, shouldSetBadge: false };
+  },
+});
 
 async function initializeLocalApp(db: Parameters<typeof initializeDatabase>[0]): Promise<void> {
   await initializeDatabase(db);
@@ -24,10 +35,21 @@ function NotificationNavigation() {
   useEffect(() => {
     const openResponse = async (response: Notifications.NotificationResponse) => {
       const action = response.actionIdentifier;
-      const identifier = `${response.notification.request.identifier}:${action}`;
+      // Some identifiers are reused on purpose, so the delivery time tells them apart.
+      const identifier = `${response.notification.request.identifier}:${response.notification.date}:${action}`;
       if (handledResponse.current === identifier) return;
       handledResponse.current = identifier;
-      const data = response.notification.request.content.data as { nodeId?: unknown; occurrenceId?: unknown; scheduleId?: unknown; reminderId?: unknown };
+      const data = response.notification.request.content.data as { nodeId?: unknown; occurrenceId?: unknown; scheduleId?: unknown; reminderId?: unknown; kind?: unknown; sessionId?: unknown };
+      if (typeof data.kind === "string") {
+        if (typeof data.sessionId === "string" && action !== Notifications.DEFAULT_ACTION_IDENTIFIER) {
+          if (data.kind === "checkin") await Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => undefined);
+          await answerSessionNotification(db, action, data.sessionId);
+          notifyChanged();
+        }
+        router.push(typeof data.nodeId === "string" ? `/node/${data.nodeId}` : "/");
+        await Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+        return;
+      }
       if (action === "snooze" && typeof data.reminderId === "string") {
         await snoozeReminder(db, data.reminderId, new Date(Date.now() + 10 * 60_000).toISOString());
         await Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => undefined);
@@ -85,6 +107,7 @@ export default function RootLayout() {
   return (
     <SQLiteProvider databaseName="perosna.db" onInit={initializeLocalApp}>
       <NotificationNavigation />
+      <NotificationSync />
       <StatusBar barStyle={isLight ? "dark-content" : "light-content"} />
       <TabFrame>
         <Stack screenOptions={{ headerShown: false, animation: "fade_from_bottom", contentStyle: { backgroundColor: t("#15120F") } }} />

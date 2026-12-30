@@ -6,6 +6,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { Ionicons } from "@expo/vector-icons";
 
 import { CaptureSheet } from "../../src/components/CaptureSheet";
+import { NotifyPrompt } from "../../src/components/NotifyPrompt";
 import { PlannedRow } from "../../src/components/Planned";
 import { ReturnFeed } from "../../src/components/ReturnFeed";
 import { useJump } from "../../src/components/useJump";
@@ -80,6 +81,7 @@ export default function HomeScreen() {
           onOpen={node?.status === "active" ? () => open(node.id) : undefined} />;
       }) : null}
       {data ? <SleepCard state={data.sleep} act={act} /> : null}
+      <NotifyPrompt running={Boolean(data?.sessions.some((session) => session.status !== "paused"))} />
 
       {data?.steps.length ? <>
         <Section title="Next steps" />

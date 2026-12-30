@@ -96,7 +96,9 @@ describe("tracking state machine", () => {
     const ordinary = makeSession();
     expect(isInactivityReviewRecommended(ordinary, at(60), 3600)).toBe(true);
     const reviewed = acknowledgeInactivityReview(ordinary, at(60), 3600);
-    expect(isInactivityReviewRecommended(reviewed, at(120), 3600)).toBe(false);
+    expect(isInactivityReviewRecommended(reviewed, at(90), 3600)).toBe(false);
+    // Confirming restarts the wait; it does not end the checks.
+    expect(isInactivityReviewRecommended(reviewed, at(120), 3600)).toBe(true);
     const persistent = startSession({ id: "persistent", title: "Music", mode: "background", at: start, segmentId: "persistent-segment", persistentBackground: true });
     expect(isInactivityReviewRecommended(persistent, at(240), 3600)).toBe(false);
     expect(() => acknowledgeInactivityReview(persistent, at(240), 3600)).toThrow(/exempt/);

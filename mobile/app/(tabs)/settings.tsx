@@ -7,6 +7,7 @@ import * as Notifications from "expo-notifications";
 import { Button, Card, Chip, Row, Screen, ui, useData } from "../../src/components/ui";
 import { isLight, setLight } from "../../src/theme";
 import { getInactivityThreshold, setInactivityThreshold } from "../../src/db/repository";
+import { readSetting, writeSetting } from "../../src/settings";
 
 export default function SettingsScreen() {
   const db = useSQLiteContext();
@@ -16,6 +17,8 @@ export default function SettingsScreen() {
   const { data, error, act } = useData(async () => ({
     threshold: await getInactivityThreshold(db),
     notifications: (await Notifications.getPermissionsAsync()).granted,
+    checkins: readSetting("checkins") !== "off",
+    ongoing: readSetting("ongoing") !== "off",
   }), [db]);
 
   const allow = () => act(async () => {
@@ -28,13 +31,23 @@ export default function SettingsScreen() {
     <Screen title="Settings" back={() => router.back()}>
       {error ? <Text style={ui.error}>{error}</Text> : null}
       {message ? <Text style={ui.success}>{message}</Text> : null}
-      <Card title="Ask if I'm still active after">
+      <Card title="Still working? check-ins">
+        <View style={ui.row}>{([[true, "On"], [false, "Off"]] as const).map(([value, label]) =>
+          <Chip key={label} label={label} selected={data?.checkins === value} onPress={() => void act(async () => writeSetting("checkins", value ? "on" : "off"))} />)}</View>
+        <Text style={ui.muted}>Ask after</Text>
         <View style={ui.row}>{([[1800, "30 min"], [3600, "1 hour"], [7200, "2 hours"], [14400, "4 hours"]] as const).map(([seconds, label]) =>
           <Chip key={seconds} label={label} selected={data?.threshold === seconds} onPress={() => void act(() => setInactivityThreshold(db, seconds))} />)}</View>
       </Card>
-      <Card title="Reminders">
+      <Card title="Ongoing notification">
+        <View style={ui.row}>{([[true, "Show"], [false, "Hide"]] as const).map(([value, label]) =>
+          <Chip key={label} label={label} selected={data?.ongoing === value} onPress={() => void act(async () => writeSetting("ongoing", value ? "on" : "off"))} />)}</View>
+        <Text style={ui.muted}>Stays in the notification shade while something is running. Newer Android versions let you swipe it away; it returns at the next change.</Text>
+      </Card>
+      <Card title="Notifications">
         <Text style={ui.muted}>{data?.notifications ? "Notifications are allowed." : "Notifications are off, so reminders will not appear."}</Text>
         {data && !data.notifications ? <Button subtle label="Allow notifications" onPress={() => void allow()} /> : null}
+        <Text style={ui.muted}>Android may deliver reminders and check-ins a few minutes late to save battery.</Text>
+        <Button subtle label="Phone notification settings" onPress={() => void Linking.openSettings()} />
       </Card>
       <Row title="Backup and restore" meta="Save or load your data as an encrypted file" onPress={() => router.push("/(tabs)/data")} />
       <Row title="History" meta="Everything that changed" onPress={() => router.push("/(tabs)/history")} />

@@ -19,6 +19,7 @@ vi.mock("expo-crypto", () => ({ randomUUID: notificationMocks.randomUUID }));
 vi.mock("expo-notifications", () => ({
   ...notificationMocks,
   AndroidImportance: { HIGH: 4 },
+  AndroidNotificationVisibility: { PRIVATE: 0 },
   SchedulableTriggerInputTypes: { DATE: "date" },
 }));
 
@@ -78,6 +79,18 @@ class ReminderDatabase {
 }
 
 describe("local reminder lifecycle recovery", () => {
+  it("cancels what the phone still holds for reminders that are no longer wanted", async () => {
+    const db = new ReminderDatabase();
+    notificationMocks.getAllScheduledNotificationsAsync.mockResolvedValue([
+      { identifier: "gone", content: { data: { reminderId: "deleted" } } },
+      { identifier: "perosna-checkin-0", content: { data: { kind: "checkin" } } },
+    ]);
+
+    await reconcileScheduledReminders(db.asDatabase());
+
+    expect(notificationMocks.cancelScheduledNotificationAsync.mock.calls).toEqual([["gone"]]);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     notificationMocks.getPermissionsAsync.mockResolvedValue({ granted: true });

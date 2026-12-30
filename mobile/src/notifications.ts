@@ -25,6 +25,7 @@ async function ensureReminderChannel(): Promise<void> {
     name: "PerOSna reminders",
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 250, 250, 250],
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility?.PRIVATE,
   });
 }
 
@@ -285,6 +286,30 @@ export async function markReminderOpened(db: SQLiteDatabase, reminderId: string)
   });
 }
 
+/** Deleted, archived and finished items are not reminded about. */
+const NOT_WANTED = `n.id IS NOT NULL AND (n.status <> 'active' OR n.properties_json LIKE '%"taskStatus":"completed"%')`;
+
+/**
+ * Cancels anything the phone still holds that the database no longer wants,
+ * such as after a delete, a restore from backup or a change made elsewhere.
+ */
+export async function cancelObsoleteReminders(db: SQLiteDatabase): Promise<void> {
+  const held = (await Notifications.getAllScheduledNotificationsAsync())
+    .filter((item) => typeof item.content?.data?.reminderId === "string");
+  if (!held.length) return;
+  const wanted = await db.getAllAsync<{ id: string; delivery_channel: string | null }>(
+    `SELECT r.id, r.delivery_channel FROM reminders r
+       LEFT JOIN task_occurrences o ON o.id = r.occurrence_id
+       LEFT JOIN planning_schedules s ON s.id = r.schedule_id
+       LEFT JOIN memory_nodes n ON n.id = COALESCE(o.node_id, s.node_id)
+      WHERE r.status = 'scheduled' AND NOT (${NOT_WANTED})`,
+  );
+  const current = new Set(wanted.map((row) => row.delivery_channel));
+  for (const item of held) {
+    if (!current.has(`expo:${item.identifier}`)) await Notifications.cancelScheduledNotificationAsync(item.identifier);
+  }
+}
+
 /**
  * Reconcile persisted reminder intent with Android/iOS scheduler state.
  * This is deliberately silent: app startup never prompts for permission.
@@ -302,8 +327,10 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
       delivery_channel: string;
       title: string | null;
       node_id: string | null;
+      node_state?: string | null;
     }>(
-      `SELECT r.id, r.occurrence_id, r.schedule_id, r.fire_at, r.status, r.delivery_channel, n.title, COALESCE(o.node_id, s.node_id) AS node_id
+      `SELECT r.id, r.occurrence_id, r.schedule_id, r.fire_at, r.status, r.delivery_channel, n.title, COALESCE(o.node_id, s.node_id) AS node_id,
+              CASE WHEN ${NOT_WANTED} THEN 'gone' END AS node_state
          FROM reminders r
          LEFT JOIN task_occurrences o ON o.id = r.occurrence_id
          LEFT JOIN planning_schedules s ON s.id = r.schedule_id
@@ -311,6 +338,7 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
         WHERE r.status IN ('scheduled', 'failed')
         ORDER BY r.fire_at ASC`,
     );
+    await cancelObsoleteReminders(db);
     if (!rows.length) return;
     const futureRows: typeof rows = [];
     for (const row of rows) {
@@ -330,6 +358,7 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
         });
         continue;
       }
+      if (row.node_state === "gone") continue;
       futureRows.push(row);
     }
     if (!futureRows.length) return;

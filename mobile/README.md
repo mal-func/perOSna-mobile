@@ -63,6 +63,30 @@ People are attached to Actions (not a hierarchy level or destination). Each has 
 
 Quick capture can create an action, note, idea or resource-use entry. It files records into the three-level hierarchy using reusable placeholders. A global capture is placed under Uncategorised → Untitled activity → Untitled action; capture inside a life area or activity reuses that context and fills only the missing levels.
 
+## Notifications
+
+All notifications are made on the phone; nothing is sent over a network.
+
+| Notification | When | Buttons |
+| --- | --- | --- |
+| Action reminder | At the start, or 5, 10, 15, 30 or 60 minutes, 1 day or a chosen number of minutes before | Start, Snooze, Reschedule |
+| Ongoing | While a session is running; one summary for several | Pause, when one session is running |
+| Still working? | After the interval chosen in Settings (off switch there too) | Still working, Pause, Ask in 30 min |
+| Sleep | While sleeping; "Sleep recorded" with the duration when it ends | I'm awake |
+
+Rules:
+
+- Check-ins cover focus and background sessions, not paused, long-running background or sleep sessions. Up to three are queued for the earliest due session; "Still working" restarts the wait. No answer changes no time.
+- A button opens the app and the change is made by the same tracking code as in the app, so it appears in History.
+- Deleting, completing or archiving an action cancels its pending reminders. A reminder time already past is not scheduled; the plan says so.
+
+Android limits:
+
+- Delivery uses inexact alarms (the app does not ask for the exact-alarm permission), so it can be a few minutes late.
+- The ongoing notification shows the start time, not a ticking timer: there is no foreground service. Android 14 and later let it be swiped away; it returns at the next change or app open.
+- Notifications are private on the lock screen if the phone is set to hide sensitive content. Note text is never included.
+- Delivery after a reboot, with the app force-stopped or under battery restrictions has not been tested on a device.
+
 ## SRS documents
 
 - [Owner feedback on visual design and interaction, 2026-12-26](../docs/reference/perosna-mobile-feedback-2026-12-26.md) — the latest decisions.

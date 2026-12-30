@@ -17,7 +17,7 @@ export function reminderChoiceFromOffset(offsetSeconds: number | null | undefine
   if (offsetSeconds === undefined) return 0;
   if (offsetSeconds === null) return null;
   const minutes = offsetSeconds / 60;
-  return [0, 10, 60, 1440].includes(minutes) ? minutes : "custom";
+  return [0, 5, 10, 15, 30, 60, 1440].includes(minutes) ? minutes : "custom";
 }
 export interface PlanInput {
   nodeId: string; title: string; start: Date; durationMinutes: number; repeat: Repeat;

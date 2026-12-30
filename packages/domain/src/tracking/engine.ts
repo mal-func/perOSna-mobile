@@ -287,11 +287,15 @@ export function isInactivityReviewRecommended(
   if (!Number.isFinite(thresholdSeconds) || thresholdSeconds < 1) {
     throw new Error("Inactivity threshold must be a positive number of seconds.");
   }
-  if (!ACTIVE.has(session.status) || session.persistentBackground || session.inactivityReviewedAt) {
+  if (!ACTIVE.has(session.status) || session.persistentBackground) {
     return false;
   }
-  const since = session.currentStateSince ?? session.startedAt;
-  return instantMs(at) - instantMs(since) >= thresholdSeconds * 1000;
+  // Confirming "still working" restarts the wait rather than ending the checks.
+  const since = Math.max(
+    instantMs(session.currentStateSince ?? session.startedAt),
+    session.inactivityReviewedAt ? instantMs(session.inactivityReviewedAt) : 0,
+  );
+  return instantMs(at) - since >= thresholdSeconds * 1000;
 }
 
 export function acknowledgeInactivityReview(
