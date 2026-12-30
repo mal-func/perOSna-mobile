@@ -2,6 +2,12 @@ appId: com.malfun.perosna
 ---
 # Runs after offline-smoke.yaml and reuses its data.
 - launchApp
+# A slow emulator can raise its own "isn't responding" dialog over the app.
+- runFlow:
+    when:
+      visible: ".*isn't responding"
+    commands:
+      - tapOn: "Wait"
 # Complete the active session so its action appears in Recent work, then
 # verify that the Home recent-work row opens the action detail page.
 - tapOn: "Home"

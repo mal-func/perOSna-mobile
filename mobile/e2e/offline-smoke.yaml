@@ -2,6 +2,12 @@ appId: com.malfun.perosna
 ---
 - launchApp:
     clearState: true
+# A slow emulator can raise its own "isn't responding" dialog over the app.
+- runFlow:
+    when:
+      visible: ".*isn't responding"
+    commands:
+      - tapOn: "Wait"
 - tapOn: "Explore"
 - tapOn: "New life area"
 - inputText: "Research"
