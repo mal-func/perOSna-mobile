@@ -107,7 +107,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
 
   const axis = (
     <View style={{ width: total, height: 118 + rows * 24 }}>
-      {ticks(compact ? "hours" : zoom, from, to).map((tick) => <View key={tick.at} style={{ position: "absolute", left: x(tick.at), top: 0, bottom: 0, borderLeftWidth: 1, borderLeftColor: color.line, paddingLeft: 4 }}>
+      {ticks(compact ? "hours" : zoom, from, to).map((tick) => <View key={tick.at} style={{ position: "absolute", left: x(tick.at), top: 0, bottom: 0, borderLeftWidth: tick.at === from ? 0 : 1, borderLeftColor: color.line, paddingLeft: 4 }}>
         <Text numberOfLines={1} style={{ color: color.muted, fontSize: 10, width: 90 }}>{tick.label}</Text>
       </View>)}
       <View style={{ position: "absolute", top: 22, left: 0, right: 0, height: 60 }}>
