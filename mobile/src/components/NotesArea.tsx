@@ -4,10 +4,11 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { Ionicons } from "@expo/vector-icons";
 
-import { listNoteEntries, type NoteEntry } from "../db/notes";
-import { addCheckpoint, changeCheckpoint, createNode, deleteNode, renameCheckpoint, updateNode } from "../db/repository";
+import { createDatedNote, listNoteEntries, saveNote, type NoteEntry } from "../db/notes";
+import { dayFromKey, dayKey } from "../timeline/month";
+import { addCheckpoint, changeCheckpoint, deleteNode, renameCheckpoint, updateNode } from "../db/repository";
 import { glide, pressed } from "./motion";
-import { AddRow, Button, Chip, color, Input, Section, Sheet, ui, when } from "./ui";
+import { AddRow, Button, Chip, color, DateTimeField, Input, notifyChanged, Section, Sheet, ui, when } from "./ui";
 
 type Editing = NoteEntry | { kind: "left"; reentryNote: string; nextStep: string };
 
@@ -21,11 +22,13 @@ export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOp
   const db = useSQLiteContext();
   const [first, setFirst] = useState("");
   const [second, setSecond] = useState("");
+  const [date, setDate] = useState("");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     setError(null);
     setFirst(entry ? entry.kind === "left" ? entry.reentryNote : entry.title : "");
     setSecond(entry ? entry.kind === "left" ? entry.nextStep : entry.details ?? "" : "");
+    setDate(entry && entry.kind !== "left" ? entry.date : "");
     // Keyed by which entry it is, so a re-render never overwrites what is being typed.
   }, [entry?.kind, entry && "id" in entry ? entry.id : null]);
 
@@ -42,12 +45,12 @@ export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOp
   const save = () => run(() => entry.kind === "left"
     ? updateNode(db, nodeId, { title: nodeTitle, reentryNote: first, nextStep: second })
     : entry.kind === "checkpoint" ? renameCheckpoint(db, entry.id, first)
-      : updateNode(db, entry.id, { title: first, description: second }));
+      : saveNote(db, entry, { title: first, text: second, date }));
   const remove = () => {
     if (entry.kind === "left") return;
     const checkpoint = entry.kind === "checkpoint";
     Alert.alert(checkpoint ? "Remove checkpoint?" : `Remove this ${entry.kind}?`,
-      checkpoint ? entry.title : `${entry.title}\n\nIt can be restored from the bottom of Explore.`, [
+      checkpoint ? entry.title : `${(entry.details || entry.title).slice(0, 80)}\n\nIt can be restored from the bottom of Explore.`, [
         { text: "Cancel", style: "cancel" },
         { text: "Remove", style: "destructive", onPress: () => void run(() => checkpoint ? changeCheckpoint(db, entry.id, "remove") : deleteNode(db, entry.id), onRemoved ?? onChanged) },
       ]);
@@ -55,10 +58,15 @@ export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOp
 
   return (
     <Sheet visible title={entry.kind === "left" ? "Where you left off" : `Edit ${entry.kind}`} onClose={onClose}>
-      <Input multiline={entry.kind !== "checkpoint"} value={first} onChangeText={setFirst}
-        placeholder={entry.kind === "left" ? "What happened, what was on your mind" : "Title"} />
-      {entry.kind !== "checkpoint" ? <Input multiline={entry.kind !== "left"} value={second} onChangeText={setSecond}
-        placeholder={entry.kind === "left" ? "Next step" : "Details"} /> : null}
+      {entry.kind === "left" ? <>
+        <Input multiline value={first} onChangeText={setFirst} placeholder="What happened, what was on your mind" />
+        <Input value={second} onChangeText={setSecond} placeholder="Next step" />
+      </> : entry.kind === "checkpoint" ? <Input value={first} onChangeText={setFirst} placeholder="Checkpoint" /> : <>
+        {/* Notes written here are titled by their date; an older typed title stays editable. */}
+        {!entry.dateTitled ? <Input value={first} onChangeText={setFirst} placeholder="Title" /> : null}
+        <Input multiline value={second} onChangeText={setSecond} placeholder="Write here" />
+        {date ? <DateTimeField dateOnly label="DATE" value={dayFromKey(date)} onChange={(next) => setDate(dayKey(next))} /> : null}
+      </>}
       {error ? <Text style={ui.error}>{error}</Text> : null}
       <Button label="Save" onPress={() => void save()} />
       <Button subtle label="Cancel" onPress={onClose} />
@@ -97,6 +105,7 @@ export function NotesArea({ accent, nodeId, nodeTitle, archived, reentryNote, ne
       glide();
       await load();
       onChanged();
+      notifyChanged();
       return true;
     } catch (cause) {
       setError(message(cause));
@@ -127,8 +136,10 @@ export function NotesArea({ accent, nodeId, nodeTitle, archived, reentryNote, ne
           <Ionicons name={entry.completedAt ? "checkbox" : "square-outline"} size={22} color={color.accent} />
         </Pressable> : null}
         <Pressable accessibilityRole="button" disabled={archived} onPress={() => setEditing(entry)} style={pressed({ flex: 1, gap: 3 })}>
-          <Text style={[ui.text, { color: color.text }, entry.completedAt ? { textDecorationLine: "line-through" } : null]}>{entry.title}</Text>
-          {entry.details ? <Text style={ui.muted}>{entry.details}</Text> : null}
+          {entry.kind === "checkpoint" ? <Text style={[ui.text, { color: color.text }, entry.completedAt ? { textDecorationLine: "line-through" } : null]}>{entry.title}</Text> : <>
+            <Text style={ui.label}>{entry.dateTitled ? `${entry.title} · ${new Date(entry.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : entry.title}</Text>
+            {entry.details ? <Text style={[ui.text, { color: color.text }]}>{entry.details}</Text> : null}
+          </>}
           {entry.completedAt ? <Text style={ui.muted}>Done {when(entry.completedAt)}</Text> : null}
           {entry.kind === "idea" ? <Text style={ui.muted}>Idea</Text> : null}
         </Pressable>
@@ -141,12 +152,12 @@ export function NotesArea({ accent, nodeId, nodeTitle, archived, reentryNote, ne
         </View>
         <AddRow key={adding} placeholder={adding === "note" ? "New note" : "Add a checkpoint, then press done"}
           onAdd={(title) => act(() => adding === "note"
-            ? createNode(db, { title, nodeType: "note", parentId: nodeId })
+            ? createDatedNote(db, nodeId, title)
             : addCheckpoint(db, nodeId, title))} />
       </> : null}
       {error ? <Text style={ui.error}>{error}</Text> : null}
       <EntryEditor nodeId={nodeId} nodeTitle={nodeTitle} entry={editing} onClose={() => setEditing(null)}
-        onChanged={() => { void load(); onChanged(); }} onOpen={(id) => router.push(`/node/${id}`)} />
+        onChanged={() => { void load(); onChanged(); notifyChanged(); }} onOpen={(id) => router.push(`/node/${id}`)} />
     </View>
   );
 }

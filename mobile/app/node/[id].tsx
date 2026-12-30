@@ -6,8 +6,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { calculateTrackingMetrics } from "@perosna/domain";
 
+import { ActionCalendar } from "../../src/components/ActionCalendar";
 import { ActionHero } from "../../src/components/ActionHero";
 import { Attachments } from "../../src/components/Attachments";
+import { dayKey } from "../../src/timeline/month";
 import { colourOf } from "../../src/colours";
 import { ActionCard, ActivityCard, CardRow } from "../../src/components/HierarchyCards";
 import { CaptureSheet } from "../../src/components/CaptureSheet";
@@ -179,7 +181,8 @@ export default function ItemScreen() {
         <Card onPress={(node.type === "note" || node.type === "idea") && !archived ? () => setEditingNote(true) : undefined}>
           <Text style={ui.text}>{data.description || "No details yet."}</Text></Card>
         {node.type === "note" || node.type === "idea" ? <EntryEditor nodeId={node.parentId ?? id} nodeTitle="" onClose={() => setEditingNote(false)} onChanged={() => void reload()} onRemoved={() => router.back()}
-          entry={editingNote ? { kind: node.type, id, title: node.title, details: data.description || null, completedAt: null, createdAt: "" } : null} /> : null}
+          entry={editingNote ? { kind: node.type, id, title: node.title, details: data.description || null, completedAt: null, createdAt: "",
+            date: text("noteDate") || dayKey(Date.now()), dateTitled: text("dateTitled") === "1" } : null} /> : null}
         <Attachments nodeId={id} archived={archived} />
       </>}
 
@@ -188,7 +191,7 @@ export default function ItemScreen() {
         <Row title="More details" meta={level === "action" ? "Schedule, items, people, resources, measurements" : "Summary, plans, resources, usual times"}
           onPress={() => router.push({ pathname: "/node-more/[id]", params: { id } })} />
         <Section title={level === "life_area" ? "Timeline of this area" : level === "activity" ? "Timeline of this activity" : "Timeline of this action"} />
-        <DayHistory key={id} nodeId={id} />
+        {level === "action" ? <ActionCalendar key={id} nodeId={id} archived={archived} /> : <DayHistory key={id} nodeId={id} />}
       </> : null}
 
       {planFor ? <ScheduleSheet visible nodeId={planFor.id} title={planFor.title} onClose={() => setPlanFor(null)}

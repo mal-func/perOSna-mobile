@@ -627,7 +627,7 @@ export async function listLibraryNodes(
 
 export async function createNode(
   db: SQLiteDatabase,
-  input: { title: string; nodeType: string; parentId?: string; description?: string | null },
+  input: { title: string; nodeType: string; parentId?: string; description?: string | null; properties?: Record<string, string> },
 ): Promise<string> {
   const title = input.title.trim();
   const nodeType = input.nodeType.trim().toLowerCase();
@@ -644,11 +644,12 @@ export async function createNode(
     await transaction.runAsync(
       `INSERT INTO memory_nodes
         (id, node_type, title, description, properties_json, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, '{}', 'active', ?, ?)`,
+        VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`,
       id,
       nodeType,
       title,
       input.description?.trim() || null,
+      JSON.stringify(input.properties ?? {}),
       timestamp,
       timestamp,
     );
@@ -668,7 +669,7 @@ export async function createNode(
       entityType: "node",
       entityId: id,
       operation: "create",
-      payload: { id, nodeType, title, description: input.description?.trim() || null, parentId: input.parentId ?? null },
+      payload: { id, nodeType, title, description: input.description?.trim() || null, parentId: input.parentId ?? null, ...(input.properties ? { properties: input.properties } : {}) },
       eventType: "node_created",
       occurredAt: timestamp,
       nodeId: id,
@@ -703,6 +704,7 @@ export async function updateNode(
     milestoneReflection?: string | null;
     eventLocation?: string | null;
     placeAddress?: string | null;
+    noteDate?: string | null;
   },
 ): Promise<void> {
   const title = changes.title.trim();
@@ -766,7 +768,7 @@ export async function updateNode(
     }
     const description = changes.description === undefined ? current.description : changes.description?.trim() || null;
     const optionalProperties: Record<string, string | null | undefined> = {
-      reentryNote: changes.reentryNote, nextStep: changes.nextStep, checkpoint: changes.checkpoint,
+      reentryNote: changes.reentryNote, nextStep: changes.nextStep, checkpoint: changes.checkpoint, noteDate: changes.noteDate,
     };
     for (const [key, value] of Object.entries(optionalProperties)) {
       if (value === undefined) continue;

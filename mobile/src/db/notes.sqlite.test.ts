@@ -6,7 +6,7 @@ vi.mock("expo-crypto", () => ({
   getRandomBytes: (size: number) => new Uint8Array(size),
 }));
 
-import { listNoteEntries } from "./notes";
+import { createDatedNote, listNoteEntries, saveNote } from "./notes";
 import { addCheckpoint, changeCheckpoint, createNode, deleteNode, renameCheckpoint, updateNode } from "./repository";
 import { testDatabase } from "./testDatabase";
 
@@ -56,5 +56,28 @@ describe("notes area", () => {
     expect(await listNoteEntries(db, id)).toEqual([]);
     expect(await db.getFirstAsync("SELECT status FROM memory_nodes WHERE id = ?", note)).toEqual({ status: "deleted" });
     expect(await db.getFirstAsync("SELECT COUNT(*) AS n FROM change_log WHERE entity_id = ? AND operation = 'delete'", note)).toEqual({ n: 1 });
+  });
+
+  it("titles a new note with its day and keeps typed titles of older notes", async () => {
+    const { db, id } = await action();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 30, 23, 50));
+    const old = await createNode(db, { title: "My own title", nodeType: "note", parentId: id });
+    vi.setSystemTime(new Date(2026, 11, 30, 23, 55));
+    const first = await createDatedNote(db, id, "First thing");
+    vi.setSystemTime(new Date(2026, 11, 30, 23, 56));
+    await createDatedNote(db, id, "Second thing");
+    let entries = await listNoteEntries(db, id);
+    expect(entries.map((item) => [item.title, item.details, item.date, item.dateTitled])).toEqual([
+      ["My own title", null, "2026-12-30", false],
+      ["30 December 2026", "First thing", "2026-12-30", true],
+      ["30 December 2026", "Second thing", "2026-12-30", true],
+    ]);
+    await saveNote(db, entries[1]!, { text: "First thing, moved", date: "2027-01-02" });
+    await saveNote(db, entries[0]!, { text: "Body", date: "2026-12-29" });
+    entries = await listNoteEntries(db, id);
+    expect(entries.find((item) => item.id === first)).toMatchObject({ title: "2 January 2027", date: "2027-01-02" });
+    expect(entries.find((item) => item.id === old)).toMatchObject({ title: "My own title", details: "Body", date: "2026-12-29" });
+    await expect(createDatedNote(db, id, "   ")).rejects.toThrow(/Write something/);
   });
 });
