@@ -4,15 +4,17 @@ import { useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TrackingSession } from "@perosna/domain";
 
-import { createDatedNote, listNoteEntries, type NoteEntry } from "../db/notes";
+import { createDatedNote, listNoteEntries, saveNote, type NoteEntry } from "../db/notes";
 import { formatAmount, TIME } from "../db/resources";
 import { allSessions } from "../db/views";
 import { dayHistory } from "../timeline/days";
 import { dateTitle, dayKey, monthGrid, monthTitle } from "../timeline/month";
 import { CorrectionSheet } from "./CorrectionSheet";
 import { glide, pressed } from "./motion";
-import { EntryEditor } from "./NotesArea";
-import { AddRow, Chip, color, notifyChanged, ui, useData } from "./ui";
+import { EntryEditor, NoteComposer } from "./NotesArea";
+import { RichText } from "./RichText";
+import { toggleCheck } from "../richText";
+import { Chip, color, notifyChanged, ui, useData } from "./ui";
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const length = (seconds: number) => formatAmount(undefined, TIME, seconds);
@@ -89,12 +91,14 @@ export function ActionCalendar({ nodeId, archived }: { nodeId: string; archived:
         {notes.map((note) => <Pressable key={note.id} accessibilityRole="button" disabled={archived} onPress={() => setEditing(note)}
           style={pressed({ backgroundColor: color.raised, borderRadius: 10, padding: 10, gap: 3 })}>
           <Text style={ui.label}>{note.dateTitled ? clock(Date.parse(note.createdAt)) : note.title}</Text>
-          {note.details ? <Text style={ui.text}>{note.details}</Text> : null}
+          {note.rich ? <RichText html={note.rich} onToggle={archived ? undefined : (index) =>
+            void saveNote(db, note, { text: "", date: note.date, rich: toggleCheck(note.rich!, index) }).then(changed)} />
+            : note.details ? <Text style={ui.text}>{note.details}</Text> : null}
         </Pressable>)}
         {!notes.length && use ? <Text style={ui.muted}>No notes for this day.</Text> : null}
-        {!archived ? <AddRow key={chosen} placeholder="Add a note for this day"
-          onAdd={async (text) => {
-            try { await createDatedNote(db, nodeId, text, chosen); changed(); return true; } catch { return false; }
+        {!archived ? <NoteComposer key={chosen} label="Add a note for this day"
+          onAdd={async (rich) => {
+            try { await createDatedNote(db, nodeId, "", chosen, rich); changed(); return true; } catch { return false; }
           }} /> : null}
       </View> : null}
       <EntryEditor nodeId={nodeId} nodeTitle="" entry={editing} onClose={() => setEditing(null)} onChanged={changed} onOpen={(id) => router.push(`/node/${id}`)} />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
@@ -6,6 +6,9 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { createDatedNote, listNoteEntries, saveNote, type NoteEntry } from "../db/notes";
 import { dayFromKey, dayKey } from "../timeline/month";
+import { fromPlain, toggleCheck } from "../richText";
+import { RichEditor, type RichEditorRef } from "./RichEditor";
+import { RichText } from "./RichText";
 import { addCheckpoint, changeCheckpoint, deleteNode, renameCheckpoint, updateNode } from "../db/repository";
 import { glide, pressed } from "./motion";
 import { AddRow, Button, Chip, color, DateTimeField, Input, notifyChanged, Section, Sheet, ui, when } from "./ui";
@@ -24,6 +27,7 @@ export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOp
   const [second, setSecond] = useState("");
   const [date, setDate] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const editor: RichEditorRef = useRef(null);
   useEffect(() => {
     setError(null);
     setFirst(entry ? entry.kind === "left" ? entry.reentryNote : entry.title : "");
@@ -42,10 +46,13 @@ export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOp
     }
   };
   if (!entry) return null;
-  const save = () => run(() => entry.kind === "left"
-    ? updateNode(db, nodeId, { title: nodeTitle, reentryNote: first, nextStep: second })
-    : entry.kind === "checkpoint" ? renameCheckpoint(db, entry.id, first)
-      : saveNote(db, entry, { title: first, text: second, date }));
+  const save = () => run(async () => {
+    if (entry.kind === "left") return updateNode(db, nodeId, { title: nodeTitle, reentryNote: first, nextStep: second });
+    if (entry.kind === "checkpoint") return renameCheckpoint(db, entry.id, first);
+    // Asked of the field itself, so the last keystroke is never missed.
+    const rich = await editor.current?.getHTML();
+    return saveNote(db, entry, { title: first, text: second, date, rich });
+  });
   const remove = () => {
     if (entry.kind === "left") return;
     const checkpoint = entry.kind === "checkpoint";
@@ -64,7 +71,7 @@ export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOp
       </> : entry.kind === "checkpoint" ? <Input value={first} onChangeText={setFirst} placeholder="Checkpoint" /> : <>
         {/* Notes written here are titled by their date; an older typed title stays editable. */}
         {!entry.dateTitled ? <Input value={first} onChangeText={setFirst} placeholder="Title" /> : null}
-        <Input multiline value={second} onChangeText={setSecond} placeholder="Write here" />
+        <RichEditor key={entry.id} editor={editor} initial={entry.rich ?? fromPlain(entry.details ?? "")} placeholder="Write here" />
         {date ? <DateTimeField dateOnly label="DATE" value={dayFromKey(date)} onChange={(next) => setDate(dayKey(next))} /> : null}
       </>}
       {error ? <Text style={ui.error}>{error}</Text> : null}
@@ -77,6 +84,26 @@ export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOp
       </View> : null}
     </Sheet>
   );
+}
+
+/** Opens a full editor below the notes; nothing is kept until it is saved. */
+export function NoteComposer({ label, onAdd }: { label: string; onAdd: (rich: string) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const editor: RichEditorRef = useRef(null);
+  const save = async () => {
+    if (busy) return;
+    setBusy(true);
+    const rich = await editor.current?.getHTML();
+    if (rich && await onAdd(rich)) setOpen(false);
+    setBusy(false);
+  };
+  if (!open) return <Button subtle label={label} onPress={() => setOpen(true)} />;
+  return <View style={{ gap: 8 }}>
+    <RichEditor editor={editor} initial="" placeholder="Write here" autoFocus />
+    <Button label="Save note" onPress={() => void save()} />
+    <Button subtle label="Discard" onPress={() => setOpen(false)} />
+  </View>;
 }
 
 /** Everything written about an action: where you left off, checkpoints, notes and ideas. */
@@ -138,7 +165,9 @@ export function NotesArea({ accent, nodeId, nodeTitle, archived, reentryNote, ne
         <Pressable accessibilityRole="button" disabled={archived} onPress={() => setEditing(entry)} style={pressed({ flex: 1, gap: 3 })}>
           {entry.kind === "checkpoint" ? <Text style={[ui.text, { color: color.text }, entry.completedAt ? { textDecorationLine: "line-through" } : null]}>{entry.title}</Text> : <>
             <Text style={ui.label}>{entry.dateTitled ? `${entry.title} · ${new Date(entry.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : entry.title}</Text>
-            {entry.details ? <Text style={[ui.text, { color: color.text }]}>{entry.details}</Text> : null}
+            {entry.rich ? <RichText html={entry.rich} onToggle={archived ? undefined : (index) => void act(() =>
+              saveNote(db, entry, { text: "", date: entry.date, rich: toggleCheck(entry.rich!, index) }))} />
+              : entry.details ? <Text style={[ui.text, { color: color.text }]}>{entry.details}</Text> : null}
           </>}
           {entry.completedAt ? <Text style={ui.muted}>Done {when(entry.completedAt)}</Text> : null}
           {entry.kind === "idea" ? <Text style={ui.muted}>Idea</Text> : null}
@@ -150,10 +179,8 @@ export function NotesArea({ accent, nodeId, nodeTitle, archived, reentryNote, ne
           <Chip label="Note" selected={adding === "note"} onPress={() => setAdding("note")} />
           <Chip label="Checkpoint" selected={adding === "checkpoint"} onPress={() => setAdding("checkpoint")} />
         </View>
-        <AddRow key={adding} placeholder={adding === "note" ? "New note" : "Add a checkpoint, then press done"}
-          onAdd={(title) => act(() => adding === "note"
-            ? createDatedNote(db, nodeId, title)
-            : addCheckpoint(db, nodeId, title))} />
+        {adding === "note" ? <NoteComposer label="New note" onAdd={(rich) => act(() => createDatedNote(db, nodeId, "", undefined, rich))} />
+          : <AddRow placeholder="Add a checkpoint, then press done" onAdd={(title) => act(() => addCheckpoint(db, nodeId, title))} />}
       </> : null}
       {error ? <Text style={ui.error}>{error}</Text> : null}
       <EntryEditor nodeId={nodeId} nodeTitle={nodeTitle} entry={editing} onClose={() => setEditing(null)}

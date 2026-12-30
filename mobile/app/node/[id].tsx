@@ -19,6 +19,8 @@ import { DayHistory } from "../../src/components/DayHistory";
 import { Breadcrumbs, typeLabel } from "../../src/components/Hierarchy";
 import { ItemMenu } from "../../src/components/ItemMenu";
 import { EntryEditor, NotesArea } from "../../src/components/NotesArea";
+import { RichText } from "../../src/components/RichText";
+import { currentRich } from "../../src/richText";
 import { glide, PopIn, pressed } from "../../src/components/motion";
 import { ReturnFeed } from "../../src/components/ReturnFeed";
 import { ScheduleSheet } from "../../src/components/ScheduleSheet";
@@ -179,10 +181,11 @@ export default function ItemScreen() {
         </CardRow> : null}
       </> : <>
         <Card onPress={(node.type === "note" || node.type === "idea") && !archived ? () => setEditingNote(true) : undefined}>
-          <Text style={ui.text}>{data.description || "No details yet."}</Text></Card>
+          {currentRich(text("richBody"), data.description) ? <RichText html={text("richBody")} />
+            : <Text style={ui.text}>{data.description || "No details yet."}</Text>}</Card>
         {node.type === "note" || node.type === "idea" ? <EntryEditor nodeId={node.parentId ?? id} nodeTitle="" onClose={() => setEditingNote(false)} onChanged={() => void reload()} onRemoved={() => router.back()}
           entry={editingNote ? { kind: node.type, id, title: node.title, details: data.description || null, completedAt: null, createdAt: "",
-            date: text("noteDate") || dayKey(Date.now()), dateTitled: text("dateTitled") === "1" } : null} /> : null}
+            date: text("noteDate") || dayKey(Date.now()), dateTitled: text("dateTitled") === "1", rich: currentRich(text("richBody"), data.description) } : null} /> : null}
         <Attachments nodeId={id} archived={archived} />
       </>}
 

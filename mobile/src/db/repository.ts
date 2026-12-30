@@ -705,6 +705,7 @@ export async function updateNode(
     eventLocation?: string | null;
     placeAddress?: string | null;
     noteDate?: string | null;
+    richBody?: string | null;
   },
 ): Promise<void> {
   const title = changes.title.trim();
@@ -768,7 +769,7 @@ export async function updateNode(
     }
     const description = changes.description === undefined ? current.description : changes.description?.trim() || null;
     const optionalProperties: Record<string, string | null | undefined> = {
-      reentryNote: changes.reentryNote, nextStep: changes.nextStep, checkpoint: changes.checkpoint, noteDate: changes.noteDate,
+      reentryNote: changes.reentryNote, nextStep: changes.nextStep, checkpoint: changes.checkpoint, noteDate: changes.noteDate, richBody: changes.richBody,
     };
     for (const [key, value] of Object.entries(optionalProperties)) {
       if (value === undefined) continue;

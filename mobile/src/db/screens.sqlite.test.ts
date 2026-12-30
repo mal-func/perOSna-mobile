@@ -1,3 +1,5 @@
+import { createDatedNote, listNoteEntries, saveNote } from "./notes";
+import { toggleCheck } from "../richText";
 import { describe, expect, it, vi } from "vitest";
 
 let seed = 0;
@@ -286,5 +288,21 @@ describe("home", () => {
     expect(later.map((item) => item.type)).toContain("activity");
     expect(later.map((item) => item.nodeId)).not.toContain(jog);
     expect((await areaSummaries(db, tree)).map((item) => item.id)).toContain(area);
+  });
+});
+
+describe("formatted notes", () => {
+  it("keeps plain text for search beside the formatting, and survives a checklist tick", async () => {
+    const { db, jog } = await world();
+    const rich = `<html>\n<h1>Route</h1>\n<ul data-type="checkbox">\n<li>stretch</li>\n</ul>\n</html>`;
+    await createDatedNote(db, jog, "", "2026-12-30", rich);
+    const [note] = (await listNoteEntries(db, jog)).filter((item) => item.kind === "note");
+    expect([note!.details, note!.rich]).toEqual(["Route\n☐ stretch", rich]);
+    await saveNote(db, note!, { text: "", date: note!.date, rich: toggleCheck(rich, 0) });
+    const [after] = (await listNoteEntries(db, jog)).filter((item) => item.kind === "note");
+    expect(after!.details).toBe("Route\n☑ stretch");
+    // An edit made without the editor shows as plain text rather than stale formatting.
+    await updateNode(db, note!.id, { title: note!.title, description: "plain now" });
+    expect((await listNoteEntries(db, jog)).find((item) => item.id === note!.id)!.rich).toBeNull();
   });
 });

@@ -24,7 +24,9 @@ appId: com.malfun.perosna
 - tapOn: "Note"
 - tapOn: "New note"
 - inputText: "Temporary note"
-- pressKey: ENTER
+- scrollUntilVisible:
+    element: "Save note"
+- tapOn: "Save note"
 - scrollUntilVisible:
     element: "Temporary note"
 - tapOn: "Temporary note"

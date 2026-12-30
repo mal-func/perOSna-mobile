@@ -87,6 +87,15 @@ Android limits:
 - Notifications are private on the lock screen if the phone is set to hide sensitive content. Note text is never included.
 - Delivery after a reboot, with the app force-stopped or under battery restrictions has not been tested on a device.
 
+## Notes
+
+Action notes support headings, bold, italic, underline, bulleted, numbered and checklist lists, and links. The editor is `react-native-enriched-html` (native, needs the React Native new architecture, no network).
+
+- The formatted form is stored as HTML in the note's `properties_json.richBody`. The note's `description` always holds the same words as plain text, which search, previews and reports use. No schema migration; backups carry both.
+- If the plain text is changed somewhere else, the formatted form is no longer shown, so the two cannot disagree on screen.
+- Older plain notes open in the editor unchanged and gain formatting only when saved there.
+- Lists cannot be nested.
+
 ## SRS documents
 
 - [Owner feedback on visual design and interaction, 2026-12-26](../docs/reference/perosna-mobile-feedback-2026-12-26.md) — the latest decisions.
