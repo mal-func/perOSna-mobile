@@ -123,26 +123,30 @@ appId: com.malfun.perosna
 - tapOn: "Set an opening balance"
 - assertVisible: "How much you have"
 # A budget for this month, and the time left in a period.
+# The opening balance form is still open over the bottom bar.
+- tapOn: "Close"
 - tapOn: "Home"
 - tapOn: "Resources"
 - scrollUntilVisible:
-    element: "Budget, repeating money and history.*"
-- tapOn: "Budget, repeating money and history.*"
+    element: "Budget, repeating money and history ›"
+    centerElement: true
+- tapOn: "Budget, repeating money and history ›"
 - scrollUntilVisible:
     element: "Set a budget"
+    centerElement: true
 - tapOn: "Set a budget"
+- tapOn: "Amount"
 - inputText: "1000"
 - tapOn: "Save budget"
 - scrollUntilVisible:
     element: "Actually spent"
 - scrollUntilVisible:
-    element: ".*Add"
-- assertVisible: "Repeating money"
+    element: "Repeating money"
 - back
 - scrollUntilVisible:
-    element: "Planned and left, by period.*"
-    direction: UP
-- tapOn: "Planned and left, by period.*"
+    element: "Planned and left, by period ›"
+    centerElement: true
+- tapOn: "Planned and left, by period ›"
 - assertVisible: "Time in a period"
 - scrollUntilVisible:
     element: "Not scheduled"
