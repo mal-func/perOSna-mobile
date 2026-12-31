@@ -10,6 +10,7 @@ import { Ring, type Slice } from "../../src/components/Ring";
 import { AREA_ACCENTS, Button, Chip, color, Row, PeriodChips, periodStart, Screen, Section, ui, useData, type Period } from "../../src/components/ui";
 import { listItems } from "../../src/db/items";
 import { listTransactions, summarise } from "../../src/db/ledger";
+import { expectations } from "../../src/db/money";
 import { aggregate, AGGREGATION_LABEL, formatMetric, listMetrics, listObservations } from "../../src/db/metrics";
 import { formatAmount, IDLE, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
 import { loadTree } from "../../src/db/views";
@@ -34,6 +35,7 @@ export default function ResourcesScreen() {
     for (const row of report.rows) if (tree.get(row.id)) inside.set(row.id, (await resourceReport(db, tree, row.id, since)).rows);
     return {
       since, transactions, observations, tree, inside, report,
+      due: Object.fromEntries(await Promise.all((await listResourceTypes(db)).map(async (item) => [item.id, (await expectations(db, item.id)).due.length] as const))),
       types: await listResourceTypes(db),
       metrics: await listMetrics(db), items: (await listItems(db)).length,
     };
@@ -68,6 +70,8 @@ export default function ResourcesScreen() {
             <Text style={ui.muted}>Used</Text><Text style={ui.text}>{amount(sum.consumed)}</Text>
             {sum.added ? <><Text style={ui.muted}>· added</Text><Text style={ui.text}>{amount(sum.added)}</Text></> : null}
           </View>
+          {data.due[type.id] ? <Text style={ui.link}>{data.due[type.id]} repeating entr{data.due[type.id] === 1 ? "y" : "ies"} to confirm</Text> : null}
+          <Text style={ui.muted}>Budget, repeating money and history ›</Text>
         </Pressable>;
       })}
       <Button label="Add resource use" onPress={() => setSheet("resource")} />
@@ -94,6 +98,7 @@ export default function ResourcesScreen() {
       <Pressable accessibilityRole="button" onPress={() => open(TIME)} style={[ui.card, { gap: 4 }]}>
         <Text style={ui.label}>TIME</Text>
         <Text style={ui.heading}>{time(report.time.unique)}</Text>
+        <Text style={ui.muted}>Planned and left, by period ›</Text>
         <Text style={ui.muted}>Focus {time(report.time.focus)} · background {time(report.time.background)}</Text>
         {report.total[IDLE] !== undefined ? <>
           <View style={{ flexDirection: "row", height: 8, borderRadius: 4, overflow: "hidden", backgroundColor: color.raised }}>

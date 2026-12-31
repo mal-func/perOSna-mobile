@@ -1,4 +1,4 @@
-export const DATABASE_VERSION = 11;
+export const DATABASE_VERSION = 12;
 
 export const INITIAL_SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -634,4 +634,54 @@ BEGIN
        ELSE p.node_type IN ('action', 'task')
      END;
 END;
+`;
+
+/**
+ * Version 12: recurring money and period budgets. A rule is an expectation and an
+ * allocation is an earmark; neither moves a balance. Only ledger rows do. Expected
+ * occurrences are derived from the rule, so only skips are stored.
+ */
+export const MIGRATION_12 = `
+CREATE TABLE IF NOT EXISTS money_rules (
+  id TEXT PRIMARY KEY NOT NULL,
+  resource_type_id TEXT NOT NULL REFERENCES resource_types(id),
+  direction TEXT NOT NULL CHECK (direction IN ('in', 'out')),
+  amount REAL NOT NULL CHECK (amount > 0),
+  label TEXT NOT NULL CHECK (length(trim(label)) > 0),
+  frequency TEXT NOT NULL CHECK (frequency IN ('daily', 'weekly', 'monthly', 'yearly')),
+  interval INTEGER NOT NULL DEFAULT 1 CHECK (interval >= 1),
+  start_date TEXT NOT NULL,
+  end_date TEXT,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'ended')),
+  paused_on TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS money_skips (
+  id TEXT PRIMARY KEY NOT NULL,
+  rule_id TEXT NOT NULL REFERENCES money_rules(id),
+  occurrence_date TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS resource_budgets (
+  id TEXT PRIMARY KEY NOT NULL,
+  resource_type_id TEXT NOT NULL REFERENCES resource_types(id),
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL CHECK (end_date >= start_date),
+  amount REAL NOT NULL CHECK (amount >= 0),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'removed')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS budget_allocations (
+  id TEXT PRIMARY KEY NOT NULL,
+  budget_id TEXT NOT NULL REFERENCES resource_budgets(id),
+  node_id TEXT NOT NULL REFERENCES memory_nodes(id),
+  amount REAL NOT NULL CHECK (amount > 0),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'removed')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_budget_allocations_budget ON budget_allocations(budget_id);
+PRAGMA user_version = 12;
 `;

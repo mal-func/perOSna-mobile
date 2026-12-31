@@ -65,6 +65,8 @@ export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOp
 
   return (
     <Sheet visible title={entry.kind === "left" ? "Where you left off" : `Edit ${entry.kind}`} onClose={onClose}>
+      {/* Above the fields, so the keyboard can never cover it. */}
+      <Button label="Save" onPress={() => void save()} />
       {entry.kind === "left" ? <>
         <Input multiline value={first} onChangeText={setFirst} placeholder="What happened, what was on your mind" />
         <Input value={second} onChangeText={setSecond} placeholder="Next step" />
@@ -75,7 +77,6 @@ export function EntryEditor({ nodeId, nodeTitle, entry, onClose, onChanged, onOp
         {date ? <DateTimeField dateOnly label="DATE" value={dayFromKey(date)} onChange={(next) => setDate(dayKey(next))} /> : null}
       </>}
       {error ? <Text style={ui.error}>{error}</Text> : null}
-      <Button label="Save" onPress={() => void save()} />
       <Button subtle label="Cancel" onPress={onClose} />
       {entry.kind !== "left" ? <View style={[ui.row, { justifyContent: "space-between" }]}>
         <Pressable accessibilityRole="button" hitSlop={10} onPress={remove}><Text style={[ui.link, { color: color.danger }]}>Remove {entry.kind}</Text></Pressable>
@@ -100,9 +101,12 @@ export function NoteComposer({ label, onAdd }: { label: string; onAdd: (rich: st
   };
   if (!open) return <Button subtle label={label} onPress={() => setOpen(true)} />;
   return <View style={{ gap: 8 }}>
+    {/* Above the field, so the keyboard can never cover them. */}
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flex: 1 }}><Button label="Save note" disabled={busy} onPress={() => void save()} /></View>
+      <Button subtle label="Discard" onPress={() => setOpen(false)} />
+    </View>
     <RichEditor editor={editor} initial="" placeholder="Write here" autoFocus />
-    <Button label="Save note" onPress={() => void save()} />
-    <Button subtle label="Discard" onPress={() => setOpen(false)} />
   </View>;
 }
 

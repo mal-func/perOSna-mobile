@@ -9,7 +9,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { fromByteArray, toByteArray } from "base64-js";
 
-const TABLES = ["memory_nodes","node_checkpoints","node_attachments","memory_relationships","tracking_focus_groups","tracking_sessions","tracking_session_segments","tracking_focus_group_memberships","user_tracking_state","planning_schedules","recurrence_rules","task_occurrences","reminders","domain_events","change_log","inbox_items","tracking_session_corrections","resource_types","resource_entries","people","action_people","resource_transactions","items","item_action_links","item_usage_events","metric_definitions","metric_observations"] as const;
+const TABLES = ["memory_nodes","node_checkpoints","node_attachments","memory_relationships","tracking_focus_groups","tracking_sessions","tracking_session_segments","tracking_focus_group_memberships","user_tracking_state","planning_schedules","recurrence_rules","task_occurrences","reminders","domain_events","change_log","inbox_items","tracking_session_corrections","resource_types","resource_entries","people","action_people","resource_transactions","items","item_action_links","item_usage_events","metric_definitions","metric_observations","money_rules","money_skips","resource_budgets","budget_allocations"] as const;
 export interface LocalBackup { format: "perosna-local-backup"; version: 1; schemaVersion?: number; exportedAt: string; tables: Record<string, Record<string, unknown>[]>; }
 interface EncryptedBackup {
   format: "perosna-encrypted-backup"; version: 1; cipher: "xchacha20-poly1305";
@@ -85,6 +85,7 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
     const occurrenceIds = new Map<string, string>();
     // Resource types both sides created under the same name.
     const resourceTypeIds = new Map<string, string>();
+    const budgetIds = new Map<string, string>();
     // Likewise metrics.
     const metricIds = new Map<string, string>();
     // Older backups hold older hierarchies: load the rows, then normalise.
@@ -183,6 +184,16 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
             skipped += 1; continue;
           }
         }
+        // Ending or removing is final, so a restore applies it to a copy still open here.
+        const closed = table === "money_rules" ? "ended" : table === "resource_budgets" || table === "budget_allocations" ? "removed" : null;
+        if (closed && row.status === closed) {
+          const existing = await transaction.getFirstAsync<{ status: string }>(`SELECT status FROM ${table} WHERE id = ?`, row.id ?? null);
+          if (existing && existing.status !== closed) {
+            await transaction.runAsync(`UPDATE ${table} SET status = ?, updated_at = ? WHERE id = ?`, closed, row.updated_at ?? new Date().toISOString(), row.id!);
+            if (table === "money_rules") await transaction.runAsync("UPDATE money_rules SET end_date = ?, paused_on = NULL WHERE id = ?", row.end_date ?? null, row.id!);
+            skipped += 1; continue;
+          }
+        }
         if (table === "resource_types") {
           const twin = await transaction.getFirstAsync<{ id: string }>(
             "SELECT id FROM resource_types WHERE name = ? AND id <> ?", row.name ?? null, row.id ?? null,
@@ -191,6 +202,19 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
         }
         const mappedType = resourceTypeIds.get(String(row.resource_type_id));
         if (mappedType) row.resource_type_id = mappedType;
+        // The same budget or earmark made on two phones is one, not two that add up.
+        if (table === "resource_budgets" && row.status === "active") {
+          const twin = await transaction.getFirstAsync<{ id: string }>(
+            "SELECT id FROM resource_budgets WHERE resource_type_id = ? AND start_date = ? AND end_date = ? AND status = 'active'",
+            row.resource_type_id ?? null, row.start_date ?? null, row.end_date ?? null);
+          if (twin && twin.id !== row.id) { budgetIds.set(String(row.id), twin.id); skipped += 1; continue; }
+        }
+        if (table === "budget_allocations") {
+          row.budget_id = budgetIds.get(String(row.budget_id)) ?? row.budget_id!;
+          if (row.status === "active" && await transaction.getFirstAsync(
+            "SELECT id FROM budget_allocations WHERE budget_id = ? AND node_id = ? AND status = 'active' AND id <> ?",
+            row.budget_id ?? null, row.node_id ?? null, row.id ?? null)) { skipped += 1; continue; }
+        }
         if (table === "metric_definitions") {
           const twin = await transaction.getFirstAsync<{ id: string }>(
             "SELECT id FROM metric_definitions WHERE lower(name) = lower(?) AND id <> ?", row.name ?? null, row.id ?? null,

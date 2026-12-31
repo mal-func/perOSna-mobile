@@ -13,6 +13,9 @@ import { startPlannedAction } from "../src/notificationActions";
 import { answerSessionNotification } from "../src/sessionNotifications";
 import { NotificationSync } from "../src/components/NotificationSync";
 import { notifyChanged } from "../src/components/ui";
+import { pickNewTime } from "../src/components/Planned";
+import { reschedule } from "../src/db/plan";
+import { loadTree, plannedItems } from "../src/db/views";
 
 // Without this Android shows nothing while the app is open.
 Notifications.setNotificationHandler({
@@ -74,6 +77,13 @@ function NotificationNavigation() {
       if (action === "start") {
         await Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => undefined);
         await startPlannedAction(db, nodeId);
+        notifyChanged();
+      }
+      if (action === "reschedule") {
+        await Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => undefined);
+        const id = typeof data.occurrenceId === "string" ? data.occurrenceId : data.scheduleId;
+        const planned = (await plannedItems(db, await loadTree(db), null)).find((item) => item.id === id);
+        if (planned) pickNewTime(planned, (start) => void reschedule(db, planned, start).then(notifyChanged).catch(() => undefined));
       }
       if (nodeId) router.push(`/node/${nodeId}`);
       else router.push("/(tabs)/calendar");

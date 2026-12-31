@@ -1,4 +1,5 @@
 import { t } from "../../src/theme";
+import { notifyChanged } from "../../src/components/ui";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
@@ -87,6 +88,7 @@ export default function DataScreen() {
     try {
       const encrypted = await readSelected();
       const result = await importEncryptedLocalBackup(db, encrypted, passphrase);
+      notifyChanged();
       setMessage(`Merge complete: ${result.inserted} row(s) added; ${result.skipped} existing/conflicting row(s) skipped.${result.demoted ? ` ${result.demoted} parent link(s) broke hierarchy rules and were kept as "related to".` : ""}`);
       setSelectedFile(null);
       // Schedule restored reminders on this device. The restore has already succeeded.

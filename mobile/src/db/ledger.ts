@@ -53,6 +53,8 @@ export interface TransactionInput {
   general?: boolean;
   note?: string | null;
   occurredAt?: string;
+  /** A stable ID for an entry that may only ever be posted once. */
+  id?: string;
 }
 
 interface NewRow { id: string; typeId: string; kind: TransactionInput["kind"]; delta: number; nodeId: string | null; note: string | null; occurredAt: string; at: string; }
@@ -77,7 +79,7 @@ export async function recordTransaction(db: SQLiteDatabase, input: TransactionIn
   const signed = input.kind === "opening" || input.kind === "adjustment";
   if (!Number.isFinite(input.amount) || input.amount === 0 || (!signed && input.amount < 0)) throw new Error("Enter an amount above zero.");
   const delta = input.kind === "consumption" ? -input.amount : input.amount;
-  const id = input.kind === "opening" ? `opening-${input.typeId}` : randomUUID();
+  const id = input.kind === "opening" ? `opening-${input.typeId}` : input.id ?? randomUUID();
   const at = new Date().toISOString();
   await withLocalTransaction(db, async () => {
     if (!await db.getFirstAsync("SELECT id FROM resource_types WHERE id = ?", input.typeId)) throw new Error("Choose a resource.");

@@ -59,7 +59,9 @@ export function ItemMenu({ node, description, accent, hasPhoto, act, reload }: {
       </Sheet>
       <Sheet visible={open === "edit"} title="Edit details" onClose={() => setOpen(null)}>
         <Input value={draft.title} onChangeText={(title) => setDraft({ ...draft, title })} placeholder="Title" />
-        <Input multiline value={draft.description} onChangeText={(text) => setDraft({ ...draft, description: text })} placeholder="Details" />
+        {/* A note's text has formatting, which only its own editor keeps. */}
+        {node.type === "note" || node.type === "idea" ? <Text style={ui.muted}>To change the text, close this and tap it on the page.</Text>
+          : <Input multiline value={draft.description} onChangeText={(text) => setDraft({ ...draft, description: text })} placeholder="Details" />}
         <Button label="Save changes" onPress={() => void act(() => updateNode(db, node.id, draft)).then((ok) => { if (ok) setOpen(null); })} />
       </Sheet>
       <Sheet visible={open === "look"} title="Colour and picture" onClose={() => setOpen(null)}>

@@ -27,6 +27,8 @@ import { ScheduleSheet } from "../../src/components/ScheduleSheet";
 import { SessionCard } from "../../src/components/Sessions";
 import { AddRow, Button, Card, Chip, color, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
 import { useJump } from "../../src/components/useJump";
+import { saveNote } from "../../src/db/notes";
+import { toggleCheck } from "../../src/richText";
 import { listCovers } from "../../src/db/covers";
 import { nextSteps, returnCandidates } from "../../src/db/insights";
 import { materializeUpcoming } from "../../src/db/plan";
@@ -181,7 +183,9 @@ export default function ItemScreen() {
         </CardRow> : null}
       </> : <>
         <Card onPress={(node.type === "note" || node.type === "idea") && !archived ? () => setEditingNote(true) : undefined}>
-          {currentRich(text("richBody"), data.description) ? <RichText html={text("richBody")} />
+          {currentRich(text("richBody"), data.description) ? <RichText html={text("richBody")} onToggle={archived || (node.type !== "note" && node.type !== "idea") ? undefined : (index) =>
+            void act(() => saveNote(db, { id: node.id, title: node.title, dateTitled: text("dateTitled") === "1" },
+              { text: "", date: text("noteDate") || dayKey(Date.now()), rich: toggleCheck(text("richBody"), index) }))} />
             : <Text style={ui.text}>{data.description || "No details yet."}</Text>}</Card>
         {node.type === "note" || node.type === "idea" ? <EntryEditor nodeId={node.parentId ?? id} nodeTitle="" onClose={() => setEditingNote(false)} onChanged={() => void reload()} onRemoved={() => router.back()}
           entry={editingNote ? { kind: node.type, id, title: node.title, details: data.description || null, completedAt: null, createdAt: "",

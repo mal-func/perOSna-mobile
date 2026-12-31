@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Linking, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { AppState, Linking, Platform, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import * as Notifications from "expo-notifications";
@@ -14,12 +14,19 @@ export default function SettingsScreen() {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [light, setLightChoice] = useState(isLight);
-  const { data, error, act } = useData(async () => ({
+  const { data, error, act, reload } = useData(async () => ({
     threshold: await getInactivityThreshold(db),
     notifications: (await Notifications.getPermissionsAsync()).granted,
+    blocked: Platform.OS === "android" ? (await Promise.all(["perosna-reminders", "perosna-checkins", "perosna-running"].map((id) => Notifications.getNotificationChannelAsync(id))))
+      .filter((channel) => channel?.importance === Notifications.AndroidImportance.NONE).map((channel) => channel!.name) : [],
     checkins: readSetting("checkins") !== "off",
     ongoing: readSetting("ongoing") !== "off",
   }), [db]);
+  // Coming back from the phone's settings shows what was changed there.
+  useEffect(() => {
+    const listener = AppState.addEventListener("change", (state) => { if (state === "active") void reload(); });
+    return () => listener.remove();
+  }, [reload]);
 
   const allow = () => act(async () => {
     const result = await Notifications.requestPermissionsAsync();
@@ -45,6 +52,7 @@ export default function SettingsScreen() {
       </Card>
       <Card title="Notifications">
         <Text style={ui.muted}>{data?.notifications ? "Notifications are allowed." : "Notifications are off, so reminders will not appear."}</Text>
+        {data?.blocked.length ? <Text style={ui.error}>Turned off in phone settings: {data.blocked.join(", ")}.</Text> : null}
         {data && !data.notifications ? <Button subtle label="Allow notifications" onPress={() => void allow()} /> : null}
         <Text style={ui.muted}>Android may deliver reminders and check-ins a few minutes late to save battery.</Text>
         <Button subtle label="Phone notification settings" onPress={() => void Linking.openSettings()} />

@@ -523,7 +523,7 @@ export async function searchLocalNodes(
        FROM memory_nodes n
       WHERE (instr(lower(n.title), ?) > 0
              OR instr(lower(COALESCE(n.description, '')), ?) > 0
-             OR instr(lower(n.properties_json), ?) > 0)
+             OR instr(lower(CASE WHEN json_valid(n.properties_json) THEN json_remove(n.properties_json, '$.richBody') ELSE n.properties_json END), ?) > 0)
         AND ((? = 0 AND n.status = 'active') OR (? = 1 AND n.status IN ('active', 'archived')))
         AND (? IS NULL OR n.id IN (SELECT id FROM scope))${typeClause}
       ORDER BY CASE WHEN instr(lower(n.title), ?) > 0 THEN 0 ELSE 1 END,

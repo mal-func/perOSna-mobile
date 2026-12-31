@@ -3,6 +3,9 @@ import { Alert, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 
+import { BudgetPlan } from "../../src/components/BudgetPlan";
+import { MoneyRules } from "../../src/components/MoneyRules";
+import { TimeCapacity } from "../../src/components/TimeCapacity";
 import { LogResourceSheet } from "../../src/components/LogResourceSheet";
 import { Bars, Button, Chip, PeriodChips, periodStart, PERIODS, Row, Screen, Section, ui, useData, when, type Period } from "../../src/components/ui";
 import { listTransactions, reverseTransaction, summarise, type TransactionKind } from "../../src/db/ledger";
@@ -63,6 +66,13 @@ export default function ResourceScreen() {
     <Screen back={() => router.back()} title={isTime ? "Time" : type?.name ?? "Resource"}
       subtitle={node ? [...pathOf(tree, node.id), node].map((item) => item.title).join(" › ") : "Everything"}>
       {error ? <Text style={ui.error}>{error}</Text> : null}
+      {/* Looking ahead comes first; the history below has its own period. */}
+      {!current && isTime ? <TimeCapacity /> : null}
+      {!current && !isTime && type ? <>
+        <BudgetPlan type={type} refreshKey={data} onChanged={() => void reload()} />
+        <MoneyRules type={type} onChanged={() => void reload()} />
+        <Section title="Balance and history" />
+      </> : null}
       <PeriodChips value={period} onChange={setPeriod} />
       {node ? <Chip label="‹ Up a level" onPress={() => setScope(node.parentId)} /> : null}
 

@@ -66,7 +66,7 @@ describe("upgrading a version 10 database", () => {
     );
     await initializeDatabase(db);
     await initializeDatabase(db);
-    expect(await db.getFirstAsync("PRAGMA user_version;")).toEqual({ user_version: 11 });
+    expect(await db.getFirstAsync("PRAGMA user_version;")).toEqual({ user_version: 12 });
     const rows = await listTransactions(db);
     expect(rows.map((row) => [row.kind, row.delta, row.node_id])).toEqual([["consumption", -25, jog]]);
   });

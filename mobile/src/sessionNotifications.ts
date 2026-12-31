@@ -21,7 +21,7 @@ const AHEAD = 3;
 export const SNOOZE_MINUTES = 30;
 
 export interface SessionPlan {
-  checkins: Array<{ identifier: string; at: number; body: string; sessionId: string; nodeId: string | null }>;
+  checkins: Array<{ identifier: string; at: number; body: string; category: string; sessionId: string; nodeId: string | null }>;
   ongoing: { title: string; body: string; category: string; sessionId: string; nodeId: string | null } | null;
 }
 
@@ -33,6 +33,8 @@ const names = (list: readonly TrackingSession[]) => list.length > 2
 export function planSessionNotifications(input: {
   sessions: readonly TrackingSession[]; sleepNodeId: string | null; thresholdSeconds: number;
   checkins: boolean; ongoing: boolean; snoozedUntil: number; now: number;
+  /** When "Still working" was last answered; it covered everything then running. */
+  confirmedAt?: number;
 }): SessionPlan {
   const { sessions, sleepNodeId, now } = input;
   const running = sessions.filter((session) => session.status === "focus" || session.status === "background")
@@ -42,13 +44,15 @@ export function planSessionNotifications(input: {
   const checkins: SessionPlan["checkins"] = [];
   if (input.checkins && asked.length) {
     const step = input.thresholdSeconds * 1000;
-    const base = (session: TrackingSession) => Math.max(Date.parse(since(session)), Date.parse(session.inactivityReviewedAt ?? "") || 0);
+    const base = (session: TrackingSession) => Math.max(Date.parse(since(session)), Date.parse(session.inactivityReviewedAt ?? "") || 0, input.confirmedAt ?? 0);
     const first = asked.reduce((earliest, session) => base(session) < base(earliest) ? session : earliest);
     let at = base(first) + step;
     if (at <= now) at += (Math.floor((now - at) / step) + 1) * step;
     if (input.snoozedUntil > now) at = input.snoozedUntil;
     for (let index = 0; index < AHEAD; index += 1) {
-      checkins.push({ identifier: `${CHECKIN}${index}`, at: at + index * step, body: names(asked), sessionId: first.id, nodeId: first.nodeId });
+      checkins.push({ identifier: `${CHECKIN}${index}`, at: at + index * step, body: names(asked),
+        // With several, one Pause button could not say which, so the app is opened to choose.
+        category: asked.length > 1 ? "perosna-checkin-several" : "perosna-checkin", sessionId: first.id, nodeId: first.nodeId });
     }
   }
   const main = running[0];
@@ -72,6 +76,7 @@ async function prepare(): Promise<void> {
     ["perosna-running", [button("pause", "Pause")]],
     ["perosna-sleeping", [button("awake", "I'm awake")]],
     ["perosna-checkin", [button("still", "Still working"), button("pause", "Pause"), button("later", `Ask in ${SNOOZE_MINUTES} min`)]],
+    ["perosna-checkin-several", [button("still", "Still working"), button("later", `Ask in ${SNOOZE_MINUTES} min`)]],
   ] as const) {
     await Notifications.setNotificationCategoryAsync(category, [...buttons]).catch(() => undefined);
   }
@@ -113,16 +118,22 @@ async function apply(db: SQLiteDatabase): Promise<void> {
     sessions, sleepNodeId: sleep.active?.nodeId ?? sleep.last?.nodeId ?? null,
     thresholdSeconds: await getInactivityThreshold(db),
     checkins: readSetting("checkins") !== "off", ongoing: readSetting("ongoing") !== "off",
-    snoozedUntil: Number(readSetting("checkin_snooze")) || 0, now: Date.now(),
+    snoozedUntil: Number(readSetting("checkin_snooze")) || 0, confirmedAt: Number(readSetting("checkin_confirmed")) || 0, now: Date.now(),
   });
   const wanted = new Set(plan.checkins.map((item) => item.identifier));
   for (const held of await Notifications.getAllScheduledNotificationsAsync()) {
     if (held.identifier.startsWith(CHECKIN) && !wanted.has(held.identifier)) await Notifications.cancelScheduledNotificationAsync(held.identifier);
   }
+  // A question already on screen is withdrawn once there is nothing left to ask about.
+  if (!plan.checkins.length) {
+    for (const shown of await Notifications.getPresentedNotificationsAsync().catch(() => [])) {
+      if (shown.request.identifier.startsWith(CHECKIN)) await Notifications.dismissNotificationAsync(shown.request.identifier).catch(() => undefined);
+    }
+  }
   for (const item of plan.checkins) {
     await Notifications.scheduleNotificationAsync({
       identifier: item.identifier,
-      content: { title: "Still working?", body: item.body, sound: "default", categoryIdentifier: "perosna-checkin",
+      content: { title: "Still working?", body: item.body, sound: "default", categoryIdentifier: item.category,
         data: { kind: "checkin", sessionId: item.sessionId, nodeId: item.nodeId } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(item.at), channelId: channel("perosna-checkins") },
     });
@@ -154,6 +165,7 @@ export async function answerSessionNotification(db: SQLiteDatabase, action: stri
     writeSetting("checkin_snooze", String(now + SNOOZE_MINUTES * 60_000));
   } else if (action === "still") {
     writeSetting("checkin_snooze", "0");
+    writeSetting("checkin_confirmed", String(now));
     const threshold = await getInactivityThreshold(db);
     // Every session the question covered is confirmed; one not yet due needs no record.
     for (const item of await listCurrentSessions(db)) {

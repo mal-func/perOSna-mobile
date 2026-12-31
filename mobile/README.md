@@ -96,6 +96,16 @@ Action notes support headings, bold, italic, underline, bulleted, numbered and c
 - Older plain notes open in the editor unchanged and gain formatting only when saved there.
 - Lists cannot be nested.
 
+## Money and time capacity
+
+**Resources → Money** has a budget for this week, this month or any dates, both days included. It shows what was actually spent in those days, what is left (negative when overspent), and amounts earmarked for actions. An earmark moves no money: only a recorded ledger entry does. Each entry counts in the period that contains its own date.
+
+**Repeating money** (salary, rent, subscriptions) is daily, weekly, monthly or yearly, every N, with an optional end. Dates that arrive wait as "Due" until confirmed or skipped. Confirming posts one ledger entry with an ID made from the rule and date, so it cannot post twice. Changing a rule ends it and starts a new one, leaving recorded entries alone.
+
+**Resources → Time** shows Today, This week, This month or custom days. Overlapping time is counted once. Planned and actual are separate views and are never added. Plans without a clock time are listed but take no time.
+
+Recurring expectations do not send notifications.
+
 ## SRS documents
 
 - [Owner feedback on visual design and interaction, 2026-12-26](../docs/reference/perosna-mobile-feedback-2026-12-26.md) — the latest decisions.

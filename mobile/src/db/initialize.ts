@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from "expo-sqlite";
-import { DATABASE_VERSION, INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_10, MIGRATION_11 } from "./schema";
+import { DATABASE_VERSION, INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_10, MIGRATION_11, MIGRATION_12 } from "./schema";
 import { moveEntriesToLedger } from "./ledger";
 import { applyThreeLevels, seedDefaultLifeAreas } from "./threeLevels";
 
@@ -81,6 +81,12 @@ export async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
       await transaction.execAsync(MIGRATION_11);
       await moveEntriesToLedger(transaction);
       await transaction.execAsync("PRAGMA user_version = 11;");
+    });
+  }
+
+  if (currentVersion < 12) {
+    await db.withExclusiveTransactionAsync(async (transaction) => {
+      await transaction.execAsync(MIGRATION_12);
     });
   }
 }

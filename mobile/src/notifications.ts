@@ -4,11 +4,29 @@ import * as Notifications from "expo-notifications";
 import type { SQLiteDatabase } from "expo-sqlite";
 import type { TaskOccurrence } from "@perosna/domain";
 
+import { withLocalTransaction } from "./db/repository";
+
 function uuid(): string {
   return randomUUID();
 }
 
 export const REMINDER_CATEGORY = "perosna-reminder";
+
+// Scheduling is one at a time, so a permission dialog or a resume cannot schedule or cancel halfway through another.
+let turn: Promise<unknown> = Promise.resolve();
+function exclusive<T>(work: () => Promise<T>): Promise<T> {
+  const next = turn.then(work, work);
+  turn = next.catch(() => undefined);
+  return next;
+}
+
+/** Asks for permission if needed. True when notifications may be shown. */
+export async function askToNotify(): Promise<boolean> {
+  try {
+    await ensureReminderChannel();
+    return (await Notifications.getPermissionsAsync()).granted || (await Notifications.requestPermissionsAsync()).granted;
+  } catch { return false; }
+}
 
 async function ensureReminderChannel(): Promise<void> {
   // Buttons on the notification itself. Both open the app, which carries them out.
@@ -47,7 +65,7 @@ async function recordReminderEvent(
 ): Promise<void> {
   const timestamp = new Date().toISOString();
   const payload = { reminderId: input.reminderId, occurrenceId: input.occurrenceId, status: input.status, ...input.metadata };
-  await db.withTransactionAsync(async () => {
+  await withLocalTransaction(db, async () => {
     await db.runAsync(
       "INSERT INTO domain_events (id, event_type, entity_type, entity_id, occurrence_id, occurred_at, recorded_at, metadata_json) VALUES (?, ?, 'reminder', ?, ?, ?, ?, ?)",
       uuid(), input.eventType, input.reminderId, input.occurrenceId, timestamp, timestamp, JSON.stringify(payload),
@@ -59,7 +77,8 @@ async function recordReminderEvent(
   });
 }
 
-export async function scheduleOccurrenceReminder(
+export const scheduleOccurrenceReminder = (...args: Parameters<typeof scheduleOccurrenceReminderNow>) => exclusive(() => scheduleOccurrenceReminderNow(...args));
+async function scheduleOccurrenceReminderNow(
   db: SQLiteDatabase,
   occurrence: TaskOccurrence,
   title: string,
@@ -83,7 +102,7 @@ export async function scheduleOccurrenceReminder(
   // denial or a native scheduler error must not erase the user's local plan.
   const reminderId = previous?.id ?? uuid();
   const timestamp = new Date().toISOString();
-  await db.withTransactionAsync(async () => {
+  await withLocalTransaction(db, async () => {
     if (previous) {
       await db.runAsync(
         "UPDATE reminders SET fire_at = ?, snoozed_until = NULL, status = 'scheduled', delivery_channel = 'local_notification', delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?",
@@ -129,7 +148,7 @@ export async function scheduleOccurrenceReminder(
       },
     });
     try {
-      await db.withTransactionAsync(async () => {
+      await withLocalTransaction(db, async () => {
         await db.runAsync(
           "UPDATE reminders SET delivery_channel = ?, delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?",
           `expo:${notificationId}`, new Date().toISOString(), reminderId,
@@ -145,7 +164,8 @@ export async function scheduleOccurrenceReminder(
     return "failed";
   }
 }
-export async function scheduleLocalScheduleReminder(
+export const scheduleLocalScheduleReminder = (...args: Parameters<typeof scheduleLocalScheduleReminderNow>) => exclusive(() => scheduleLocalScheduleReminderNow(...args));
+async function scheduleLocalScheduleReminderNow(
   db: SQLiteDatabase, scheduleId: string, title: string, fireAt: string,
 ): Promise<"scheduled" | "permission_denied" | "failed"> {
   const fireDate = new Date(fireAt);
@@ -155,7 +175,7 @@ export async function scheduleLocalScheduleReminder(
   if (previous?.delivery_channel.startsWith("expo:")) await cancelIfScheduled(previous.delivery_channel.slice(5));
   const reminderId = previous?.id ?? uuid();
   const timestamp = new Date().toISOString();
-  await db.withTransactionAsync(async () => {
+  await withLocalTransaction(db, async () => {
     if (previous) {
       await db.runAsync("UPDATE reminders SET fire_at = ?, status = 'scheduled', delivery_channel = 'local_notification', delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?", fireAt, timestamp, reminderId);
     } else {
@@ -173,7 +193,7 @@ export async function scheduleLocalScheduleReminder(
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: fireDate, channelId: Platform.OS === "android" ? "perosna-reminders" : undefined },
     });
     try {
-      await db.withTransactionAsync(async () => {
+      await withLocalTransaction(db, async () => {
         await db.runAsync("UPDATE reminders SET delivery_channel = ?, delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?", "expo:" + notificationId, new Date().toISOString(), reminderId);
       });
     } catch (error) {
@@ -187,17 +207,19 @@ export async function scheduleLocalScheduleReminder(
   }
 }
 
-export async function cancelScheduleReminder(db: SQLiteDatabase, scheduleId: string): Promise<void> {
+export const cancelScheduleReminder = (...args: Parameters<typeof cancelScheduleReminderNow>) => exclusive(() => cancelScheduleReminderNow(...args));
+async function cancelScheduleReminderNow(db: SQLiteDatabase, scheduleId: string): Promise<void> {
   const row = await db.getFirstAsync<{ id: string; delivery_channel: string }>("SELECT id, delivery_channel FROM reminders WHERE idempotency_key = ?", "schedule:" + scheduleId);
   if (!row) return;
   if (row.delivery_channel.startsWith("expo:")) await cancelIfScheduled(row.delivery_channel.slice(5));
   const timestamp = new Date().toISOString();
-  await db.withTransactionAsync(async () => {
+  await withLocalTransaction(db, async () => {
     await db.runAsync("UPDATE reminders SET status = 'cancelled', updated_at = ? WHERE id = ?", timestamp, row.id);
   });
   await recordReminderEvent(db, { reminderId: row.id, occurrenceId: null, eventType: "reminder_cancelled", status: "cancelled", metadata: { scheduleId } });
 }
-export async function cancelOccurrenceReminder(db: SQLiteDatabase, occurrenceId: string): Promise<void> {
+export const cancelOccurrenceReminder = (...args: Parameters<typeof cancelOccurrenceReminderNow>) => exclusive(() => cancelOccurrenceReminderNow(...args));
+async function cancelOccurrenceReminderNow(db: SQLiteDatabase, occurrenceId: string): Promise<void> {
   // By occurrence, not idempotency key: reminders of repeating items have none.
   const rows = await db.getAllAsync<{ id: string; delivery_channel: string | null }>(
     "SELECT id, delivery_channel FROM reminders WHERE occurrence_id = ? AND status IN ('scheduled', 'failed', 'due')",
@@ -206,14 +228,15 @@ export async function cancelOccurrenceReminder(db: SQLiteDatabase, occurrenceId:
   for (const row of rows) {
     if (row.delivery_channel?.startsWith("expo:")) await cancelIfScheduled(row.delivery_channel.slice(5));
     const timestamp = new Date().toISOString();
-    await db.withTransactionAsync(async () => {
+    await withLocalTransaction(db, async () => {
       await db.runAsync("UPDATE reminders SET status = 'cancelled', updated_at = ? WHERE id = ?", timestamp, row.id);
     });
     await recordReminderEvent(db, { reminderId: row.id, occurrenceId, eventType: "reminder_cancelled", status: "cancelled" });
   }
 }
 
-export async function snoozeReminder(db: SQLiteDatabase, reminderId: string, snoozedUntil: string): Promise<void> {
+export const snoozeReminder = (...args: Parameters<typeof snoozeReminderNow>) => exclusive(() => snoozeReminderNow(...args));
+async function snoozeReminderNow(db: SQLiteDatabase, reminderId: string, snoozedUntil: string): Promise<void> {
   const until = new Date(snoozedUntil);
   if (!Number.isFinite(until.getTime()) || until.getTime() <= Date.now()) throw new Error("Snooze time must be in the future.");
   const row = await db.getFirstAsync<{ occurrence_id: string | null; delivery_channel: string; status: string }>(
@@ -222,21 +245,22 @@ export async function snoozeReminder(db: SQLiteDatabase, reminderId: string, sno
   if (!row || ["cancelled", "dismissed", "delivered"].includes(row.status)) throw new Error("This reminder can no longer be snoozed.");
   if (row.delivery_channel.startsWith("expo:")) await cancelIfScheduled(row.delivery_channel.slice(5));
   const timestamp = new Date().toISOString();
-  await db.withTransactionAsync(async () => {
+  await withLocalTransaction(db, async () => {
     await db.runAsync("UPDATE reminders SET fire_at = ?, snoozed_until = ?, status = 'scheduled', delivery_channel = 'local_notification', delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?", snoozedUntil, snoozedUntil, timestamp, reminderId);
   });
   await recordReminderEvent(db, { reminderId, occurrenceId: row.occurrence_id, eventType: "reminder_snoozed", status: "scheduled", metadata: { snoozedUntil } });
-  await reconcileScheduledReminders(db);
+  await reconcileNow(db);
 }
 
-export async function dismissReminder(db: SQLiteDatabase, reminderId: string): Promise<void> {
+export const dismissReminder = (...args: Parameters<typeof dismissReminderNow>) => exclusive(() => dismissReminderNow(...args));
+async function dismissReminderNow(db: SQLiteDatabase, reminderId: string): Promise<void> {
   const row = await db.getFirstAsync<{ occurrence_id: string | null; delivery_channel: string; status: string }>(
     "SELECT occurrence_id, delivery_channel, status FROM reminders WHERE id = ?", reminderId,
   );
   if (!row || ["cancelled", "dismissed", "delivered"].includes(row.status)) return;
   if (row.delivery_channel.startsWith("expo:")) await cancelIfScheduled(row.delivery_channel.slice(5));
   const timestamp = new Date().toISOString();
-  await db.withTransactionAsync(async () => {
+  await withLocalTransaction(db, async () => {
     await db.runAsync("UPDATE reminders SET status = 'dismissed', updated_at = ? WHERE id = ?", timestamp, reminderId);
   });
   await recordReminderEvent(db, { reminderId, occurrenceId: row.occurrence_id, eventType: "reminder_dismissed", status: "dismissed" });
@@ -267,14 +291,15 @@ export async function dismissScheduleReminder(db: SQLiteDatabase, scheduleId: st
   if (row) await dismissReminder(db, row.id);
 }
 
-export async function markReminderOpened(db: SQLiteDatabase, reminderId: string): Promise<void> {
+export const markReminderOpened = (...args: Parameters<typeof markReminderOpenedNow>) => exclusive(() => markReminderOpenedNow(...args));
+async function markReminderOpenedNow(db: SQLiteDatabase, reminderId: string): Promise<void> {
   const row = await db.getFirstAsync<{ occurrence_id: string | null; schedule_id: string | null; status: string }>(
     "SELECT occurrence_id, schedule_id, status FROM reminders WHERE id = ?",
     reminderId,
   );
   if (!row || row.status === "cancelled" || row.status === "dismissed" || row.status === "delivered") return;
   const timestamp = new Date().toISOString();
-  await db.withTransactionAsync(async () => {
+  await withLocalTransaction(db, async () => {
     await db.runAsync(
       "UPDATE reminders SET status = 'delivered', updated_at = ? WHERE id = ?",
       timestamp, reminderId,
@@ -293,7 +318,8 @@ const NOT_WANTED = `n.id IS NOT NULL AND (n.status <> 'active' OR n.properties_j
  * Cancels anything the phone still holds that the database no longer wants,
  * such as after a delete, a restore from backup or a change made elsewhere.
  */
-export async function cancelObsoleteReminders(db: SQLiteDatabase): Promise<void> {
+export const cancelObsoleteReminders = (db: SQLiteDatabase): Promise<void> => exclusive(() => cancelObsoleteNow(db));
+async function cancelObsoleteNow(db: SQLiteDatabase): Promise<void> {
   const held = (await Notifications.getAllScheduledNotificationsAsync())
     .filter((item) => typeof item.content?.data?.reminderId === "string");
   if (!held.length) return;
@@ -302,7 +328,8 @@ export async function cancelObsoleteReminders(db: SQLiteDatabase): Promise<void>
        LEFT JOIN task_occurrences o ON o.id = r.occurrence_id
        LEFT JOIN planning_schedules s ON s.id = r.schedule_id
        LEFT JOIN memory_nodes n ON n.id = COALESCE(o.node_id, s.node_id)
-      WHERE r.status = 'scheduled' AND NOT (${NOT_WANTED})`,
+      -- A reminder whose time has passed may still be waiting: Android delivers these late.
+      WHERE r.status IN ('scheduled', 'due') AND NOT (${NOT_WANTED})`,
   );
   const current = new Set(wanted.map((row) => row.delivery_channel));
   for (const item of held) {
@@ -316,7 +343,8 @@ export async function cancelObsoleteReminders(db: SQLiteDatabase): Promise<void>
  * If permission is absent, the local reminder remains visible and can be
  * rescheduled when the user explicitly creates or edits a reminder later.
  */
-export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<void> {
+export const reconcileScheduledReminders = (db: SQLiteDatabase): Promise<void> => exclusive(() => reconcileNow(db));
+async function reconcileNow(db: SQLiteDatabase): Promise<void> {
   try {
     const rows = await db.getAllAsync<{
       id: string;
@@ -338,7 +366,7 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
         WHERE r.status IN ('scheduled', 'failed')
         ORDER BY r.fire_at ASC`,
     );
-    await cancelObsoleteReminders(db);
+    await cancelObsoleteNow(db);
     if (!rows.length) return;
     const futureRows: typeof rows = [];
     for (const row of rows) {
@@ -349,7 +377,7 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
         continue;
       }
       if (fireDate.getTime() <= Date.now()) {
-        await db.withTransactionAsync(async () => {
+        await withLocalTransaction(db, async () => {
           await db.runAsync("UPDATE reminders SET status = 'due', updated_at = ? WHERE id = ?", timestamp, row.id);
         });
         await recordReminderEvent(db, {
@@ -395,7 +423,7 @@ export async function reconcileScheduledReminders(db: SQLiteDatabase): Promise<v
             channelId: Platform.OS === "android" ? "perosna-reminders" : undefined,
           },
         });
-        await db.withTransactionAsync(async () => {
+        await withLocalTransaction(db, async () => {
           await db.runAsync(
             "UPDATE reminders SET status = 'scheduled', delivery_channel = ?, delivery_revision = delivery_revision + 1, updated_at = ? WHERE id = ?",
             `expo:${notificationId}`, timestamp, row.id,
