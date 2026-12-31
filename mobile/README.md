@@ -61,7 +61,7 @@ Deleting a life area or activity removes its full primary subtree from active vi
 
 People are attached to Actions (not a hierarchy level or destination). Each has a unique ID; the same record is reused across Actions, which relates those Actions and their Activities. A person can carry a note. Related-item suggestions are derived from shared people and shared non-time, non-money resource use; conceptual graph links remain explicit.
 
-Quick capture can create an action, note, idea or resource-use entry. It files records into the three-level hierarchy using reusable placeholders. A global capture is placed under Uncategorised → Untitled activity → Untitled action; capture inside a life area or activity reuses that context and fills only the missing levels.
+Quick capture can create an action, note, idea or resource-use entry. A captured note is titled with the day it was added, and what was typed becomes its text. It files records into the three-level hierarchy using reusable placeholders. A global capture is placed under Uncategorised → Untitled activity → Untitled action; capture inside a life area or activity reuses that context and fills only the missing levels.
 
 ## Notifications
 

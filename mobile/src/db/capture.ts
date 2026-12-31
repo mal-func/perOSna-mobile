@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
+import { dateTitle, dayKey } from "../timeline/month";
 import { withLocalTransaction } from "./repository";
 import { ensureAction, ensureActivity, insertNode } from "./threeLevels";
 
@@ -8,6 +9,7 @@ export type CaptureKind = "action" | "note" | "idea";
 /**
  * Saves something from wherever the user is. Missing levels become
  * Uncategorised / Untitled activity / Untitled action inside that place.
+ * A note takes the day as its title, so what was typed becomes its text.
  */
 export async function quickCapture(
   db: SQLiteDatabase, input: { kind: CaptureKind; title: string; body?: string; contextId?: string | null },
@@ -26,7 +28,10 @@ export async function quickCapture(
     } else {
       parentId = await ensureAction(db, input.contextId);
     }
-    id = await insertNode(db, { nodeType: input.kind, title, parentId, description: input.body?.trim() || null });
+    const day = dayKey(Date.now());
+    id = await insertNode(db, input.kind === "note"
+      ? { nodeType: "note", title: dateTitle(day), parentId, description: [title, input.body?.trim()].filter(Boolean).join("\n"), properties: { noteDate: day, dateTitled: "1" } }
+      : { nodeType: input.kind, title, parentId, description: input.body?.trim() || null });
   });
   return id;
 }

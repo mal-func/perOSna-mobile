@@ -12,6 +12,7 @@ vi.mock("../notifications", () => ({
   scheduleLocalScheduleReminder: vi.fn(async () => "scheduled"),
 }));
 
+import { dateTitle, dayKey } from "../timeline/month";
 import { quickCapture } from "./capture";
 import { areaSummaries, returnCandidates } from "./insights";
 import { addPersonToAction, listActionPeople, listPeople, listPersonActions, removePersonFromAction, setPersonNote } from "./people";
@@ -44,6 +45,8 @@ describe("quick capture", () => {
     expect(pathLabel(tree, loose)).toBe("Uncategorised › Untitled activity › Untitled action");
     expect(pathLabel(tree, second)).toBe("Uncategorised › Untitled activity");
     expect(pathLabel(tree, here)).toBe("Health › Running › Untitled action");
+    expect(tree.get(loose)!.title).toBe(dateTitle(dayKey(Date.now())));
+    expect(await db.getFirstAsync("SELECT description FROM memory_nodes WHERE id = ?", loose)).toEqual({ description: "Loose thought" });
   });
 });
 

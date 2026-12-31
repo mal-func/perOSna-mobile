@@ -37,8 +37,9 @@ export function CaptureSheet({ visible, contextId, place, onClose, onSaved }: {
   return (
     <Sheet visible={visible} title="Quick note" onClose={onClose}>
       <View style={ui.row}>{KINDS.map(([value, label]) => <Chip key={value} label={label} selected={kind === value} onPress={() => setKind(value)} />)}</View>
-      <Input autoFocus value={title} onChangeText={setTitle} placeholder={kind === "action" ? "What needs doing?" : "What's on your mind?"} />
-      {kind !== "action" ? <Input value={body} onChangeText={setBody} multiline placeholder="Details or link (optional)" /> : null}
+      <Input autoFocus multiline={kind === "note"} value={title} onChangeText={setTitle} placeholder={kind === "action" ? "What needs doing?" : "What's on your mind?"} />
+      {kind === "idea" ? <Input value={body} onChangeText={setBody} multiline placeholder="Details or link (optional)" /> : null}
+      {kind === "note" ? <Text style={ui.muted}>Titled with today's date.</Text> : null}
       <Text style={ui.muted}>{place ? `Filed inside ${place}.` : "Filed under Uncategorised. You can move it later."}</Text>
       {error ? <Text style={ui.error}>{error}</Text> : null}
       <Button label="Save" disabled={!title.trim()} onPress={() => void save()} />
