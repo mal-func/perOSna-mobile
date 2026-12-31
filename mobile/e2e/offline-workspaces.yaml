@@ -90,11 +90,19 @@ appId: com.malfun.perosna
 - assertVisible: "Nothing scheduled.*"
 - tapOn: "Home"
 - tapOn: "Settings"
-- assertVisible: "Backup and restore"
+- scrollUntilVisible:
+    element: "Backup and restore"
+    centerElement: true
+- scrollUntilVisible:
+    element: "History"
+    centerElement: true
 - tapOn: "History"
 - assertVisible: "A log of every change on this phone"
 - tapOn: "Home"
 - tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Backup and restore"
+    centerElement: true
 - tapOn: "Backup and restore"
 - assertVisible: "LOCAL DATA"
 # Sleep starts and ends as an ordinary background session.
