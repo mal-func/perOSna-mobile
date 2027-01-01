@@ -7,6 +7,7 @@ vi.mock("expo-crypto", () => ({
 }));
 
 import { createDatedNote, listNoteEntries, saveNote } from "./notes";
+import { quickCapture } from "./capture";
 import { addCheckpoint, changeCheckpoint, createNode, deleteNode, renameCheckpoint, updateNode } from "./repository";
 import { testDatabase } from "./testDatabase";
 
@@ -33,6 +34,19 @@ describe("notes area", () => {
     await createNode(db, { title: "A note", nodeType: "note", parentId: id });
     expect((await listNoteEntries(db, id)).map((item) => [item.kind, item.title]))
       .toEqual([["idea", "An idea"], ["checkpoint", "Outline"], ["note", "A note"]]);
+  });
+
+  it("quick-captures a note into the uncategorised action and lists its text", async () => {
+    const database = await testDatabase();
+    const db = database.asExpoDatabase();
+    const noteId = await quickCapture(db, { kind: "note", title: "Offline capture survives restart" });
+    const parent = await db.getFirstAsync<{ parent_id: string }>(
+      "SELECT parent_id FROM memory_hierarchy_edges WHERE child_id = ?", noteId,
+    );
+    expect(parent?.parent_id).toBeTruthy();
+    expect(await listNoteEntries(db, parent!.parent_id)).toEqual([
+      expect.objectContaining({ id: noteId, kind: "note", details: "Offline capture survives restart" }),
+    ]);
   });
 
   it("edits a note and a checkpoint in place, keeping ids and completion", async () => {
