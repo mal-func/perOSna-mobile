@@ -7,7 +7,7 @@ import { BudgetPlan } from "../../src/components/BudgetPlan";
 import { MoneyRules } from "../../src/components/MoneyRules";
 import { TimeCapacity } from "../../src/components/TimeCapacity";
 import { LogResourceSheet } from "../../src/components/LogResourceSheet";
-import { Bars, Button, Chip, PeriodChips, periodStart, PERIODS, Row, Screen, Section, ui, useData, when, type Period } from "../../src/components/ui";
+import { Bars, Button, Chip, Collapsible, PeriodSelect, periodStart, PERIODS, Row, Screen, Section, ui, useData, when, type Period } from "../../src/components/ui";
 import { listTransactions, reverseTransaction, summarise, type TransactionKind } from "../../src/db/ledger";
 import { formatAmount, IDLE, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
 import { adherence } from "../../src/db/insights";
@@ -73,7 +73,7 @@ export default function ResourceScreen() {
         <MoneyRules type={type} onChanged={() => void reload()} />
         <Section title="Balance and history" />
       </> : null}
-      <PeriodChips value={period} onChange={setPeriod} />
+      <PeriodSelect value={period} onChange={setPeriod} />
       {node ? <Chip label="‹ Up a level" onPress={() => setScope(node.parentId)} /> : null}
 
       {isTime ? <View style={ui.card}>
@@ -101,11 +101,12 @@ export default function ResourceScreen() {
       </> : null}
 
       {isTime ? (report.idle.length ? <>
-        <Section title="Idle stretches" />
+        <Collapsible title="Idle stretches">
         {report.idle.slice(0, 20).map((gap) => {
           const seconds = (Date.parse(gap.end) - Date.parse(gap.start)) / 1000;
           return seconds < 60 ? null : <Row key={gap.start} title={`${when(gap.start)} to ${when(gap.end)}`} meta={amount(seconds)} />;
         })}
+        </Collapsible>
       </> : null) : <>
         <Section title="History" />
         {history.slice(0, 100).map((entry) => <Row key={entry.id} title={`${KIND[entry.kind]} ${amount(Math.abs(entry.delta) * (entry.kind === "adjustment" || entry.kind === "opening" ? Math.sign(entry.delta) : 1))}`}

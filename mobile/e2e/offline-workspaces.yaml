@@ -149,4 +149,4 @@ appId: com.malfun.perosna
 - tapOn: "Planned and left, by period ›"
 - assertVisible: "Time in a period"
 - scrollUntilVisible:
-    element: "Not scheduled"
+    element: "Left, not scheduled"

@@ -11,7 +11,7 @@ import { listCovers, setCover } from "../db/covers";
 import { exportLocalBackup, importLocalBackup } from "../db/backup";
 import { createNode } from "../db/repository";
 import { testDatabase } from "../db/testDatabase";
-import { defaultCoverKey } from "./keys";
+import { activityPicture, defaultCoverKey } from "./keys";
 
 describe("life area pictures", () => {
   it("matches the painted default to the name and is stable for any other", () => {
@@ -21,6 +21,15 @@ describe("life area pictures", () => {
     expect(defaultCoverKey("Start-up", "abc")).toBe(defaultCoverKey("zzz", "abc"));
     expect(defaultCoverKey("Network", "abc")).toBe(defaultCoverKey("zzz", "abc"));
     expect(defaultCoverKey("Garden", "abc")).toBe(defaultCoverKey("Garden", "abc"));
+  });
+
+  it("never gives an activity its life area's picture unless its owner chose one", () => {
+    const area = { id: "a", title: "Fitness" };
+    for (const title of ["Fitness", "Gym", "Stretching", "Reading"]) {
+      for (const id of ["x", "y", "z"]) expect(activityPicture({ id, title }, area)).not.toBe("preset:fitness");
+    }
+    expect(activityPicture({ id: "x", title: "Reading" }, area)).toBe("preset:research");
+    expect(activityPicture({ id: "x", title: "Gym", photo: "preset:fitness" }, area)).toBe("preset:fitness");
   });
 
   it("keeps one chosen photo per area and can go back to the default", async () => {

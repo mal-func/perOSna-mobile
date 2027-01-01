@@ -220,6 +220,7 @@ export const when = (value: string | Date, allDay = false): string => {
 
 export const ui = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 10 },
+  select: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 14, borderRadius: 15, borderWidth: 1, borderColor: color.line, backgroundColor: color.raised },
   heading: { color: color.text, fontSize: 34, lineHeight: 40, fontFamily: display, letterSpacing: -0.7 },
   card: { backgroundColor: color.card, borderRadius: 20, padding: 17, gap: 10, borderWidth: 1, borderColor: color.line },
   title: { color: color.text, fontSize: 16, fontWeight: "700" },
@@ -244,6 +245,37 @@ export const ui = StyleSheet.create({
   sheet: { backgroundColor: color.card, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, gap: 14, borderTopWidth: 1, borderColor: color.line },
 });
 
+export interface Option<T> { value: T; label: string; /** A heading the option sits under. */ group?: string; }
+
+/** One line showing the choice; the other options open on tap. */
+export function Select<T extends string | number | null>({ label, value, options, onChange }: {
+  label: string; value: T; options: ReadonlyArray<Option<T>>; onChange: (next: T) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const current = options.find((item) => item.value === value)?.label ?? "Choose";
+  return (
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${current}`} onPress={() => setOpen(true)} style={pressed(ui.select)}>
+        <Text style={ui.muted}>{label}</Text>
+        <Text numberOfLines={1} style={[ui.itemTitle, { flex: 1, textAlign: "right" }]}>{current}</Text>
+        <Ionicons name="chevron-down" size={16} color={color.accent} />
+      </Pressable>
+      <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
+        <View>
+          {options.map((item, index) => <View key={String(item.value)}>
+            {item.group && item.group !== options[index - 1]?.group ? <Text style={[ui.label, { paddingTop: 10 }]}>{item.group}</Text> : null}
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: item.value === value }}
+              onPress={() => { setOpen(false); onChange(item.value); }} style={pressed(ui.item)}>
+              <Text style={[ui.itemTitle, { flex: 1 }, item.value === value && { color: color.accent }]}>{item.label}</Text>
+              {item.value === value ? <Ionicons name="checkmark" size={18} color={color.accent} /> : null}
+            </Pressable>
+          </View>)}
+        </View>
+      </Sheet>
+    </>
+  );
+}
+
 export const PERIODS = [["today", "Today", 1], ["week", "7 days", 7], ["month", "30 days", 30], ["all", "All time", 0]] as const;
 export type Period = typeof PERIODS[number][0];
 /** Local midnight at the start of the period, or null for all time. */
@@ -256,10 +288,8 @@ export const periodStart = (period: Period): string | null => {
   return date.toISOString();
 };
 
-export const PeriodChips = ({ value, onChange }: { value: Period; onChange: (next: Period) => void }) => (
-  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-    {PERIODS.map(([key, label]) => <Chip key={key} label={label} selected={value === key} onPress={() => onChange(key)} />)}
-  </ScrollView>
+export const PeriodSelect = ({ value, onChange }: { value: Period; onChange: (next: Period) => void }) => (
+  <Select label="Period" value={value} onChange={onChange} options={PERIODS.map(([key, label]) => ({ value: key, label }))} />
 );
 
 /** Horizontal bars with the exact value beside every label. */

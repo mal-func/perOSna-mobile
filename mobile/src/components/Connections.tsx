@@ -7,7 +7,7 @@ import { createRelationship, deleteRelationship, listNodeRelationships } from ".
 import { RELATION_TYPES } from "../relationships";
 import { typeLabel } from "./Hierarchy";
 import { NodePicker } from "./NodePicker";
-import { Button, Chip, Row, Sheet, ui, useData } from "./ui";
+import { Button, Chip, Row, Select, Sheet, ui, useData } from "./ui";
 
 /** The links drawn to and from one item, added and removed right where it is. */
 export function Connections({ nodeId, archived }: { nodeId: string; archived: boolean }) {
@@ -45,7 +45,7 @@ export function Connections({ nodeId, archived }: { nodeId: string; archived: bo
           <Chip label="From this item" selected={!incoming} onPress={() => setIncoming(false)} />
           <Chip label="To this item" selected={incoming} onPress={() => setIncoming(true)} />
         </View>
-        <View style={ui.row}>{RELATION_TYPES.map((value) => <Chip key={value} label={value} selected={type === value} onPress={() => setType(value)} />)}</View>
+        <Select label="Relationship" value={type} onChange={setType} options={RELATION_TYPES.map((value) => ({ value, label: value }))} />
         <Button label="Choose the other item" onPress={() => setStep("item")} />
       </Sheet>
       <NodePicker visible={step === "item"} title={incoming ? `… ${type} this` : `This ${type} …`} onClose={() => setStep(null)} onPick={add}

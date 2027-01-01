@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
+import { Select } from "../../src/components/ui";
 import { searchLocalNodes } from "../../src/db/repository";
 import { listItems, type Item } from "../../src/db/items";
 import { listPeople, type Person } from "../../src/db/people";
@@ -207,22 +208,8 @@ export default function SearchScreen() {
         <View style={[styles.checkbox, includeArchived && styles.checkboxOn]} />
         <Text style={styles.filterText}>Include archived and inactive items</Text>
       </Pressable>
-      <View style={styles.typeFilterHeader}>
-        <Text style={styles.filterText}>FILTER BY TYPE</Text>
-        <Text style={styles.filterText}>{selectedType ? TYPE_LABELS[selectedType] : "All types"}</Text>
-      </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.typeFilters}>
-        <Pressable onPress={() => { setSelectedType(null); void runSearch(query, includeArchived, null); }}
-          style={[styles.typeChip, selectedType === null && styles.typeChipActive]}>
-          <Text style={[styles.typeChipText, selectedType === null && styles.typeChipTextActive]}>All</Text>
-        </Pressable>
-        {Object.entries(TYPE_LABELS).map(([type, name]) => (
-          <Pressable key={type} onPress={() => { setSelectedType(type); void runSearch(query, includeArchived, type); }}
-            style={[styles.typeChip, selectedType === type && styles.typeChipActive]}>
-            <Text style={[styles.typeChipText, selectedType === type && styles.typeChipTextActive]}>{name}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
+      <Select label="Type" value={selectedType} onChange={(type) => { setSelectedType(type); void runSearch(query, includeArchived, type); }}
+        options={[{ value: null as string | null, label: "All types" }, ...Object.entries(TYPE_LABELS).map(([value, label]) => ({ value: value as string | null, label }))]} />
       {loading ? <Text style={styles.meta}>Searching…</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {query.trim() ? <Text style={styles.resultCount}>{results.length} result{results.length === 1 ? "" : "s"}</Text> : null}
@@ -310,12 +297,6 @@ const styles = StyleSheet.create({
   checkbox: { width: 15, height: 15, borderRadius: 4, borderWidth: 1, borderColor: t("#4A5A62") },
   checkboxOn: { backgroundColor: t("#D47A48"), borderColor: t("#D47A48") },
   filterText: { color: t("#929B9A"), fontSize: 10 },
-  typeFilterHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  typeFilters: { gap: 7, paddingVertical: 2 },
-  typeChip: { borderWidth: 1, borderColor: t("#35434A"), borderRadius: 16, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: t("#19242D") },
-  typeChipActive: { borderColor: t("#8F5438"), backgroundColor: t("#3A302B") },
-  typeChipText: { color: t("#929B9A"), fontSize: 9 },
-  typeChipTextActive: { color: t("#E39A6E"), fontWeight: "700" },
     resultCount: { color: t("#B8B5AA"), fontSize: 10 },
   loadMore: { alignSelf: "center", backgroundColor: t("#22313A"), borderWidth: 1, borderColor: t("#35434A"), borderRadius: 9, paddingHorizontal: 16, paddingVertical: 10 },
   loadMoreText: { color: t("#D47A48"), fontSize: 11, fontWeight: "700" },

@@ -24,12 +24,28 @@ const KEYWORDS: Array<[string, CoverKey]> = [
   ["sleep", "dusk"], ["chill", "dusk"], ["rest", "dusk"],
 ];
 
-export function defaultCoverKey(title: string, id: string): CoverKey {
+const hash = (id: string) => [...id].reduce((total, letter) => total + letter.charCodeAt(0), 0);
+
+const namedBy = (title: string): CoverKey | null => {
   const normalized = title.toLocaleLowerCase();
   // Match the start of a word, so "Network" is not "work". Very short words must be whole: "Start" is not "art".
   for (const [word, key] of KEYWORDS) {
     if (new RegExp(word.length > 4 || word === "gym" ? `\\b${word}` : `\\b${word}s?\\b`).test(normalized)) return key;
   }
-  const sum = [...id].reduce((total, letter) => total + letter.charCodeAt(0), 0);
-  return OTHER_COVERS[sum % OTHER_COVERS.length]!;
+  return null;
+};
+
+export function defaultCoverKey(title: string, id: string): CoverKey {
+  return namedBy(title) ?? OTHER_COVERS[hash(id) % OTHER_COVERS.length]!;
+}
+
+/** An activity's own picture if it has one, otherwise a built-in one that is not its life area's. */
+export function activityPicture(
+  activity: { id: string; title: string; photo?: string }, area?: { id: string; title: string; photo?: string },
+): string {
+  if (activity.photo) return activity.photo;
+  const taken = !area ? null : area.photo ? area.photo.replace(/^preset:/, "") : defaultCoverKey(area.title, area.id);
+  const named = namedBy(activity.title);
+  const free = [...NAMED_COVERS, ...OTHER_COVERS].filter((key) => key !== taken);
+  return `preset:${named && named !== taken ? named : free[hash(activity.id) % free.length]!}`;
 }

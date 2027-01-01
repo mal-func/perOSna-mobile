@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 
 import { MeasureSheet } from "../../src/components/MeasureSheet";
-import { Button, Chip, color, PeriodChips, periodStart, Row, Screen, Section, ui, useData, when, type Period } from "../../src/components/ui";
+import { Button, Chip, color, PeriodSelect, periodStart, Row, Screen, Section, ui, useData, when, type Period } from "../../src/components/ui";
 import { aggregate, AGGREGATION_LABEL, dailySeries, formatMetric, listMetrics, listObservations, removeObservation, setMetricPinned } from "../../src/db/metrics";
 import { describeNode, loadTree } from "../../src/db/views";
 
@@ -30,7 +30,7 @@ export default function MetricScreen() {
   return (
     <Screen back={() => router.back()} title={metric.name} subtitle={AGGREGATION_LABEL[metric.aggregation]}>
       {error ? <Text style={ui.error}>{error}</Text> : null}
-      <PeriodChips value={period} onChange={setPeriod} />
+      <PeriodSelect value={period} onChange={setPeriod} />
       <Text style={ui.heading}>{show(aggregate(metric.aggregation, found))}</Text>
       <Button label="Record" onPress={() => setAdding(true)} />
       <Section title="By day" />

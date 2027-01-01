@@ -10,6 +10,7 @@ import { ActionCalendar } from "../../src/components/ActionCalendar";
 import { ActionHero } from "../../src/components/ActionHero";
 import { Attachments } from "../../src/components/Attachments";
 import { dayKey } from "../../src/timeline/month";
+import { activityPicture } from "../../src/covers/keys";
 import { colourOf } from "../../src/colours";
 import { ActionCard, ActivityCard, CardRow } from "../../src/components/HierarchyCards";
 import { CaptureSheet } from "../../src/components/CaptureSheet";
@@ -36,7 +37,7 @@ import {
   createNode, listCheckpoints, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, transitionLocalSession,
 } from "../../src/db/repository";
 import { formatAmount, TIME } from "../../src/db/resources";
-import { allSessions, childrenOf, isDormant, lastWorkedByNode, loadTree, recentWork, subtree } from "../../src/db/views";
+import { allSessions, childrenOf, isDormant, lastWorkedByNode, loadTree, pathOf, recentWork, subtree } from "../../src/db/views";
 import { markOpened } from "../../src/opened";
 
 type Record_ = { description: string | null; properties_json: string };
@@ -48,6 +49,8 @@ export default function ItemScreen() {
   const insets = useSafeAreaInsets();
   const [sheet, setSheet] = useState<"capture" | null>(null);
   const [editingNote, setEditingNote] = useState(false);
+  /** The day whose notes are shown on an action; null means today. */
+  const [picked, setPicked] = useState<{ node: string; day: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const jump = useJump(db, id);
@@ -96,6 +99,11 @@ export default function ItemScreen() {
   const lastSeen = new Map(data.recent.map((item) => [item.nodeId, item.startedAt]));
   const next = new Map(data.steps.map((item) => [item.nodeId, item.text]));
   const accent = colourOf(tree, id) ?? color.accent;
+  const day = picked?.node === id ? picked.day : dayKey(Date.now());
+  const pick = (next: string) => setPicked(next === dayKey(Date.now()) ? null : { node: id, day: next });
+  const areaNode = [...pathOf(tree, id), node].find((item) => item.type === "life_area");
+  const area = areaNode && { id: areaNode.id, title: areaNode.title, photo: data.covers.get(areaNode.id) };
+  const picture = (item: { id: string; title: string }) => activityPicture({ ...item, photo: data.covers.get(item.id) }, area);
   const start = (mode: "focus" | "background") => void act(async () => { glide(); await startLocalSession(db, { nodeId: id, title: node.title, mode }); });
 
   return (
@@ -119,7 +127,7 @@ export default function ItemScreen() {
           <Chip key={state} label={label} selected={(properties.lifecycle ?? "ongoing") === state} onPress={() => void act(() => setLifecycle(db, id, state))} />)}
       </View> : null}
 
-      {level === "life_area" || (level === "activity" && data.covers.has(id)) ? <CoverHeader id={id} title={node.title} photo={data.covers.get(id)} accent={accent}
+      {level === "life_area" || level === "activity" ? <CoverHeader id={id} title={node.title} photo={level === "activity" ? picture(node) : data.covers.get(id)} accent={accent}
         summary={`${level === "life_area" ? `${children.length} activit${children.length === 1 ? "y" : "ies"}` : `Activity · ${children.length} action${children.length === 1 ? "" : "s"}`} · ${formatAmount(undefined, TIME, data.time.uniqueElapsedSeconds)} spent`} /> : null}
       {/* Each level leads with what it is for. */}
       {level === "action" ? <>
@@ -141,7 +149,8 @@ export default function ItemScreen() {
           </View> : null}
         </ActionHero>
         {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
-        <NotesArea accent={accent} nodeId={id} nodeTitle={node.title} archived={archived} reentryNote={text("reentryNote")} nextStep={text("nextStep")}
+        <ActionCalendar key={id} nodeId={id} day={day} onPick={pick} />
+        <NotesArea accent={accent} day={day} onToday={() => setPicked(null)} nodeId={id} nodeTitle={node.title} archived={archived} reentryNote={text("reentryNote")} nextStep={text("nextStep")}
           refreshKey={data} onChanged={() => void reload()} />
       </> : level === "activity" ? <>
         {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
@@ -176,7 +185,7 @@ export default function ItemScreen() {
           {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child, index) => {
             const open = childrenOf(tree, child.id, "action").filter((item) => !item.done).length;
             const latest = data.recent.find((item) => subtree(tree, child.id).has(item.nodeId));
-            return <ActivityCard key={child.id} index={index} title={child.title} accent={colourOf(tree, child.id) ?? accent} photo={data.covers.get(child.id)}
+            return <ActivityCard key={child.id} index={index} title={child.title} accent={colourOf(tree, child.id) ?? accent} photo={picture(child)}
               lines={[`${open} open action${open === 1 ? "" : "s"}`, data.dormant.has(child.id) ? "Dormant" : latest ? `Lately ${when(latest.startedAt)}` : "Not started"]}
               onPress={() => router.push(`/node/${child.id}`)} />;
           })}
@@ -197,8 +206,10 @@ export default function ItemScreen() {
         <Connections nodeId={id} archived={archived} />
         <Row title="More details" meta={level === "action" ? "Schedule, items, people, resources, measurements" : "Summary, plans, resources, usual times"}
           onPress={() => router.push({ pathname: "/node-more/[id]", params: { id } })} />
-        <Section title={level === "life_area" ? "Timeline of this area" : level === "activity" ? "Timeline of this activity" : "Timeline of this action"} />
-        {level === "action" ? <ActionCalendar key={id} nodeId={id} archived={archived} /> : <DayHistory key={id} nodeId={id} />}
+        {level === "action" ? null : <>
+          <Section title={level === "life_area" ? "Timeline of this area" : "Timeline of this activity"} />
+          <DayHistory key={id} nodeId={id} />
+        </>}
       </> : null}
 
       {planFor ? <ScheduleSheet visible nodeId={planFor.id} title={planFor.title} onClose={() => setPlanFor(null)}

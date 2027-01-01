@@ -1,4 +1,4 @@
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
 import { arcPath, arcs } from "../charts/ring";
@@ -36,3 +36,23 @@ export function Ring({ slices, selected, onSelect, format, total, totalLabel, si
     </View>
   );
 }
+
+/** What each colour of a ring is, with its exact value. Tapping one picks it out. */
+export const Legend = ({ slices, selected, onSelect, format }: {
+  slices: Slice[]; selected: string | null; onSelect: (id: string | null) => void; format: (value: number) => string;
+}) => <View>
+  {slices.map((slice) => <Pressable key={slice.id} accessibilityRole="button" accessibilityState={{ selected: selected === slice.id }}
+    onPress={() => onSelect(selected === slice.id ? null : slice.id)} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 34 }}>
+    <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: slice.color }} />
+    <Text style={[ui.text, { flex: 1 }, selected === slice.id && { color: color.text, fontWeight: "700" }]}>{slice.title}</Text>
+    <Text style={[ui.text, { color: color.text }]}>{format(slice.value)}</Text>
+  </Pressable>)}
+</View>;
+
+/** A label and its exact value, so no figure lives only in a ring. */
+export const Figure = ({ label, value, warn }: { label: string; value: string; warn?: boolean }) => (
+  <View style={{ flexDirection: "row", gap: 10 }}>
+    <Text style={[ui.muted, { flex: 1 }]}>{label}</Text>
+    <Text style={[ui.text, { color: warn ? color.danger : color.text }]}>{value}</Text>
+  </View>
+);

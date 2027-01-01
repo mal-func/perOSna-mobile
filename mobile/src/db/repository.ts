@@ -1285,6 +1285,7 @@ export async function startLocalSession(
     const trackingState = await transaction.getFirstAsync<{ tracking_started_at: string | null; current_focus_group_id: string | null }>(
       "SELECT tracking_started_at, current_focus_group_id FROM user_tracking_state WHERE user_id = 'local-user'",
     );
+    if (input.mode === "focus") await sendFocusToBackground(transaction, null, timestamp);
     let focusGroupId: string | null = null;
     if (input.mode === "focus" && trackingState?.current_focus_group_id) {
       const group = await transaction.getFirstAsync<{ id: string; started_at: string; ended_at: string | null }>(
@@ -1402,87 +1403,106 @@ export async function transitionLocalSession(
 ): Promise<void> {
   const timestamp = new Date(transition.at).toISOString();
   await withLocalTransaction(db, async (transaction) => {
-    const row = await transaction.getFirstAsync<SessionRow>(
-      `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
-              focus_group_id, persistent_background, inactivity_reviewed_at
-         FROM tracking_sessions WHERE id = ?`,
-      sessionId,
-    );
-    if (!row) throw new Error("Tracking session not found.");
-    const segmentRows = await transaction.getAllAsync<SegmentRow>(
-      `SELECT id, session_id, mode, started_at, ended_at
-         FROM tracking_session_segments WHERE session_id = ? ORDER BY started_at ASC`,
-      sessionId,
-    );
-    const current = mapSession(row, segmentRows);
-    const nextSegmentId = transition.action === "resume" || transition.action === "set-mode"
-      ? uuid()
-      : undefined;
-    const next = transitionSession(current, transition, nextSegmentId);
-
-    for (const segment of next.segments) {
-      await transaction.runAsync(
-        `INSERT INTO tracking_session_segments
-          (id, session_id, mode, started_at, ended_at, created_at)
-          VALUES (?, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET ended_at = excluded.ended_at`,
-        segment.id,
-        segment.sessionId,
-        segment.mode,
-        segment.startedAt,
-        segment.endedAt,
-        timestamp,
-      );
+    if ((transition.action === "resume" || transition.action === "set-mode") && transition.mode === "focus") {
+      await sendFocusToBackground(transaction, sessionId, timestamp);
     }
+    await applyTransition(transaction, sessionId, transition, timestamp);
+  });
+}
 
-    if (current.focusGroupId && !next.focusGroupId) {
-      await transaction.runAsync(
-        `UPDATE tracking_focus_group_memberships
-            SET left_at = ?
-          WHERE session_id = ? AND left_at IS NULL`,
-        timestamp,
-        sessionId,
-      );
-      await appendChange(transaction, {
-        id: uuid(), entityType: "focus_group", eventEntityType: "focus_group",
-        entityId: current.focusGroupId, operation: "transition",
-        payload: { sessionIds: [sessionId] }, eventType: "focus_group_members_removed",
-        occurredAt: timestamp, sessionId, nodeId: current.nodeId,
-      });
-    }
+/** Only one thing holds Focus: whatever had it moves to Background and keeps running. */
+async function sendFocusToBackground(transaction: SQLiteDatabase, keepId: string | null, at: string): Promise<void> {
+  const others = await transaction.getAllAsync<{ id: string; since: string | null }>(
+    `SELECT s.id, (SELECT MAX(g.started_at) FROM tracking_session_segments g WHERE g.session_id = s.id) AS since
+       FROM tracking_sessions s WHERE s.status = 'focus' AND s.id IS NOT ?`, keepId);
+  for (const other of others) {
+    // Never earlier than the stretch it closes.
+    const when = other.since && other.since > at ? other.since : at;
+    await applyTransition(transaction, other.id, { action: "set-mode", mode: "background", at: when }, when);
+  }
+}
 
+async function applyTransition(transaction: SQLiteDatabase, sessionId: string, transition: TrackingTransition, timestamp: string): Promise<void> {
+  const row = await transaction.getFirstAsync<SessionRow>(
+    `SELECT id, node_id, title, status, started_at, ended_at, current_state_since,
+            focus_group_id, persistent_background, inactivity_reviewed_at
+       FROM tracking_sessions WHERE id = ?`,
+    sessionId,
+  );
+  if (!row) throw new Error("Tracking session not found.");
+  const segmentRows = await transaction.getAllAsync<SegmentRow>(
+    `SELECT id, session_id, mode, started_at, ended_at
+       FROM tracking_session_segments WHERE session_id = ? ORDER BY started_at ASC`,
+    sessionId,
+  );
+  const current = mapSession(row, segmentRows);
+  const nextSegmentId = transition.action === "resume" || transition.action === "set-mode"
+    ? uuid()
+    : undefined;
+  const next = transitionSession(current, transition, nextSegmentId);
+
+  for (const segment of next.segments) {
     await transaction.runAsync(
-      `UPDATE tracking_sessions
-          SET status = ?, ended_at = ?, current_state_since = ?, focus_group_id = ?,
-              inactivity_reviewed_at = NULL, revision = revision + 1, updated_at = ?
-        WHERE id = ?`,
-      next.status,
-      next.endedAt,
-      next.currentStateSince,
-      next.focusGroupId,
+      `INSERT INTO tracking_session_segments
+        (id, session_id, mode, started_at, ended_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET ended_at = excluded.ended_at`,
+      segment.id,
+      segment.sessionId,
+      segment.mode,
+      segment.startedAt,
+      segment.endedAt,
+      timestamp,
+    );
+  }
+
+  if (current.focusGroupId && !next.focusGroupId) {
+    await transaction.runAsync(
+      `UPDATE tracking_focus_group_memberships
+          SET left_at = ?
+        WHERE session_id = ? AND left_at IS NULL`,
       timestamp,
       sessionId,
     );
-
-    const eventType = {
-      pause: "session_paused",
-      resume: "session_resumed",
-      "set-mode": "session_mode_changed",
-      complete: "session_completed",
-      stop: "session_stopped",
-    }[transition.action];
     await appendChange(transaction, {
-      id: uuid(),
-      entityType: "tracking_session",
-      eventEntityType: "session",
-      entityId: sessionId,
-      operation: "transition",
-      payload: { transition, session: next },
-      eventType,
-      occurredAt: timestamp,
-      nodeId: next.nodeId,
-      sessionId,
+      id: uuid(), entityType: "focus_group", eventEntityType: "focus_group",
+      entityId: current.focusGroupId, operation: "transition",
+      payload: { sessionIds: [sessionId] }, eventType: "focus_group_members_removed",
+      occurredAt: timestamp, sessionId, nodeId: current.nodeId,
     });
+  }
+
+  await transaction.runAsync(
+    `UPDATE tracking_sessions
+        SET status = ?, ended_at = ?, current_state_since = ?, focus_group_id = ?,
+            inactivity_reviewed_at = NULL, revision = revision + 1, updated_at = ?
+      WHERE id = ?`,
+    next.status,
+    next.endedAt,
+    next.currentStateSince,
+    next.focusGroupId,
+    timestamp,
+    sessionId,
+  );
+
+  const eventType = {
+    pause: "session_paused",
+    resume: "session_resumed",
+    "set-mode": "session_mode_changed",
+    complete: "session_completed",
+    stop: "session_stopped",
+  }[transition.action];
+  await appendChange(transaction, {
+    id: uuid(),
+    entityType: "tracking_session",
+    eventEntityType: "session",
+    entityId: sessionId,
+    operation: "transition",
+    payload: { transition, session: next },
+    eventType,
+    occurredAt: timestamp,
+    nodeId: next.nodeId,
+    sessionId,
   });
 }
 

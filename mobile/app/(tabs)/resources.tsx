@@ -7,7 +7,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { LogResourceSheet } from "../../src/components/LogResourceSheet";
 import { MeasureSheet } from "../../src/components/MeasureSheet";
 import { Ring, type Slice } from "../../src/components/Ring";
-import { AREA_ACCENTS, Button, Chip, color, Row, PeriodChips, periodStart, Screen, Section, ui, useData, type Period } from "../../src/components/ui";
+import { AREA_ACCENTS, Button, Chip, color, Row, PeriodSelect, periodStart, Screen, Section, Select, ui, useData, type Period } from "../../src/components/ui";
 import { listItems } from "../../src/db/items";
 import { listTransactions, summarise } from "../../src/db/ledger";
 import { expectations } from "../../src/db/money";
@@ -57,7 +57,7 @@ export default function ResourcesScreen() {
   return (
     <Screen title="Resources">
       {error ? <Text style={ui.error}>{error}</Text> : null}
-      <PeriodChips value={period} onChange={setPeriod} />
+      <PeriodSelect value={period} onChange={setPeriod} />
       {types.map((type) => {
         const amount = (value: number) => formatAmount(type, type.id, value);
         const sum = summarise(transactions.filter((row) => row.resource_type_id === type.id), since);
@@ -76,10 +76,8 @@ export default function ResourcesScreen() {
       })}
       <Button label="Add resource use" onPress={() => setSheet("resource")} />
       <View style={[ui.card, { gap: 12 }]}>
-        <View style={ui.row}>
-          <Chip label="Time" selected={shown === TIME} onPress={() => { setShown(TIME); setSelected(null); }} />
-          {types.map((item) => <Chip key={item.id} label={item.name} selected={shown === item.id} onPress={() => { setShown(item.id); setSelected(null); }} />)}
-        </View>
+        <Select label="Show" value={shown} onChange={(next) => { setShown(next); setSelected(null); }}
+          options={[{ value: TIME, label: "Time" }, ...types.map((item) => ({ value: item.id as string, label: item.name }))]} />
         {parts.length ? <>
           <Ring slices={parts} selected={selected} onSelect={setSelected} format={format}
             total={parts.reduce((sum, slice) => sum + slice.value, 0)} totalLabel="Tap a part" />

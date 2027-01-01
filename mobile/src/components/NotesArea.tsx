@@ -5,7 +5,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { Ionicons } from "@expo/vector-icons";
 
 import { createDatedNote, listNoteEntries, saveNote, type NoteEntry } from "../db/notes";
-import { dayFromKey, dayKey } from "../timeline/month";
+import { dateTitle, dayFromKey, dayKey } from "../timeline/month";
 import { fromPlain, toggleCheck } from "../richText";
 import { RichEditor, type RichEditorRef } from "./RichEditor";
 import { RichText } from "./RichText";
@@ -111,8 +111,8 @@ export function NoteComposer({ label, onAdd }: { label: string; onAdd: (rich: st
 }
 
 /** Everything written about an action: where you left off, checkpoints, notes and ideas. */
-export function NotesArea({ accent, nodeId, nodeTitle, archived, reentryNote, nextStep, refreshKey, onChanged }: {
-  accent: string; nodeId: string; nodeTitle: string; archived: boolean; reentryNote: string; nextStep: string;
+export function NotesArea({ accent, day, onToday, nodeId, nodeTitle, archived, reentryNote, nextStep, refreshKey, onChanged }: {
+  accent: string; /** Notes and ideas shown, and added, are this day's. Checkpoints always show. */ day: string; onToday: () => void; nodeId: string; nodeTitle: string; archived: boolean; reentryNote: string; nextStep: string;
   refreshKey: unknown; onChanged: () => void;
 }) {
   const db = useSQLiteContext();
@@ -145,11 +145,14 @@ export function NotesArea({ accent, nodeId, nodeTitle, archived, reentryNote, ne
   };
   const checkpoints = entries.filter((item) => item.kind === "checkpoint");
   const done = checkpoints.filter((item) => item.completedAt).length;
+  const today = day === dayKey(Date.now());
+  const shown = entries.filter((item) => item.kind === "checkpoint" || item.date === day);
   const left = Boolean(reentryNote || nextStep);
 
   return (
     <View style={{ gap: 9 }}>
-      <Section title="Notes" />
+      <Section title="Notes" link={today ? undefined : "Back to today"} onLink={onToday} />
+      <Text style={ui.muted}>{today ? "Today" : dateTitle(day)}</Text>
       {checkpoints.length ? <Text style={ui.muted}>Checkpoints: {done} of {checkpoints.length} done</Text> : null}
       {left || !archived ? <Pressable accessibilityRole="button" accessibilityLabel="Edit where you left off" disabled={archived}
         onPress={() => setEditing({ kind: "left", reentryNote, nextStep })} style={pressed([ui.card, { gap: 3, borderStyle: "dashed", borderColor: `${accent}80` }])}>
@@ -158,7 +161,7 @@ export function NotesArea({ accent, nodeId, nodeTitle, archived, reentryNote, ne
         {nextStep ? <Text style={[ui.text, { color: color.text }]}>Next step: {nextStep}</Text> : null}
         {!left ? <Text style={ui.muted}>Tap to note what happened and what comes next.</Text> : null}
       </Pressable> : null}
-      {entries.map((entry) => <View key={entry.id} style={[ui.card, { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+      {shown.map((entry) => <View key={entry.id} style={[ui.card, { flexDirection: "row", alignItems: "flex-start", gap: 10 },
         entry.kind === "checkpoint" ? { borderRadius: 26, paddingVertical: 11 } : { borderLeftWidth: 4, borderLeftColor: accent },
         entry.completedAt ? { opacity: 0.65 } : null]}>
         {entry.kind === "checkpoint" ? <Pressable disabled={archived} hitSlop={12} accessibilityRole="checkbox"
@@ -177,13 +180,13 @@ export function NotesArea({ accent, nodeId, nodeTitle, archived, reentryNote, ne
           {entry.kind === "idea" ? <Text style={ui.muted}>Idea</Text> : null}
         </Pressable>
       </View>)}
-      {!entries.length ? <Text style={ui.muted}>Nothing written yet.</Text> : null}
+      {!shown.some((item) => item.kind !== "checkpoint") ? <Text style={ui.muted}>{today ? "No notes today." : "No notes on this day."} Pick a date in the calendar to see others.</Text> : null}
       {!archived ? <>
         <View style={ui.row}>
           <Chip label="Note" selected={adding === "note"} onPress={() => setAdding("note")} />
           <Chip label="Checkpoint" selected={adding === "checkpoint"} onPress={() => setAdding("checkpoint")} />
         </View>
-        {adding === "note" ? <NoteComposer label="New note" onAdd={(rich) => act(() => createDatedNote(db, nodeId, "", undefined, rich))} />
+        {adding === "note" ? <NoteComposer key={day} label={today ? "New note" : "Add a note for this day"} onAdd={(rich) => act(() => createDatedNote(db, nodeId, "", day, rich))} />
           : <AddRow placeholder="Add a checkpoint, then press done" onAdd={(title) => act(() => addCheckpoint(db, nodeId, title))} />}
       </> : null}
       {error ? <Text style={ui.error}>{error}</Text> : null}

@@ -6,7 +6,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { NeighbourTree } from "../../src/components/NeighbourTree";
 import { NetworkMap } from "../../src/components/NetworkMap";
 import { NodePicker } from "../../src/components/NodePicker";
-import { Button, Chip, Collapsible, color, Row, Screen, Section, Sheet, ui } from "../../src/components/ui";
+import { Button, Chip, Collapsible, color, Row, Screen, Section, Select, Sheet, ui } from "../../src/components/ui";
 import { createRelationship, deleteRelationship, listNodeRelationships, updateRelationship, type LocalRelationship } from "../../src/db/repository";
 import { containedWith, loadTree, sharedRelations, type Related } from "../../src/db/views";
 import { RELATION_TYPES } from "../../src/relationships";
@@ -17,7 +17,7 @@ type Dialog = { kind: "root" } | { kind: "add"; targetId: string | null; type: s
   | { kind: "edit"; link: LocalRelationship; type: string } | { kind: "filter" } | null;
 
 const Types = ({ value, onChange }: { value: string; onChange: (type: string) => void }) =>
-  <View style={ui.row}>{RELATION_TYPES.map((type) => <Chip key={type} label={type} selected={value === type} onPress={() => onChange(type)} />)}</View>;
+  <Select label="Relationship" value={value} onChange={onChange} options={RELATION_TYPES.map((type) => ({ value: type as string, label: type }))} />;
 
 /** One item and what it is linked to. The map is for looking around; the list is for changing links. */
 export default function GraphScreen() {

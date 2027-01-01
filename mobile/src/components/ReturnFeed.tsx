@@ -7,7 +7,7 @@ import type { Candidate } from "../db/insights";
 import { formatAmount, TIME } from "../db/resources";
 import { coverSource } from "./Cover";
 import { pressed } from "./motion";
-import { Button, color, display, ui, when } from "./ui";
+import { Button, color, display, Select, ui, when } from "./ui";
 
 export interface JumpChoice { key: string; label: string; }
 export interface Picture { id: string; title: string; photo?: string; }
@@ -15,7 +15,7 @@ export interface Picture { id: string; title: string; photo?: string; }
 /** One thing to go back to at a time, with enough to decide without opening it. */
 export function ReturnFeed({ candidates, choices, choice, onChoose, picture, onResume, onOpen, onSchedule }: {
   candidates: Candidate[]; choices: JumpChoice[]; choice: string; onChoose: (key: string) => void;
-  /** The life area picture behind a candidate. */
+  /** The picture behind a candidate: its activity's, or the life area's for the area itself. */
   picture: (nodeId: string) => Picture;
   onResume: (candidate: Candidate) => void; onOpen: (candidate: Candidate) => void; onSchedule: (candidate: Candidate) => void;
 }) {
@@ -29,17 +29,8 @@ export function ReturnFeed({ candidates, choices, choice, onChoose, picture, onR
         <Text style={{ color: color.text, fontFamily: display, fontSize: 19, flex: 1 }}>Jump back into</Text>
         <Text style={ui.muted}>{candidates.length ? `${Math.min(page + 1, candidates.length)}/${candidates.length}` : ""}</Text>
       </View>
-      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false}
-        style={{ backgroundColor: color.raised, borderRadius: 14 }} contentContainerStyle={{ padding: 4, gap: 4 }}>
-        {choices.map((item) => {
-          const on = item.key === current.key;
-          return <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={`Show ${item.label}`} accessibilityState={{ selected: on }}
-            onPress={() => { setPage(0); onChoose(item.key); }}
-            style={pressed({ paddingHorizontal: 14, minHeight: 36, justifyContent: "center", borderRadius: 11, backgroundColor: on ? color.accent : "transparent" })}>
-            <Text style={[ui.chipText, on && { color: color.onAccent, fontWeight: "700" }]}>{item.label}</Text>
-          </Pressable>;
-        })}
-      </ScrollView>
+      <Select label="Show" value={current.key} onChange={(key) => { setPage(0); onChoose(key); }}
+        options={choices.map((item) => ({ value: item.key, label: item.label, group: item.key.startsWith("area:") ? "LIFE AREAS" : "BY WHEN" }))} />
       {candidates.length ? null : <Text style={ui.muted}>Nothing to show in this view yet.</Text>}
       <ScrollView key={choice} horizontal pagingEnabled nestedScrollEnabled showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(event) => setPage(Math.round(event.nativeEvent.contentOffset.x / width))}>

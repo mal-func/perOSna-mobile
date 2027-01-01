@@ -5,7 +5,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { changeFromHere, planItem, reminderChoiceFromOffset, type PlanInput, type Repeat } from "../db/plan";
 import type { Availability } from "../db/repository";
 import { insideWindow, windowsLabel } from "./UsualTimes";
-import { Button, Chip, DateTimeField, Input, Sheet, ui } from "./ui";
+import { Button, Chip, DateTimeField, Input, Select, Sheet, ui } from "./ui";
 
 const nextHour = () => { const date = new Date(); date.setHours(date.getHours() + 1, 0, 0, 0); return date; };
 const inDays = (from: Date, days: number) => new Date(from.getTime() + days * 86_400_000);
@@ -66,8 +66,8 @@ export function ScheduleSheet({ visible, nodeId, title, usual, series, initialSt
 
   return (
     <Sheet visible={visible} title={series ? "Change this and future" : "Schedule"} onClose={onClose}>
-      {series ? null : <View style={ui.row}>{([["block", "At a time"], ["day", "On a day"], ["deadline", "Deadline"], ["period", "Period"]] as const).map(([value, label]) =>
-        <Chip key={value} label={label} selected={kind === value} onPress={() => setKind(value)} />)}</View>}
+      {series ? null : <Select label="Kind" value={kind} onChange={setKind}
+        options={[{ value: "block", label: "At a time" }, { value: "day", label: "On a day" }, { value: "deadline", label: "Deadline" }, { value: "period", label: "Period" }]} />}
       <DateTimeField label={kind === "period" ? "FIRST DAY" : "WHEN"} value={start} onChange={setStart} dateOnly={kind === "day" || kind === "period"} />
       {kind === "period" ? <>
         <DateTimeField label="LAST DAY" value={periodEnd ?? inDays(start, 7)} onChange={setPeriodEnd} dateOnly />
@@ -77,12 +77,10 @@ export function ScheduleSheet({ visible, nodeId, title, usual, series, initialSt
         {usual.some((window) => insideWindow(window, start, minutes)) ? "Within" : "Outside"} the usual times: {windowsLabel(usual)}.
       </Text> : null}
       {kind === "block" ? <>
-        <Text style={ui.label}>FOR</Text>
-        <View style={ui.row}>{([[15, "15m"], [30, "30m"], [60, "1h"], [120, "2h"], [240, "4h"]] as const).map(([value, label]) =>
-          <Chip key={value} label={label} selected={minutes === value} onPress={() => setMinutes(value)} />)}</View>
-        <Text style={ui.label}>REPEAT</Text>
-        <View style={ui.row}>{(["none", "daily", "weekly", "monthly"] as const).map((value) =>
-          <Chip key={value} label={value === "none" ? "Once" : value[0]!.toUpperCase() + value.slice(1)} selected={repeat === value} onPress={() => setRepeat(value)} />)}</View>
+        <Select label="For" value={minutes} onChange={setMinutes}
+          options={([[15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"], [120, "2 hours"], [240, "4 hours"]] as const).map(([value, label]) => ({ value, label }))} />
+        <Select label="Repeat" value={repeat} onChange={setRepeat}
+          options={(["none", "daily", "weekly", "monthly"] as const).map((value) => ({ value, label: value === "none" ? "Once" : value[0]!.toUpperCase() + value.slice(1) }))} />
         {repeat !== "none" ? <View style={ui.row}>
           <Text style={ui.text}>Every</Text>
           <Input value={everyText} onChangeText={setEvery} keyboardType="number-pad" accessibilityLabel="Repeat interval" style={{ width: 70, textAlign: "center" }} />
@@ -98,9 +96,8 @@ export function ScheduleSheet({ visible, nodeId, title, usual, series, initialSt
         {repeat !== "none" && until ? <DateTimeField label="LAST DAY" value={until} onChange={setUntil} dateOnly /> : null}
       </> : null}
       {kind === "block" || kind === "deadline" ? <>
-        <Text style={ui.label}>REMIND ME</Text>
-        <View style={ui.row}>{([[null, "No"], [0, "At start"], [5, "5m"], [10, "10m"], [15, "15m"], [30, "30m"], [60, "1h"], [1440, "1 day"], ["custom", "Other…"]] as const).map(([value, label]) =>
-          <Chip key={label} label={label} selected={remind === value} onPress={() => setRemind(value)} />)}</View>
+        <Select label="Remind me" value={remind} onChange={setRemind}
+          options={([[null, "No"], [0, "At start"], [5, "5 minutes before"], [10, "10 minutes before"], [15, "15 minutes before"], [30, "30 minutes before"], [60, "1 hour before"], [1440, "1 day before"], ["custom", "Other…"]] as const).map(([value, label]) => ({ value, label }))} />
         {remind === "custom" ? <View style={ui.row}>
           <Input value={lead} onChangeText={setLead} keyboardType="number-pad" accessibilityLabel="Minutes before" style={{ width: 90, textAlign: "center" }} />
           <Text style={ui.text}>minutes before</Text>

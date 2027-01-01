@@ -5,7 +5,7 @@ import { useSQLiteContext } from "expo-sqlite";
 
 import { Grow, glide } from "../../src/components/motion";
 import { Ring } from "../../src/components/Ring";
-import { AREA_ACCENTS, Card, Chip, color, DateTimeField, Row, Screen, ui, useData, when } from "../../src/components/ui";
+import { AREA_ACCENTS, Card, color, DateTimeField, Row, Screen, Select, ui, useData, when } from "../../src/components/ui";
 import { offBy } from "../../src/db/insights";
 import { buildReport } from "../../src/db/report";
 import { formatAmount, TIME } from "../../src/db/resources";
@@ -36,7 +36,8 @@ export default function ReportsScreen() {
   const peak = Math.max(1, ...(report?.days.map((day) => day.seconds) ?? []));
   return (
     <Screen title="Reports" back={() => router.back()}>
-      <View style={ui.row}>{[7, 30, 90, 365].map((days) => <Chip key={days} label={`${days} days`} selected={chosen(days)} onPress={() => preset(days)} />)}</View>
+      <Select label="Range" value={[7, 30, 90, 365].find(chosen) ?? 0} onChange={(days) => { if (days) preset(days); }}
+        options={[...[7, 30, 90, 365].map((days) => ({ value: days, label: `Last ${days} days` })), { value: 0, label: "Custom dates below" }]} />
       <DateTimeField label="FROM" dateOnly value={from} onChange={setFrom} />
       <DateTimeField label="TO" dateOnly value={to} onChange={setTo} />
       {end <= start ? <Text style={ui.error}>The end date is before the start date.</Text> : null}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { SQLiteDatabase } from "expo-sqlite";
 
+import { activityPicture } from "../covers/keys";
 import { listCovers } from "../db/covers";
 import { returnCandidates, type Candidate } from "../db/insights";
 import { JUMP_LABEL, type JumpSort } from "../db/jump";
@@ -27,8 +28,12 @@ export function useJump(db: SQLiteDatabase, nodeId: string | null) {
       candidates,
       choices: [...sorts.slice(0, 1), ...areas, ...sorts.slice(1)] as JumpChoice[],
       picture: (id: string): Picture => {
-        const area = [...pathOf(tree, id), tree.get(id)!].find((node) => node.type === "life_area") ?? tree.get(id)!;
-        return { id: area.id, title: area.title, photo: covers.get(area.id) };
+        const chain = [...pathOf(tree, id), tree.get(id)!];
+        const found = chain.find((node) => node.type === "life_area");
+        const area = found && { id: found.id, title: found.title, photo: covers.get(found.id) };
+        const activity = chain.find((node) => node.type === "activity");
+        if (activity) return { id: activity.id, title: activity.title, photo: activityPicture({ id: activity.id, title: activity.title, photo: covers.get(activity.id) }, area) };
+        return area ?? { id, title: tree.get(id)!.title, photo: covers.get(id) };
       },
     };
   }, [db, nodeId, choice]);

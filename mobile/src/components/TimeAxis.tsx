@@ -7,7 +7,7 @@ import type { TrackingSession } from "@perosna/domain";
 
 import { offBy, planActual } from "../db/insights";
 import { allSessions, describeNode as describe, itemTimeline, loadTree, plannedEnd, plannedItems, sessionLastWorkedAt, subtree, type PlannedItem } from "../db/views";
-import { layoutAxis, stack, ticks, windowFor, ZOOMS, type Piece, type Zoom } from "../timeline/axis";
+import { layoutAxis, stack, stepAnchor, ticks, windowFor, ZOOMS, type Piece, type Zoom } from "../timeline/axis";
 import { colourOf } from "../colours";
 import { pressed } from "./motion";
 import { CorrectionSheet, RecordTimeSheet } from "./CorrectionSheet";
@@ -165,11 +165,11 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
       {compact ? null : <>
         {/* Where in time, then how much of it. */}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Earlier" onPress={() => setChosen(anchor - ZOOMS[zoom].past)} style={pressed(ui.chip)}><Text style={ui.link}>‹</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Earlier" onPress={() => setChosen(stepAnchor(zoom, anchor, -1))} style={pressed(ui.chip)}><Text style={ui.link}>‹</Text></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Go to date" onPress={() => setPicking(true)} style={pressed({ flex: 1, alignItems: "center", paddingVertical: 8 })}>
-            <Text style={[ui.title, { fontSize: 14 }]}>{new Date(anchor).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })} ▾</Text>
+            <Text style={[ui.title, { fontSize: 14 }]}>{new Date(anchor).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}{zoom === "hours" ? `, ${new Date(anchor).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""} ▾</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Later" onPress={() => setChosen(anchor + ZOOMS[zoom].future)} style={pressed(ui.chip)}><Text style={ui.link}>›</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Later" onPress={() => setChosen(stepAnchor(zoom, anchor, 1))} style={pressed(ui.chip)}><Text style={ui.link}>›</Text></Pressable>
           <Chip label="Now" onPress={goNow} />
         </View>
         <View style={{ flexDirection: "row", backgroundColor: color.card, borderRadius: 10, padding: 3 }}>

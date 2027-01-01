@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 
 import { childrenOf, pathLabel, subtree, type TimelineCard, type Tree } from "../db/views";
 import { ScheduleSheet } from "./ScheduleSheet";
-import { Chip, Input, Row, ui, when } from "./ui";
+import { Chip, Input, Row, Select, ui, when } from "./ui";
 
 /** Open actions with no time yet, under the axis, each one tap from being scheduled. */
 export function Unscheduled({ tree, cards, onSaved }: { tree: Tree; cards: TimelineCard[]; onSaved: () => void }) {
@@ -24,11 +24,10 @@ export function Unscheduled({ tree, cards, onSaved }: { tree: Tree; cards: Timel
     <View style={[ui.card, { gap: 9 }]}>
       <Text style={ui.title}>Not yet scheduled · {cards.length}</Text>
       {cards.length ? <>
-        <View style={ui.row}>
-          <Chip label="All areas" selected={!area} onPress={() => setArea(null)} />
-          {areas.map((item) => <Chip key={item.id} label={item.title} selected={area === item.id} onPress={() => setArea(item.id)} />)}
-          <Chip label={newest ? "Newest first" : "Oldest first"} onPress={() => setNewest(!newest)} />
-        </View>
+        <Select label="Area" value={area} onChange={setArea} options={[{ value: null as string | null, label: "All areas" },
+          ...areas.map((item) => ({ value: item.id as string | null, label: item.title }))]} />
+        <Select label="Order" value={newest ? "new" : "old"} onChange={(next) => setNewest(next === "new")}
+          options={[{ value: "old", label: "Oldest first" }, { value: "new", label: "Newest first" }]} />
         <Input value={query} onChangeText={setQuery} placeholder="Find a task" />
       </> : <Text style={ui.muted}>Every open task has a time.</Text>}
       {message ? <Text style={ui.success}>{message}</Text> : null}

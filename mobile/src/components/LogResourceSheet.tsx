@@ -4,7 +4,7 @@ import { useSQLiteContext } from "expo-sqlite";
 
 import { earlierEntries, listTransactions, recordOpening, recordTransaction, type Earlier, type TransactionInput } from "../db/ledger";
 import { addResourceType, formatAmount, listResourceTypes, type ResourceType } from "../db/resources";
-import { Button, Chip, Input, Sheet, ui, when } from "./ui";
+import { Button, Input, Select, Sheet, ui, when } from "./ui";
 
 type Kind = TransactionInput["kind"];
 const KINDS: Array<[Kind, string]> = [["consumption", "Used"], ["addition", "Added"], ["adjustment", "Correction"], ["opening", "Opening balance"]];
@@ -59,11 +59,9 @@ export function LogResourceSheet({ visible, contextId, general, ledger, typeId: 
 
   return (
     <Sheet visible={visible} title={kind === "opening" ? "Set opening balance" : "Add resource use"} onClose={onClose}>
-      {ledger ? <View style={ui.row}>{KINDS.map(([value, label]) => <Chip key={value} label={label} selected={kind === value} onPress={() => setKind(value)} />)}</View> : null}
-      {fixed ? null : <View style={ui.row}>
-        {types.map((type) => <Chip key={type.id} label={type.name} selected={!creating && typeId === type.id} onPress={() => { setTypeId(type.id); setCreating(false); }} />)}
-        <Chip label="+ New kind" selected={creating} onPress={() => setCreating(true)} />
-      </View>}
+      {ledger ? <Select label="Entry" value={kind} onChange={setKind} options={KINDS.map(([value, label]) => ({ value, label }))} /> : null}
+      {fixed ? null : <Select label="Resource" value={creating ? "" : typeId} onChange={(next) => { if (next) { setTypeId(next); setCreating(false); } else setCreating(true); }}
+        options={[...types.map((type) => ({ value: type.id as string, label: type.name })), { value: "", label: "+ New kind" }]} />}
       {creating ? <View style={{ gap: 8 }}>
         <Input value={name} onChangeText={setName} placeholder="Name, e.g. Fuel" />
         <Input value={unit} onChangeText={setUnit} placeholder="Unit, e.g. litres" />

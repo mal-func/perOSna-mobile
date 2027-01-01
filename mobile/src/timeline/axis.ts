@@ -81,6 +81,21 @@ export function stack<T extends Span>(spans: readonly T[]): Array<T & { row: num
   });
 }
 
+/** One press of an arrow: one hour, day, week, month or year, by the calendar. */
+export function stepAnchor(zoom: Zoom, anchor: number, direction: 1 | -1): number {
+  if (zoom === "hours") return anchor + direction * HOUR;
+  const date = new Date(anchor);
+  if (zoom === "day" || zoom === "week") date.setDate(date.getDate() + direction * (zoom === "week" ? 7 : 1));
+  else {
+    const day = date.getDate();
+    date.setDate(1);
+    date.setMonth(date.getMonth() + direction * (zoom === "month" ? 1 : 12));
+    // 31 January plus a month is the end of February, not early March.
+    date.setDate(Math.min(day, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()));
+  }
+  return date.getTime();
+}
+
 /**
  * The drawn window around `anchor`. The future stops a little after the last
  * scheduled item, so unscheduled actions follow straight on from the schedule.

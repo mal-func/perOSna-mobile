@@ -11,7 +11,7 @@ vi.mock("expo-crypto", () => ({
 import { exportLocalBackup, importLocalBackup } from "./backup";
 import {
   createLocalFocusGroup, createNode, getCurrentFocusGroup, getInactivityThreshold, getTrackingMetricsForRange, listCurrentSessions, listSessionsInRange,
-  setInactivityThreshold, setPersistentBackground, setSessionFocusGroup, startLocalSession,
+  setInactivityThreshold, setPersistentBackground, setSessionFocusGroup, startLocalSession, transitionLocalSession,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, MIGRATION_11, MIGRATION_12, HIERARCHY_TRIGGERS } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
@@ -39,6 +39,24 @@ async function start(db: RealSQLiteAdapter, mode: "focus" | "background") {
 }
 
 describe("tracking controls", () => {
+  it("keeps one Focus: starting, resuming or refocusing sends the other to the background", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    const first = await start(db, "focus");
+    const second = await start(db, "focus");
+    const status = async () => Object.fromEntries((await listCurrentSessions(expo)).map((item) => [item.id, item.status]));
+    expect(await status()).toEqual({ [first]: "background", [second]: "focus" });
+    const at = () => new Date().toISOString();
+    await transitionLocalSession(expo, first, { action: "set-mode", mode: "focus", at: at() });
+    expect(await status()).toEqual({ [first]: "focus", [second]: "background" });
+    await transitionLocalSession(expo, second, { action: "pause", at: at() });
+    await transitionLocalSession(expo, second, { action: "resume", mode: "focus", at: at() });
+    expect(await status()).toEqual({ [first]: "background", [second]: "focus" });
+    // Starting something in the background leaves the Focus alone.
+    await start(db, "background");
+    expect((await status())[second]).toBe("focus");
+  });
+
   it("joins and leaves a focus group while keeping membership history", async () => {
     const db = createDatabase();
     const expo = db.asExpoDatabase();

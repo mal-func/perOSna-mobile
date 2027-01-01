@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
 
 import { AGGREGATION_LABEL, defineMetric, listMetrics, METRIC_PRESETS, recordObservation, type Aggregation, type Metric } from "../db/metrics";
-import { Button, Chip, DateTimeField, Input, Sheet, ui } from "./ui";
+import { Button, DateTimeField, Input, Select, Sheet, ui } from "./ui";
 
 /** Records one measurement, creating the metric first if needed. */
 export function MeasureSheet({ visible, contextId, metricId, onClose, onSaved }: {
@@ -47,19 +47,20 @@ export function MeasureSheet({ visible, contextId, metricId, onClose, onSaved }:
   return (
     <Sheet visible={visible} title="Record a measurement" onClose={onClose}>
       {metricId ? null : <>
-        <View style={ui.row}>
-          {metrics.map((item) => <Chip key={item.id} label={item.name} selected={!custom && chosen === item.id} onPress={() => { setChosen(item.id); setCustom(null); }} />)}
-          <Chip label="+ Own metric" selected={Boolean(custom)} onPress={() => setCustom({ name: "", unit: "", aggregation: "sum" })} />
-        </View>
-        {unused.length ? <><Text style={ui.label}>SUGGESTED</Text>
-          <View style={ui.row}>{unused.map((preset) => <Chip key={preset.name} label={`+ ${preset.name}`} onPress={() => void define(preset)} />)}</View></> : null}
+        <Select label="Measure" value={custom ? "+own" : chosen ?? ""} onChange={(next) => {
+          const preset = unused.find((item) => `preset:${item.name}` === next);
+          if (next === "+own") setCustom({ name: "", unit: "", aggregation: "sum" });
+          else if (preset) void define(preset);
+          else { setChosen(next); setCustom(null); }
+        }} options={[...metrics.map((item) => ({ value: item.id, label: item.name, group: "YOURS" })),
+          ...unused.map((preset) => ({ value: `preset:${preset.name}`, label: preset.name, group: "SUGGESTED" })),
+          { value: "+own", label: "+ Own metric", group: "NEW" }]} />
       </>}
       {custom ? <View style={{ gap: 8 }}>
         <Input value={custom.name} onChangeText={(name) => setCustom({ ...custom, name })} placeholder="Name, e.g. Pages read" />
         <Input value={custom.unit} onChangeText={(unit) => setCustom({ ...custom, unit })} placeholder="Unit, e.g. pages" />
-        <Text style={ui.label}>HOW VALUES ADD UP</Text>
-        <View style={ui.row}>{(Object.keys(AGGREGATION_LABEL) as Aggregation[]).map((key) =>
-          <Chip key={key} label={AGGREGATION_LABEL[key]} selected={custom.aggregation === key} onPress={() => setCustom({ ...custom, aggregation: key })} />)}</View>
+        <Select label="Combine by" value={custom.aggregation} onChange={(key) => setCustom({ ...custom, aggregation: key })}
+          options={(Object.keys(AGGREGATION_LABEL) as Aggregation[]).map((key) => ({ value: key, label: AGGREGATION_LABEL[key] }))} />
         <Button label="Create metric" disabled={!custom.name.trim()} onPress={() => void define(custom)} />
       </View> : metric ? <>
         <Input value={value} onChangeText={setValue} keyboardType="decimal-pad" placeholder={`${metric.name} (${metric.value_type === "duration" ? "minutes" : metric.unit || "value"})`} />

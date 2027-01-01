@@ -9,10 +9,10 @@ import { formatAmount, type ResourceType } from "../db/resources";
 import { loadTree, pathLabel, plannedItems } from "../db/views";
 import { periodBounds } from "../timeline/availability";
 import { dayFromKey, dayKey } from "../timeline/month";
-import { Figure, Gauge } from "./Gauge";
+import { Figure, Legend, Ring } from "./Ring";
 import { shortDay } from "./MoneyRules";
 import { NodePicker } from "./NodePicker";
-import { Button, Chip, DateTimeField, Input, notifyChanged, Section, Sheet, ui, useData } from "./ui";
+import { Button, color, DateTimeField, Input, notifyChanged, Section, Select, Sheet, ui, useData } from "./ui";
 
 /** Asks for one amount, with the reason for it above. */
 function AmountSheet({ title, note, initial, action, onSave, onClose }: {
@@ -43,7 +43,7 @@ export function BudgetPlan({ type, refreshKey, onChanged }: { type: ResourceType
   const [kind, setKind] = useState<"week" | "month" | "custom">("month");
   const [first, setFirst] = useState(() => new Date());
   const [last, setLast] = useState(() => new Date());
-  const [view, setView] = useState<"consumed" | "remaining">("consumed");
+  const [selected, setSelected] = useState<string | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [picking, setPicking] = useState(false);
   const bounds = periodBounds(kind, new Date(), { first, last });
@@ -82,11 +82,8 @@ export function BudgetPlan({ type, refreshKey, onChanged }: { type: ResourceType
   return (
     <View style={{ gap: 9 }}>
       <Section title="Budget" />
-      <View style={ui.row}>
-        <Chip label="This week" selected={kind === "week"} onPress={() => setKind("week")} />
-        <Chip label="This month" selected={kind === "month"} onPress={() => setKind("month")} />
-        <Chip label="Custom" selected={kind === "custom"} onPress={() => setKind("custom")} />
-      </View>
+      <Select label="Budget period" value={kind} onChange={(next) => { setKind(next); setSelected(null); }}
+        options={[{ value: "week", label: "This week" }, { value: "month", label: "This month" }, { value: "custom", label: "Custom" }]} />
       {kind === "custom" ? <View style={ui.row}>
         <DateTimeField dateOnly label="FIRST DAY" value={first} onChange={setFirst} />
         <DateTimeField dateOnly label="LAST DAY" value={last} onChange={setLast} />
@@ -98,21 +95,26 @@ export function BudgetPlan({ type, refreshKey, onChanged }: { type: ResourceType
       {error ? <Text style={ui.error}>{error}</Text> : null}
 
       {summary && budget ? <View style={[ui.card, { gap: 10 }]}>
-        <View style={ui.row}>
-          <Chip label="Consumed" selected={view === "consumed"} onPress={() => setView("consumed")} />
-          <Chip label="Remaining" selected={view === "remaining"} onPress={() => setView("remaining")} />
-        </View>
-        {view === "consumed" ? <Gauge over={summary.overspend > 0} share={summary.budget ? summary.consumed / summary.budget : summary.consumed ? 1 : 0}
-          centre={money(summary.consumed)} label={summary.budget ? `spent, ${Math.round(summary.consumed / summary.budget * 100)}% of ${money(summary.budget)}` : "spent against a zero budget"} />
-          : <Gauge over={summary.remaining < 0} share={summary.budget ? Math.max(0, summary.remaining) / summary.budget : 0}
-            centre={money(summary.remaining)} label={`left of ${money(summary.budget)}`} />}
+        {(() => {
+          const slices = [
+            { id: "spent", title: "Spent", value: summary.consumed, color: summary.overspend ? color.danger : color.accent },
+            { id: "earmarked", title: "Earmarked, not yet spent", value: summary.committed, color: color.blue },
+            { id: "free", title: "Not spoken for", value: Math.max(0, summary.remainingAfterAllocations), color: color.good },
+          ];
+          return <>
+            <Ring slices={slices.filter((slice) => slice.value > 0)} selected={selected} onSelect={setSelected} format={money}
+              total={summary.overspend || summary.remaining} totalLabel={summary.overspend ? `over ${money(summary.budget)}` : `left of ${money(summary.budget)}`} />
+            <Legend slices={slices} selected={selected} onSelect={setSelected} format={money} />
+          </>;
+        })()}
         {summary.overspend ? <Text style={ui.error}>Over budget by {money(summary.overspend)}</Text> : null}
         <Figure label="Budget" value={money(summary.budget)} />
         <Figure label="Actually spent" value={money(summary.consumed)} />
         <Figure label="Remaining (budget less spent)" value={money(summary.remaining)} warn={summary.remaining < 0} />
-        <Figure label="Earmarked for actions" value={money(summary.allocated)} />
-        <Figure label="Earmarked, not yet spent" value={money(summary.committed)} />
-        <Figure label="Remaining after earmarks" value={money(summary.remainingAfterAllocations)} warn={summary.remainingAfterAllocations < 0} />
+        {summary.allocated ? <>
+          <Figure label="Earmarked for actions" value={money(summary.allocated)} />
+          <Figure label="Remaining after earmarks" value={money(summary.remainingAfterAllocations)} warn={summary.remainingAfterAllocations < 0} />
+        </> : null}
         <Figure label="Received in these dates" value={money(summary.received)} />
         <Figure label="Balance today, all entries" value={money(balance)} warn={balance < 0} />
         <View style={[ui.row, { gap: 18 }]}>

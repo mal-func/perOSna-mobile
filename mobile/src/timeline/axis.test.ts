@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TrackingSession } from "@perosna/domain";
 
-import { layoutAxis, stack, ticks, windowFor, ZOOMS } from "./axis";
+import { layoutAxis, stack, ticks, windowFor, ZOOMS, stepAnchor } from "./axis";
 
 const at = (hour: number, minute = 0) => Date.UTC(2026, 0, 10, hour, minute);
 const iso = (value: number) => new Date(value).toISOString();
@@ -83,5 +83,24 @@ describe("background time", () => {
     const layout = layoutAxis([session("music", "background", 9, 15), session("work", "focus", 11, 13)], at(0), at(23), at(23), null);
     expect(layout.alone.map((piece) => [piece.start, piece.end])).toEqual([[at(9), at(11)], [at(13), at(15)]]);
     expect(layout.secondary.map((piece) => [piece.start, piece.end])).toEqual([[at(9), at(15)]]);
+  });
+});
+
+describe("arrow steps", () => {
+  const local = (...at: [number, number, number, number?]) => new Date(at[0], at[1], at[2], at[3] ?? 12).getTime();
+
+  it("moves one unit of the chosen view", () => {
+    const start = local(2027, 0, 1);
+    expect(stepAnchor("hours", start, 1)).toBe(local(2027, 0, 1, 13));
+    expect(stepAnchor("day", start, 1)).toBe(local(2027, 0, 2));
+    expect(stepAnchor("day", start, -1)).toBe(local(2026, 11, 31));
+    expect(stepAnchor("week", start, 1)).toBe(local(2027, 0, 8));
+    expect(stepAnchor("month", start, 1)).toBe(local(2027, 1, 1));
+    expect(stepAnchor("year", start, -1)).toBe(local(2026, 0, 1));
+  });
+
+  it("does not spill past a shorter month", () => {
+    expect(stepAnchor("month", local(2027, 0, 31), 1)).toBe(local(2027, 1, 28));
+    expect(stepAnchor("year", local(2028, 1, 29), 1)).toBe(local(2029, 1, 28));
   });
 });

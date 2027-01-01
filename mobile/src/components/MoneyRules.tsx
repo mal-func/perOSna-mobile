@@ -5,7 +5,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { confirmOccurrence, editRule, endRule, expectations, listRules, addRule, setRulePaused, skipOccurrence, addDays, parseAmount, ruleDates, type Expected, type Frequency, type MoneyRule } from "../db/money";
 import { formatAmount, type ResourceType } from "../db/resources";
 import { dayFromKey, dayKey } from "../timeline/month";
-import { Button, Chip, DateTimeField, Input, notifyChanged, Section, Sheet, ui, useData } from "./ui";
+import { Button, Chip, DateTimeField, Input, notifyChanged, Section, Select, Sheet, ui, useData } from "./ui";
 
 const FREQUENCIES: Array<[Frequency, string, string]> = [["daily", "Daily", "days"], ["weekly", "Weekly", "weeks"], ["monthly", "Monthly", "months"], ["yearly", "Yearly", "years"]];
 export const shortDay = (key: string) => dayFromKey(key).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
@@ -39,7 +39,7 @@ function RuleSheet({ typeId, rule, next, onClose, onSaved }: { typeId: string; r
       </View>
       <Input value={label} onChangeText={setLabel} placeholder={direction === "out" ? "What for, e.g. Rent" : "From what, e.g. Salary"} />
       <Input value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="Amount" />
-      <View style={ui.row}>{FREQUENCIES.map(([value, name]) => <Chip key={value} label={name} selected={frequency === value} onPress={() => setFrequency(value)} />)}</View>
+      <Select label="Repeats" value={frequency} onChange={setFrequency} options={FREQUENCIES.map(([value, name]) => ({ value, label: name }))} />
       <Text style={ui.label}>EVERY HOW MANY {FREQUENCIES.find(([value]) => value === frequency)![2].toLocaleUpperCase()}</Text>
       <Input value={interval} onChangeText={setEvery} keyboardType="number-pad" />
       <DateTimeField dateOnly label={rule ? "NEXT DATE ON THE NEW TERMS" : "FIRST DATE"} value={start} onChange={setStart} />
