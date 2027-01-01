@@ -32,6 +32,8 @@ appId: com.malfun.perosna
 - tapOn: "Quick note"
 - inputText: "Offline capture survives restart"
 - tapOn: "Save"
+# Save is asynchronous; wait for the sheet to close before killing the process.
+- assertNotVisible: "Save"
 - stopApp
 - launchApp
 # The running session and the capture both survive a restart.
