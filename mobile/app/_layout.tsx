@@ -120,7 +120,7 @@ export default function RootLayout() {
       <NotificationSync />
       <StatusBar barStyle={isLight ? "dark-content" : "light-content"} />
       <TabFrame>
-        <Stack screenOptions={{ headerShown: false, animation: "fade_from_bottom", contentStyle: { backgroundColor: t("#15120F") } }} />
+        <Stack screenOptions={{ headerShown: false, animation: "fade_from_bottom", contentStyle: { backgroundColor: t("#111923") } }} />
       </TabFrame>
     </SQLiteProvider>
   );

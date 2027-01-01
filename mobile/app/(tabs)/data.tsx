@@ -105,8 +105,8 @@ export default function DataScreen() {
     <View style={styles.panel}>
       <Text style={styles.title}>Backup passphrase</Text>
       <Text style={styles.copy}>Use at least 12 characters. The same passphrase is required to restore; PerOSna cannot recover it.</Text>
-      <TextInput value={passphrase} onChangeText={setPassphrase} secureTextEntry placeholder="Enter backup passphrase" placeholderTextColor={t("#857A6B")} style={styles.password} autoCapitalize="none" autoCorrect={false} />
-      <TextInput value={confirmation} onChangeText={setConfirmation} secureTextEntry placeholder="Repeat passphrase (needed to export)" placeholderTextColor={t("#857A6B")} style={styles.password} autoCapitalize="none" autoCorrect={false} />
+      <TextInput value={passphrase} onChangeText={setPassphrase} secureTextEntry placeholder="Enter backup passphrase" placeholderTextColor={t("#929B9A")} style={styles.password} autoCapitalize="none" autoCorrect={false} />
+      <TextInput value={confirmation} onChangeText={setConfirmation} secureTextEntry placeholder="Repeat passphrase (needed to export)" placeholderTextColor={t("#929B9A")} style={styles.password} autoCapitalize="none" autoCorrect={false} />
     </View>
     <View style={styles.panel}>
       <Text style={styles.title}>Export encrypted backup file</Text>
@@ -135,13 +135,13 @@ export default function DataScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: t("#15120F") }, content: { padding: 22, paddingTop: 64, paddingBottom: 40, gap: 14 },
-  eyebrow: { color: t("#D6A75C"), fontSize: 10, letterSpacing: 2.4, fontWeight: "700" }, heading: { color: t("#F3ECDF"), fontSize: 30, fontWeight: "700" },
-  description: { color: t("#9F9484"), fontSize: 13, lineHeight: 19 }, panel: { backgroundColor: t("#1E1A16"), borderColor: t("#3A322A"), borderWidth: 1, borderRadius: 15, padding: 15, gap: 11 },
-  title: { color: t("#F3ECDF"), fontSize: 15, fontWeight: "700" }, copy: { color: t("#9F9484"), fontSize: 11, lineHeight: 17 },
-  button: { backgroundColor: t("#D6A75C"), borderRadius: 9, padding: 12, alignItems: "center" }, buttonText: { color: t("#1B1611"), fontSize: 11, fontWeight: "700" },
-  secondaryButton: { backgroundColor: t("#2B2520"), borderWidth: 1, borderColor: t("#524532"), borderRadius: 9, padding: 12, alignItems: "center" },
-  secondaryButtonText: { color: t("#D6A75C"), fontSize: 11, fontWeight: "700" }, disabled: { opacity: 0.45 },
-  password: { color: t("#F3ECDF"), backgroundColor: t("#191511"), borderColor: t("#40372E"), borderWidth: 1, borderRadius: 9, padding: 10, fontSize: 11 },
-  selectedFile: { color: t("#D6A75C"), fontSize: 10 }, success: { color: t("#A3AD74"), fontSize: 11 }, error: { color: t("#D08A6E"), fontSize: 11 },
+  screen: { flex: 1, backgroundColor: t("#111923") }, content: { padding: 22, paddingTop: 64, paddingBottom: 40, gap: 14 },
+  eyebrow: { color: t("#D47A48"), fontSize: 10, letterSpacing: 2.4, fontWeight: "700" }, heading: { color: t("#F0E5D2"), fontSize: 30, fontWeight: "700" },
+  description: { color: t("#929B9A"), fontSize: 13, lineHeight: 19 }, panel: { backgroundColor: t("#19242D"), borderColor: t("#35434A"), borderWidth: 1, borderRadius: 15, padding: 15, gap: 11 },
+  title: { color: t("#F0E5D2"), fontSize: 15, fontWeight: "700" }, copy: { color: t("#929B9A"), fontSize: 11, lineHeight: 17 },
+  button: { backgroundColor: t("#D47A48"), borderRadius: 9, padding: 12, alignItems: "center" }, buttonText: { color: t("#111923"), fontSize: 11, fontWeight: "700" },
+  secondaryButton: { backgroundColor: t("#22313A"), borderWidth: 1, borderColor: t("#35434A"), borderRadius: 9, padding: 12, alignItems: "center" },
+  secondaryButtonText: { color: t("#D47A48"), fontSize: 11, fontWeight: "700" }, disabled: { opacity: 0.45 },
+  password: { color: t("#F0E5D2"), backgroundColor: t("#22313A"), borderColor: t("#35434A"), borderWidth: 1, borderRadius: 9, padding: 10, fontSize: 11 },
+  selectedFile: { color: t("#D47A48"), fontSize: 10 }, success: { color: t("#86A88B"), fontSize: 11 }, error: { color: t("#D46F65"), fontSize: 11 },
 });

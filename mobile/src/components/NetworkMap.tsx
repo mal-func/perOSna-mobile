@@ -26,7 +26,7 @@ export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: 
   onTouch: (touching: boolean) => void;
 }) {
   const db = useSQLiteContext();
-  const width = useWindowDimensions().width - 46;
+  const width = useWindowDimensions().width - 50;
   const [actions, setActions] = useState(true);
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 });
   const current = useRef(view);
@@ -100,12 +100,12 @@ export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: 
   return (
     <View style={{ gap: 8 }}>
       <View {...responder.panHandlers} onTouchStart={() => onTouch(true)} onTouchEnd={() => onTouch(false)} onTouchCancel={() => onTouch(false)}
-        style={{ height: HEIGHT, borderRadius: 18, overflow: "hidden", backgroundColor: t("#100D0B"), borderWidth: 1, borderColor: color.line }}>
+        style={{ height: HEIGHT, borderRadius: 18, overflow: "hidden", backgroundColor: t("#0C121A"), borderWidth: 1, borderColor: color.line }}>
         <Bloom replay={`${actions}:${scope}`}>
           <Svg width={width} height={HEIGHT}>
             <G transform={`translate(${width / 2 + view.x} ${HEIGHT / 2 + view.y}) scale(${scale})`}>
               {[...placed.values()].map((node) => node.parentId ? line(`h:${node.id}`, node.parentId, node.id, tint(node.id), 1.4, 0.35) : null)}
-              {data.links.map((link) => line(`l:${link.id}`, link.source_id, link.target_id, t("#F3ECDF"),
+              {data.links.map((link) => line(`l:${link.id}`, link.source_id, link.target_id, t("#F0E5D2"),
                 selected && (link.source_id === selected || link.target_id === selected) ? 2.8 : 1.6, 0.8))}
               {selected ? data.shared.map((item) => line(`s:${item.id}`, selected, item.id, color.accent, 2, 0.9, "6 5")) : null}
               {[...placed.values()].map((node) => {
@@ -115,11 +115,11 @@ export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: 
                 return <G key={node.id}>
                   {on ? <Circle cx={node.x} cy={node.y} r={(DOT[node.level] * fit + 9) / fit} fill={tint(node.id)} opacity={0.25} /> : null}
                   <Circle cx={node.x} cy={node.y} r={Math.max(DOT[node.level], 6 / scale)} fill={tint(node.id)}
-                    stroke={on ? t("#FFF8EC") : t("#100D0B")} strokeWidth={(on ? 2.5 : 1.5) / scale} />
+                    stroke={on ? t("#FFF8EC") : t("#0C121A")} strokeWidth={(on ? 2.5 : 1.5) / scale} />
                   {/* A wider unseen target, so small dots are easy to hit. */}
                   <Circle cx={node.x} cy={node.y} r={20 / scale} fill="transparent" onPress={() => onSelect(node.id)} />
                   {labelled ? <SvgText x={node.x} y={node.y + Math.max(DOT[node.level], 6 / scale) + 13 / scale} textAnchor="middle"
-                    fill={on ? t("#FFF8EC") : t("#CBC0AE")} fontSize={(node.level === 0 ? 12 : 10) / scale} fontWeight={node.level === 0 || on ? "700" : "400"}>
+                    fill={on ? t("#FFF8EC") : t("#B8B5AA")} fontSize={(node.level === 0 ? 12 : 10) / scale} fontWeight={node.level === 0 || on ? "700" : "400"}>
                     {title.length > 18 ? `${title.slice(0, 17)}…` : title}
                   </SvgText> : null}
                 </G>;

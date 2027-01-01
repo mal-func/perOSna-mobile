@@ -40,7 +40,7 @@ export default function ResourcesScreen() {
       metrics: await listMetrics(db), items: (await listItems(db)).length,
     };
   }, [db, period]);
-  if (!data) return <Screen title="Resources"><Text style={ui.muted}>{error ?? "Loading…"}</Text></Screen>;
+  if (!data) return <Screen title="Resources" eyebrow="WHAT YOU HAVE" accent={color.accent} subtitle="Time, money and the measurements you choose to keep."><Text style={ui.muted}>{error ?? "Loading…"}</Text></Screen>;
 
   const { since, transactions, observations, types, report, metrics, tree, inside } = data;
   const time = (seconds: number) => formatAmount(undefined, TIME, seconds);
@@ -50,7 +50,7 @@ export default function ResourcesScreen() {
   const slices: Slice[] = report.rows.map((row, index) => ({
     id: row.id, title: row.title, value: row.usage[shown] ?? 0, color: tree.get(row.id)?.accent ?? AREA_ACCENTS[index % AREA_ACCENTS.length]!,
   }));
-  if (shown === TIME && report.total[IDLE]) slices.push({ id: IDLE, title: "Idle / unrecorded", value: report.total[IDLE]!, color: t("#5A5048") });
+  if (shown === TIME && report.total[IDLE]) slices.push({ id: IDLE, title: "Idle / unrecorded", value: report.total[IDLE]!, color: t("#4A5A62") });
   const parts = slices.filter((slice) => slice.value > 0).sort((a, b) => b.value - a.value);
   const within = selected ? (inside.get(selected) ?? []).filter((row) => (row.usage[shown] ?? 0) > 0) : [];
 

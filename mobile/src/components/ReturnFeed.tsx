@@ -19,7 +19,7 @@ export function ReturnFeed({ candidates, choices, choice, onChoose, picture, onR
   picture: (nodeId: string) => Picture;
   onResume: (candidate: Candidate) => void; onOpen: (candidate: Candidate) => void; onSchedule: (candidate: Candidate) => void;
 }) {
-  const width = useWindowDimensions().width - 36;
+  const width = useWindowDimensions().width - 40;
   const [page, setPage] = useState(0);
   const current = choices.find((item) => item.key === choice) ?? choices[0]!;
   return (

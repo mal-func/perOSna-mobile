@@ -43,7 +43,7 @@ export default function CalendarScreen() {
   const selected = (data?.items ?? []).filter((item) => daysOf(item).includes(day));
 
   return (
-    <Screen title="Calendar" back={() => router.back()}>
+    <Screen title="Calendar" eyebrow="PLANS & ROUTINES" accent={color.blue} subtitle="Give important actions a place in time." back={() => router.back()}>
       <View style={ui.header}>
         <Chip label="‹" onPress={() => move(-1)} />
         <Text style={[ui.title, { flex: 1, textAlign: "center" }]}>{month.toLocaleDateString([], { month: "long", year: "numeric" })}</Text>
@@ -56,7 +56,7 @@ export default function CalendarScreen() {
           const key = date ? localDate(date) : `blank-${index}`;
           const count = byDay.get(key) ?? 0;
           return <Pressable key={key} disabled={!date} accessibilityRole="button" accessibilityLabel={date ? `${date.toDateString()}, ${count} scheduled` : undefined}
-            onPress={() => setDay(key)} style={{ width: `${100 / 7}%`, height: 46, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: key === day ? t("#4A3A20") : "transparent" }}>
+            onPress={() => setDay(key)} style={{ width: `${100 / 7}%`, height: 46, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: key === day ? t("#3A302B") : "transparent" }}>
             <Text style={{ color: key === localDate(new Date()) ? color.accent : color.text, fontWeight: key === localDate(new Date()) ? "800" : "400" }}>{date?.getDate() ?? ""}</Text>
             <View style={{ width: 5, height: 5, borderRadius: 3, marginTop: 3, backgroundColor: count ? color.accent : "transparent" }} />
           </Pressable>;

@@ -84,7 +84,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
   const layout = layoutAxis(sessions, from, to, now, data.trackingStartedAt, inScope);
   const plans = stack(spans.filter((span) => span.end > from && span.start < to));
   const rows = Math.min(3, Math.max(1, ...plans.map((plan) => plan.row + 1)));
-  const viewport = width - 36;
+  const viewport = width - 40;
   const sessionOf = (piece: Piece) => sessions.find((session) => session.id === piece.sessionId)!;
   const centre = () => scroller.current?.scrollTo({ x: Math.max(0, x(Math.min(Math.max(anchor, from), to)) - viewport / 2), animated: false });
   const goNow = () => { if (chosen === "now") centre(); else setChosen("now"); };

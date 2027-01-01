@@ -49,10 +49,10 @@ export function TabFrame({ children }: { children: ReactNode }) {
       <SafeAreaInsetsContext.Provider value={shown ? { ...insets, bottom: 0 } : insets}>
         <View style={{ flex: 1 }}>{children}</View>
       </SafeAreaInsetsContext.Provider>
-      {shown ? <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: t("#1A1613"), borderTopColor: t("#322B24"), borderTopWidth: 1, paddingTop: 6, paddingBottom: insets.bottom + 6 }}>
+      {shown ? <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: t("#19242D"), borderTopColor: t("#35434A"), borderTopWidth: 1, paddingTop: 8, paddingBottom: insets.bottom + 7 }}>
         {TABS.map((item) => {
           const selected = item.key === (tab ?? last);
-          const tint = selected ? t("#D6A75C") : t("#8D8272");
+          const tint = selected ? t("#D47A48") : t("#929B9A");
           return <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected }} style={{ flex: 1, alignItems: "center", minHeight: 48, justifyContent: "center", gap: 2 }}
             onPress={() => { if (inTabs) router.navigate(item.href); else router.dismissTo(item.href); }}>
             <Hop active={selected}><Ionicons name={selected ? item.icon : `${item.icon}-outline`} color={tint} size={22} /></Hop>
