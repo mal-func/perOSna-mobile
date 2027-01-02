@@ -97,7 +97,7 @@ export default function ItemScreen() {
     const node = data?.node;
     if (!node || node.id !== id || asked.current === id) return;
     asked.current = id;
-    if (node.type !== "task" || node.done || node.status !== "active") return;
+    if ((node.type !== "action" && node.type !== "task") || node.done || node.status !== "active") return;
     if (data.sessions.some((session) => session.nodeId === id && session.status === "focus")) return;
     Alert.alert("Work on this now?", `"${node.title}" goes into Focus and anything else in Focus moves to Background. It moves to Background when you leave this action.`, [
       { text: "Just looking", style: "cancel" },
