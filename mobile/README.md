@@ -71,12 +71,12 @@ All notifications are made on the phone; nothing is sent over a network.
 | --- | --- | --- |
 | Action reminder | At the start, or 5, 10, 15, 30 or 60 minutes, 1 day or a chosen number of minutes before | Start, Snooze, Reschedule |
 | Ongoing | While a session is running; one summary for several | Pause, when one session is running |
-| Still working? | After the interval chosen in Settings (off switch there too) | Still working, Pause, Ask in 30 min |
+| Still working? | About Focus, after the interval chosen in Settings (off switch there too) | Yes, keep in Focus; Move to Background |
 | Sleep | While sleeping; "Sleep recorded" with the duration when it ends | I'm awake |
 
 Rules:
 
-- Check-ins cover focus and background sessions, not paused, long-running background or sleep sessions. Up to three are queued for the earliest due session; "Still working" restarts the wait. No answer changes no time.
+- Check-ins cover only the Focus session, not background, paused or sleep sessions. No answer within 15 minutes moves it to Background; a later "Yes" restores Focus if nothing else holds it. Recorded time is not changed. If notifications are unreadable or off, nothing moves.
 - A button opens the app and the change is made by the same tracking code as in the app, so it appears in History.
 - Deleting, completing or archiving an action cancels its pending reminders. A reminder time already past is not scheduled; the plan says so.
 
