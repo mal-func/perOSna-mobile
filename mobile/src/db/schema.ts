@@ -685,3 +685,11 @@ CREATE TABLE IF NOT EXISTS budget_allocations (
 CREATE INDEX IF NOT EXISTS idx_budget_allocations_budget ON budget_allocations(budget_id);
 PRAGMA user_version = 12;
 `;
+
+/** Safe to run at every start: they add no columns and change no rows. The earlier
+ * relationship indexes begin with owner_id, which the hierarchy view never filters on,
+ * so finding each item's parent read the whole table once per item. */
+export const PERFORMANCE_INDEXES = `
+CREATE INDEX IF NOT EXISTS idx_memory_relationships_by_source ON memory_relationships(source_id, relationship_type);
+CREATE INDEX IF NOT EXISTS idx_memory_relationships_by_target ON memory_relationships(target_id, relationship_type);
+`;

@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import initSqlJs, { type SqlJsStatic } from "sql.js";
 
-import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_10, MIGRATION_11, MIGRATION_12 } from "./schema";
+import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_10, MIGRATION_11, MIGRATION_12, PERFORMANCE_INDEXES } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
 import { applyThreeLevels, seedDefaultLifeAreas } from "./threeLevels";
 
@@ -22,5 +22,6 @@ export async function testDatabase(version: 8 | 9 | 10 | 11 = 9): Promise<RealSQ
   const marker = await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version;");
   await db.asExpoDatabase().execAsync(MIGRATION_12);
   await db.asExpoDatabase().execAsync(`PRAGMA user_version = ${version >= 11 ? 12 : marker!.user_version};`);
+  await db.asExpoDatabase().execAsync(PERFORMANCE_INDEXES);
   return db;
 }

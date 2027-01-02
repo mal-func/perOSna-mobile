@@ -1,7 +1,7 @@
 import { t } from "../theme";
 import { AREA_ACCENTS } from "../colours";
 import { Children, isValidElement, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import { FlatList, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
@@ -257,25 +257,34 @@ export function Select<T extends string | number | null>({ label, value, options
   label: string; value: T; options: ReadonlyArray<Option<T>>; onChange: (next: T) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  // A long list is searched, and only the rows on screen are drawn.
+  const long = options.length > 12;
+  const term = query.trim().toLocaleLowerCase();
+  const found = term ? options.filter((item) => item.label.toLocaleLowerCase().includes(term)) : options;
+  const row = (item: Option<T>, index: number) => <View key={String(item.value)}>
+    {item.group && item.group !== found[index - 1]?.group ? <Text style={[ui.label, { paddingTop: 10 }]}>{item.group}</Text> : null}
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: item.value === value }}
+      onPress={() => { setOpen(false); onChange(item.value); }} style={pressed(ui.item)}>
+      <Text style={[ui.itemTitle, { flex: 1 }, item.value === value && { color: color.accent }]}>{item.label}</Text>
+      {item.value === value ? <Ionicons name="checkmark" size={18} color={color.accent} /> : null}
+    </Pressable>
+  </View>;
   const current = options.find((item) => item.value === value)?.label ?? "Choose";
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${current}`} onPress={() => setOpen(true)} style={pressed(ui.select)}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${current}`} onPress={() => { setQuery(""); setOpen(true); }} style={pressed(ui.select)}>
         <Text style={ui.muted}>{label}</Text>
         <Text numberOfLines={1} style={[ui.itemTitle, { flex: 1, textAlign: "right" }]}>{current}</Text>
         <Ionicons name="chevron-down" size={16} color={color.muted} />
       </Pressable>
-      <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
-        <View>
-          {options.map((item, index) => <View key={String(item.value)}>
-            {item.group && item.group !== options[index - 1]?.group ? <Text style={[ui.label, { paddingTop: 10 }]}>{item.group}</Text> : null}
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: item.value === value }}
-              onPress={() => { setOpen(false); onChange(item.value); }} style={pressed(ui.item)}>
-              <Text style={[ui.itemTitle, { flex: 1 }, item.value === value && { color: color.accent }]}>{item.label}</Text>
-              {item.value === value ? <Ionicons name="checkmark" size={18} color={color.accent} /> : null}
-            </Pressable>
-          </View>)}
-        </View>
+      <Sheet fixed={long} visible={open} title={label} onClose={() => setOpen(false)}>
+        {long ? <>
+          <Input value={query} onChangeText={setQuery} placeholder="Search" />
+          <FlatList data={found} keyExtractor={(item) => String(item.value)} style={{ flexGrow: 0, flexShrink: 1 }}
+            keyboardShouldPersistTaps="handled" initialNumToRender={14} renderItem={({ item, index }) => row(item, index)}
+            ListEmptyComponent={<Text style={ui.muted}>Nothing matches.</Text>} />
+        </> : <View>{found.map(row)}</View>}
       </Sheet>
     </>
   );

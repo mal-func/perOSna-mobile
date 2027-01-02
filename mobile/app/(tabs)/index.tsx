@@ -127,7 +127,7 @@ export default function HomeScreen() {
       {data?.areas.length ? <>
         <Section title="Domains" />
         <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
-          {data.areas.map((area) => <Pressable key={area.id} accessibilityRole="button" onPress={() => open(area.id)}
+          {data.areas.slice(0, 12).map((area) => <Pressable key={area.id} accessibilityRole="button" onPress={() => open(area.id)}
             style={{ width: 170, borderTopWidth: 3, borderTopColor: data.tree.get(area.id)?.accent ?? color.accent, paddingTop: 8, gap: 3 }}>
             <Text style={ui.title}>{area.title}</Text>
             <Text style={ui.text}>{formatAmount(undefined, TIME, area.weekSeconds)} this week</Text>

@@ -203,3 +203,9 @@ The order may change. Each integration should be independently useful and should
 ## 9. Future additions
 
 This is the canonical place to record future product directions requested by the owner. Add new dated sections here as decisions are made. Do not treat an idea recorded here as approved implementation scope until it is separately prioritized and specified.
+
+### 2027-01-02 — Trackers under Resources (not implemented; needs more thought)
+
+- **Food:** eating is an action; each note is a dated entry following a template with the food and its calories, and the Resources page totals calories consumed from those entries. Still open: how the template is filled and corrected, and what happens to an entry that does not follow it.
+- **Social:** time or occasions of interaction, based on the people a person records on their actions.
+- **Emotion:** based on how many emotional events are recorded. Still open: what counts as an event and how it is entered.

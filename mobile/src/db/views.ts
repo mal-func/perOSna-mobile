@@ -51,29 +51,63 @@ export function describeNode(tree: Tree, nodeId: string | null, fallback = ""): 
   return { title: node?.title ?? fallback, removed: !node, path: chain.slice(0, -1).map((item) => item.title).join(" › ") };
 }
 
+interface Index { children: Map<string, TreeNode[]>; byType: Map<string, TreeNode[]>; }
+/** Worked out once for each loaded tree, which is not changed afterwards. */
+const indexes = new WeakMap<Tree, Index>();
+function indexOf(tree: Tree): Index {
+  let index = indexes.get(tree);
+  if (index) return index;
+  index = { children: new Map(), byType: new Map() };
+  const add = (map: Map<string, TreeNode[]>, key: string, node: TreeNode) => {
+    const list = map.get(key);
+    if (list) list.push(node);
+    else map.set(key, [node]);
+  };
+  for (const node of tree.values()) {
+    if (node.status !== "active") continue;
+    add(index.byType, node.type, node);
+    if (node.parentId) add(index.children, node.parentId, node);
+  }
+  // Arranged ones first, in their places; the rest keep the order they were made in.
+  const place = (node: TreeNode) => Number.isFinite(node.order) ? node.order! : Number.MAX_SAFE_INTEGER;
+  for (const map of [index.children, index.byType]) for (const list of map.values()) list.sort((a, b) => place(a) - place(b));
+  indexes.set(tree, index);
+  return index;
+}
+
 /** The item and everything active under it. */
 export function subtree(tree: Tree, rootId: string): Set<string> {
-  const children = new Map<string, string[]>();
-  for (const node of tree.values()) {
-    if (node.parentId && node.status === "active") children.set(node.parentId, [...(children.get(node.parentId) ?? []), node.id]);
-  }
+  const { children } = indexOf(tree);
   const found = new Set([rootId]);
   const queue = [rootId];
   while (queue.length) {
-    for (const child of children.get(queue.pop()!) ?? []) {
+    for (const { id: child } of children.get(queue.pop()!) ?? []) {
       if (!found.has(child)) { found.add(child); queue.push(child); }
     }
   }
   return found;
 }
 
-export const childrenOf = (tree: Tree, id: string | null, type: string): TreeNode[] =>
-  [...tree.values()].filter((node) => node.type === type && node.status === "active" && (id === null || node.parentId === id))
-    // Arranged ones first, in their places; the rest keep the order they were made in.
-    .sort((a, b) => (Number.isFinite(a.order) ? a.order! : Number.MAX_SAFE_INTEGER) - (Number.isFinite(b.order) ? b.order! : Number.MAX_SAFE_INTEGER));
+export const childrenOf = (tree: Tree, id: string | null, type: string): TreeNode[] => id === null
+  ? [...indexOf(tree).byType.get(type) ?? []]
+  : (indexOf(tree).children.get(id) ?? []).filter((node) => node.type === type);
 
-export const allSessions = (db: SQLiteDatabase): Promise<TrackingSession[]> =>
-  listSessionsInRange(db, "1970-01-01T00:00:00.000Z", "9999-01-01T00:00:00.000Z");
+const sessionCache = new WeakMap<SQLiteDatabase, { version: string; at: number; sessions: Promise<TrackingSession[]> }>();
+
+/** Every session. One screen asks several times over, so the answer is kept until
+ * something in the database changes. */
+export async function allSessions(db: SQLiteDatabase): Promise<TrackingSession[]> {
+  const mark = await db.getFirstAsync<{ changes: number }>("SELECT total_changes() AS changes");
+  const other = await db.getFirstAsync<{ data_version: number }>("PRAGMA data_version");
+  const version = `${mark?.changes}:${other?.data_version}`;
+  let held = sessionCache.get(db);
+  if (!held || held.version !== version || Date.now() - held.at > 30_000) {
+    held = { version, at: Date.now(), sessions: listSessionsInRange(db, "1970-01-01T00:00:00.000Z", "9999-01-01T00:00:00.000Z") };
+    sessionCache.set(db, held);
+    held.sessions.catch(() => sessionCache.delete(db));
+  }
+  return [...await held.sessions];
+}
 
 export interface RecentItem {
   sessionId: string; nodeId: string; title: string; path: string; status: string;

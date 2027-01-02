@@ -18,6 +18,7 @@ export default function ExploreScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const [dragging, setDragging] = useState(false);
+  const [limit, setLimit] = useState(30);
   /** The new order shows at once, while it is being saved. */
   const [order, setOrder] = useState<string[] | null>(null);
   const { data, error, act } = useData(async () => {
@@ -49,14 +50,17 @@ export default function ExploreScreen() {
       {error ? <Text style={ui.error}>{error}</Text> : null}
       <AddRow placeholder="New domain" onAdd={(title) => act(() => createNode(db, { title, nodeType: "life_area" }))} />
       {areas.length > 1 ? <Text style={ui.muted}>Hold a domain and drag it to move it.</Text> : null}
-      <DragGrid items={areas} onDragging={setDragging}
-        onReorder={(ids) => { setOrder(ids); void act(() => setDomainOrder(db, ids)).then((saved) => { if (!saved) setOrder(null); }); }}
+      <DragGrid items={areas.slice(0, limit)} onDragging={setDragging}
+        onReorder={(moved) => {
+          const ids = [...moved, ...areas.slice(limit).map((area) => area.id)];
+          setOrder(ids); void act(() => setDomainOrder(db, ids)).then((saved) => { if (!saved) setOrder(null); }); }}
         render={(area, index, hold) => <CoverTile width="100%" index={index} id={area.id} title={area.title} photo={data?.covers.get(area.id)}
           accent={area.accent ?? color.accent} onPress={() => open(area.id)} {...hold}
           lines={[
             `${area.activities} activit${area.activities === 1 ? "y" : "ies"} · ${formatAmount(undefined, TIME, area.seconds)}`,
             area.last ? `Active ${when(area.last)}` : "Not started",
           ]} />} />
+      {areas.length > limit ? <Chip label={`Show more (${areas.length - limit} left)`} onPress={() => setLimit(limit + 30)} /> : null}
       {data && !data.areas.length ? <Text style={ui.muted}>Start with a part of life, such as Health or Work.</Text> : null}
       <PutAway />
     </Screen>

@@ -106,7 +106,18 @@ export async function withLocalTransaction<T>(
   });
 }
 
-function mapSession(row: SessionRow, segments: SegmentRow[]): TrackingSession {
+/** Each session's segments, so a long history is not searched once for every session. */
+function segmentsBySession(segments: SegmentRow[]): Map<string, SegmentRow[]> {
+  const found = new Map<string, SegmentRow[]>();
+  for (const segment of segments) {
+    const list = found.get(segment.session_id);
+    if (list) list.push(segment);
+    else found.set(segment.session_id, [segment]);
+  }
+  return found;
+}
+
+function mapSession(row: SessionRow, segments: Map<string, SegmentRow[]>): TrackingSession {
   return {
     id: row.id,
     nodeId: row.node_id,
@@ -118,8 +129,7 @@ function mapSession(row: SessionRow, segments: SegmentRow[]): TrackingSession {
     focusGroupId: row.focus_group_id,
     persistentBackground: row.persistent_background === 1,
     inactivityReviewedAt: row.inactivity_reviewed_at,
-    segments: segments
-      .filter((segment) => segment.session_id === row.id)
+    segments: (segments.get(row.id) ?? [])
       .map((segment): TrackingSegment => ({
         id: segment.id,
         sessionId: segment.session_id,
@@ -222,7 +232,8 @@ export async function listCurrentSessions(db: SQLiteDatabase): Promise<TrackingS
       )
       ORDER BY started_at ASC`,
   );
-  return attachCorrections(db, rows.map((row) => mapSession(row, segments)));
+  const bySession = segmentsBySession(segments);
+  return attachCorrections(db, rows.map((row) => mapSession(row, bySession)));
   });
 
 }
@@ -246,7 +257,8 @@ export async function listRecentSessions(db: SQLiteDatabase, nodeId?: string): P
       ORDER BY started_at ASC`,
     nodeId ?? null, nodeId ?? null,
   );
-  return attachCorrections(db, rows.map((row) => mapSession(row, segments)));
+  const bySession = segmentsBySession(segments);
+  return attachCorrections(db, rows.map((row) => mapSession(row, bySession)));
   });
 
 }
@@ -278,9 +290,15 @@ async function attachCorrections(
   }));
   const timestamp = now();
   const threshold = await readInactivityThreshold(db);
+  const bySession = new Map<string, TrackingCorrection[]>();
+  for (const item of corrections) {
+    const list = bySession.get(item.sessionId);
+    if (list) list.push(item);
+    else bySession.set(item.sessionId, [item]);
+  }
   return sessions.map((session) => ({
     ...session,
-    segments: effectiveTrackingSegments(session, corrections),
+    segments: effectiveTrackingSegments(session, bySession.get(session.id) ?? []),
     inactivityReviewRecommended: isInactivityReviewRecommended(session, timestamp, threshold),
   }));
 }
@@ -1496,7 +1514,7 @@ async function applyTransition(transaction: SQLiteDatabase, sessionId: string, t
        FROM tracking_session_segments WHERE session_id = ? ORDER BY started_at ASC`,
     sessionId,
   );
-  const current = mapSession(row, segmentRows);
+  const current = mapSession(row, segmentsBySession(segmentRows));
   const nextSegmentId = transition.action === "resume" || transition.action === "set-mode"
     ? uuid()
     : undefined;
@@ -1656,7 +1674,7 @@ export async function reviewLocalSession(
          FROM tracking_session_segments WHERE session_id = ? ORDER BY started_at ASC`,
       sessionId,
     );
-    const reviewed = acknowledgeInactivityReview(mapSession(row, segmentRows), at, thresholdSeconds);
+    const reviewed = acknowledgeInactivityReview(mapSession(row, segmentsBySession(segmentRows)), at, thresholdSeconds);
     await transaction.runAsync(
       `UPDATE tracking_sessions
           SET inactivity_reviewed_at = ?, revision = revision + 1, updated_at = ?
@@ -1741,7 +1759,7 @@ export async function correctLocalSession(
       sessionId,
     );
     const result = applyHistoricalCorrection(
-      mapSession(row, segmentRows), correctedSegments, reason, correctedAt, correctionId,
+      mapSession(row, segmentsBySession(segmentRows)), correctedSegments, reason, correctedAt, correctionId,
     );
     if (row.status === "focus" || row.status === "background") {
       const openSegment = segmentRows.find((segment) => segment.ended_at === null);
@@ -1979,7 +1997,8 @@ export async function getTodayTrackingMetrics(db: SQLiteDatabase): Promise<Track
     const segmentRows = await db.getAllAsync<SegmentRow>(
       "SELECT id, session_id, mode, started_at, ended_at FROM tracking_session_segments ORDER BY started_at ASC",
     );
-    const sessions = await attachCorrections(db, sessionRows.map((row) => mapSession(row, segmentRows)));
+    const bySession = segmentsBySession(segmentRows);
+    const sessions = await attachCorrections(db, sessionRows.map((row) => mapSession(row, bySession)));
     const classified = await excludeDeletedNodeSessions(db, sessions);
     const segments = classified.flatMap((session) => session.segments);
     return calculateTrackingMetrics(segments, {
@@ -1998,7 +2017,8 @@ export async function listSessionsInRange(db: SQLiteDatabase, from: string, to: 
     const segments = await db.getAllAsync<SegmentRow>(
       "SELECT id, session_id, mode, started_at, ended_at FROM tracking_session_segments ORDER BY started_at ASC",
     );
-    const sessions = await attachCorrections(db, rows.map((row) => mapSession(row, segments)));
+    const bySession = segmentsBySession(segments);
+    const sessions = await attachCorrections(db, rows.map((row) => mapSession(row, bySession)));
     const start = Date.parse(from);
     const end = Date.parse(to);
     return sessions.filter((session) => session.segments.some((segment) =>
@@ -2023,7 +2043,8 @@ export async function getTrackingMetricsForRange(
     const segmentRows = await db.getAllAsync<SegmentRow>(
       "SELECT id, session_id, mode, started_at, ended_at FROM tracking_session_segments ORDER BY started_at ASC",
     );
-    const sessions = await attachCorrections(db, sessionRows.map((row) => mapSession(row, segmentRows)));
+    const bySession = segmentsBySession(segmentRows);
+    const sessions = await attachCorrections(db, sessionRows.map((row) => mapSession(row, bySession)));
     const classified = await excludeDeletedNodeSessions(db, sessions);
     const range = { from, to, trackingStartedAt: state?.tracking_started_at ?? null };
     const all = calculateTrackingMetrics(classified.flatMap((session) => session.segments), range);
@@ -2629,7 +2650,12 @@ export async function setAvailability(db: SQLiteDatabase, nodeId: string, value:
 
 /** Keeps domains in the order the user arranged them. */
 export async function setDomainOrder(db: SQLiteDatabase, ids: readonly string[]): Promise<void> {
+  const rows = await db.getAllAsync<{ id: string; properties_json: string }>(
+    "SELECT id, properties_json FROM memory_nodes WHERE node_type = 'life_area' AND status = 'active'");
+  const held = new Map(rows.map((row) => [row.id, parseProperties(row.properties_json)?.order]));
   for (const [order, id] of ids.entries()) {
+    // Only what moved is written.
+    if (held.get(id) === order) continue;
     await editProperties(db, id, "domains_rearranged", (properties, nodeType) => {
       if (nodeType !== "life_area") throw new Error("Only domains can be arranged.");
       properties.order = order;

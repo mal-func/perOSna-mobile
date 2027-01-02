@@ -102,7 +102,8 @@ export default function GraphScreen() {
         {!visible.length ? <Text style={ui.muted}>No connections added yet.</Text> : null}
         <Button label="Add a connection" onPress={() => setDialog({ kind: "add", targetId: null, type: "related to", picking: false })} />
         {derived.length ? <Collapsible title={`Related automatically (${derived.length})`}>
-          {derived.map((item) => <Row key={item.id} title={item.title} meta={item.reason} onPress={() => openNode(item.id)} />)}
+          {derived.slice(0, 20).map((item) => <Row key={item.id} title={item.title} meta={item.reason} onPress={() => openNode(item.id)} />)}
+          {derived.length > 20 ? <Text style={ui.muted}>And {derived.length - 20} more, shown on the map.</Text> : null}
         </Collapsible> : null}
         <Collapsible title="Explore further out">
           <NeighbourTree key={root.id} nodeId={root.id} refreshKey={links} onFocus={openNode} />

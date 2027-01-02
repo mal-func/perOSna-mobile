@@ -42,6 +42,8 @@ import { allSessions, childrenOf, isDormant, lastWorkedByNode, loadTree, pathOf,
 import { markOpened } from "../../src/opened";
 import { workHere } from "../../src/components/WorkingHere";
 
+const PAGE = 40;
+
 type Record_ = { description: string | null; properties_json: string };
 
 export default function ItemScreen() {
@@ -56,6 +58,8 @@ export default function ItemScreen() {
   const [message, setMessage] = useState<string | null>(null);
 
   const jump = useJump(db, id);
+  /** How many children are drawn; a very full domain or activity shows the rest on request. */
+  const [paged, setPaged] = useState({ node: "", limit: PAGE });
   const [planFor, setPlanFor] = useState<{ id: string; title: string } | null>(null);
   useEffect(() => { void markOpened(id); }, [id]);
   const { data, error, act, reload } = useData(async () => {
@@ -117,6 +121,9 @@ export default function ItemScreen() {
   const lastSeen = new Map(data.recent.map((item) => [item.nodeId, item.startedAt]));
   const next = new Map(data.steps.map((item) => [item.nodeId, item.text]));
   const accent = colourOf(tree, id) ?? color.accent;
+  const limit = paged.node === id ? paged.limit : PAGE;
+  const inOrder = [...children].sort((a, b) => Number(a.done) - Number(b.done));
+  const more = inOrder.length > limit ? <Chip label={`Show more (${inOrder.length - limit} left)`} onPress={() => setPaged({ node: id, limit: limit + PAGE })} /> : null;
   const day = picked?.node === id ? picked.day : dayKey(Date.now());
   const pick = (next: string) => setPicked(next === dayKey(Date.now()) ? null : { node: id, day: next });
   const areaNode = [...pathOf(tree, id), node].find((item) => item.type === "life_area");
@@ -186,10 +193,11 @@ export default function ItemScreen() {
         </View>
         <Section title="Actions" />
         {children.length ? <CardRow>
-          {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child, index) => <ActionCard key={child.id} index={index}
+          {inOrder.slice(0, limit).map((child, index) => <ActionCard key={child.id} index={index}
             title={child.title} accent={colourOf(tree, child.id) ?? accent} done={child.done} next={next.get(child.id)}
             meta={lastSeen.has(child.id) ? `Last started ${when(lastSeen.get(child.id)!)}` : undefined} onPress={() => router.push(`/node/${child.id}`)} />)}
         </CardRow> : <Text style={ui.muted}>No actions yet.</Text>}
+        {more}
         {!archived ? <AddRow placeholder="New action" onAdd={(title) => act(() => createNode(db, { title, nodeType: "action", parentId: id }))} /> : null}
       </> : level === "life_area" ? <>
         {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
@@ -203,7 +211,7 @@ export default function ItemScreen() {
           })} /> : null}
         {!archived ? <AddRow placeholder="New activity" onAdd={(title) => act(() => createNode(db, { title, nodeType: "activity", parentId: id }))} /> : null}
         {children.length ? <CardRow>
-          {[...children].sort((a, b) => Number(a.done) - Number(b.done)).map((child, index) => {
+          {inOrder.slice(0, limit).map((child, index) => {
             const open = childrenOf(tree, child.id, "action").filter((item) => !item.done).length;
             const latest = data.recent.find((item) => subtree(tree, child.id).has(item.nodeId));
             return <ActivityCard key={child.id} index={index} title={child.title} accent={colourOf(tree, child.id) ?? accent} photo={picture(child)}
@@ -211,6 +219,7 @@ export default function ItemScreen() {
               onPress={() => router.push(`/node/${child.id}`)} />;
           })}
         </CardRow> : null}
+        {more}
       </> : <>
         <Card onPress={(node.type === "note" || node.type === "idea") && !archived ? () => setEditingNote(true) : undefined}>
           {currentRich(text("richBody"), data.description) ? <RichText html={text("richBody")} onToggle={archived || (node.type !== "note" && node.type !== "idea") ? undefined : (index) =>
