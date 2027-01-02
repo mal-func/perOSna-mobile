@@ -15,7 +15,7 @@ const LEVEL = { life_area: 0, activity: 1, action: 2 } as const;
 const DOT = [22, 14, 9] as const;
 const HEIGHT = 440;
 /** One colour per domain on the whole map; inside a domain, one per activity. */
-const PALETTE = ["#4C9BE8", "#E8734C", "#4CC38A", "#B57EDC", "#E5B93C", "#3CBFC4", "#E5678F", "#93B84B", "#7C83F2", "#C98A5C", "#5FA8A0", "#D96C6C"];
+const PALETTE = ["#4C9BE8", "#E8734C", "#4CC38A", "#B57EDC", "#D4A5E8", "#3CBFC4", "#E5678F", "#93B84B", "#7C83F2", "#9AA7B8", "#5FA8A0", "#D96C6C"];
 
 /**
  * Everything at once. Drag to move, pinch or use the buttons to zoom, tap a dot
@@ -126,7 +126,7 @@ export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: 
   return (
     <View style={{ gap: 8 }}>
       <View {...responder.panHandlers} onTouchStart={() => onTouch(true)} onTouchEnd={() => onTouch(false)} onTouchCancel={() => onTouch(false)}
-        style={{ height: HEIGHT, borderRadius: 18, overflow: "hidden", backgroundColor: t("#0C121A"), borderWidth: 1, borderColor: color.line }}>
+        style={{ height: HEIGHT, borderRadius: 18, overflow: "hidden", backgroundColor: t("#0B0E12"), borderWidth: 1, borderColor: color.line }}>
         <Bloom replay={`${actions}:${scope}`}>
           <Svg width={width} height={HEIGHT}>
             <G transform={`translate(${width / 2 + view.x} ${HEIGHT / 2 + view.y}) scale(${scale})`}>
@@ -134,7 +134,7 @@ export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: 
                 ? <Circle key={`c:${node.id}`} cx={node.x} cy={node.y} r={node.r} fill={tint(node.id)} opacity={node.level === 0 ? 0.1 : 0.12} /> : null)}
               {drawn.nodes.map((node) => node.parentId && shown.has(node.parentId) ? line(`h:${node.id}`, node.parentId, node.id, tint(node.id), 1.2, 0.35) : null)}
               {data.links.map((link) => placed.has(link.source_id) && placed.has(link.target_id) && stand(link.source_id) !== stand(link.target_id)
-                ? line(`l:${link.id}`, stand(link.source_id), stand(link.target_id), t("#F0E5D2"),
+                ? line(`l:${link.id}`, stand(link.source_id), stand(link.target_id), t("#ECEFF3"),
                   selected && (link.source_id === selected || link.target_id === selected) ? 2.8 : 1.6, 0.8) : null)}
               {selected && placed.has(selected) ? data.shared.slice(0, 80).map((item) => line(`s:${item.id}`, stand(selected), stand(item.id), color.accent, 2, 0.9, "6 5")) : null}
               {drawn.nodes.map((node) => {
@@ -149,11 +149,11 @@ export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: 
                 return <G key={node.id}>
                   {on ? <Circle cx={node.x} cy={node.y} r={radius + 9 / scale} fill={tint(node.id)} opacity={0.3} /> : null}
                   <Circle cx={node.x} cy={node.y} r={radius} fill={tint(node.id)} fillOpacity={folded ? 0.75 : 1}
-                    stroke={on ? t("#FFF8EC") : t("#0C121A")} strokeWidth={(on ? 2.5 : 1) / scale} />
+                    stroke={on ? t("#FFFFFF") : t("#0B0E12")} strokeWidth={(on ? 2.5 : 1) / scale} />
                   {/* A wider unseen target, so small dots are easy to hit. */}
                   <Circle cx={node.x} cy={node.y} r={Math.max(radius, (node.level === 2 ? 12 : 20) / scale)} fill="transparent" onPress={() => onSelect(node.id)} />
                   {labelled ? <SvgText x={node.x} y={node.y + radius + 13 / scale} textAnchor="middle"
-                    fill={on ? t("#FFF8EC") : t("#B8B5AA")} fontSize={(node.level === 0 ? 12 : 10) / scale} fontWeight={node.level === 0 || on ? "700" : "400"}>
+                    fill={on ? t("#FFFFFF") : t("#B9C0CA")} fontSize={(node.level === 0 ? 12 : 10) / scale} fontWeight={node.level === 0 || on ? "700" : "400"}>
                     {title.length > 18 ? `${title.slice(0, 17)}…` : title}
                   </SvgText> : null}
                 </G>;

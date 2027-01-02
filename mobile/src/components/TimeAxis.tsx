@@ -93,14 +93,14 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
     const session = sessionOf(piece);
     const about = describe(tree, session.nodeId, session.title);
     const w = Math.max(3, x(piece.end) - x(piece.start));
-    const tint = about.removed ? t("#77716A") : colourOf(tree, session.nodeId) ?? color.accent;
+    const tint = about.removed ? t("#6E7683") : colourOf(tree, session.nodeId) ?? color.accent;
     return (
       <Pressable key={piece.key} accessibilityRole="button"
         accessibilityLabel={`${piece.mode} ${about.title}, ${when(new Date(piece.start))}, ${length(piece.end - piece.start)}`}
         onPress={() => setDetail({ kind: "session", session, piece })} hitSlop={primary ? 0 : 8}
         style={{ position: "absolute", left: x(piece.start), width: w, borderRadius: 4, overflow: "hidden", backgroundColor: tint,
           ...(primary ? { top: 0, height: 46, justifyContent: "center", paddingHorizontal: 5 } : { top: 49, height: 12, opacity: 0.85 }) }}>
-        {primary && w > 46 ? <Text numberOfLines={1} style={{ color: "#1A130B", fontSize: 11, fontWeight: "700" }}>{about.title}</Text> : null}
+        {primary && w > 46 ? <Text numberOfLines={1} style={{ color: "#0B0F16", fontSize: 11, fontWeight: "700" }}>{about.title}</Text> : null}
       </Pressable>
     );
   };
@@ -113,8 +113,8 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
       <View style={{ position: "absolute", top: 22, left: 0, right: 0, height: 60 }}>
         {layout.gaps.map((gap) => <Pressable key={gap.key} accessibilityLabel={`Unaccounted, ${length(gap.end - gap.start)}`}
           onPress={() => setDetail({ kind: "gap", start: gap.start, end: gap.end })}
-          style={{ position: "absolute", top: 0, height: 46, left: x(gap.start), width: Math.max(1, x(gap.end) - x(gap.start)), backgroundColor: t("#3B2F35"), justifyContent: "center", overflow: "hidden" }}>
-          {x(gap.end) - x(gap.start) > 80 ? <Text numberOfLines={1} style={{ color: t("#B89AA0"), fontSize: 10, paddingHorizontal: 5 }}>Unaccounted</Text> : null}
+          style={{ position: "absolute", top: 0, height: 46, left: x(gap.start), width: Math.max(1, x(gap.end) - x(gap.start)), backgroundColor: t("#262C38"), justifyContent: "center", overflow: "hidden" }}>
+          {x(gap.end) - x(gap.start) > 80 ? <Text numberOfLines={1} style={{ color: t("#8E9BB8"), fontSize: 10, paddingHorizontal: 5 }}>Unaccounted</Text> : null}
         </Pressable>)}
         {layout.alone.map((piece) => {
           const about = describe(tree, sessionOf(piece).nodeId, sessionOf(piece).title);
@@ -180,7 +180,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
       </ScrollView>
       <Text style={ui.muted}>
         <Text style={{ color: color.soft }}>■ Focus  ▢ Background  </Text>
-        <Text style={{ color: t("#B89AA0") }}>■ Unaccounted  </Text><Text style={{ color: color.soft }}>▢ Planned</Text>
+        <Text style={{ color: t("#8E9BB8") }}>■ Unaccounted  </Text><Text style={{ color: color.soft }}>▢ Planned</Text>
       </Text>
 
       {compact ? null : <Unscheduled tree={tree} cards={unscheduled} onSaved={() => void reload()} />}

@@ -122,7 +122,7 @@ export default function RootLayout() {
       <WorkingHere />
       <StatusBar barStyle={isLight ? "dark-content" : "light-content"} />
       <TabFrame>
-        <Stack screenOptions={{ headerShown: false, animation: "fade_from_bottom", contentStyle: { backgroundColor: t("#111923") } }} />
+        <Stack screenOptions={{ headerShown: false, animation: "fade_from_bottom", contentStyle: { backgroundColor: t("#0F1216") } }} />
       </TabFrame>
     </SQLiteProvider>
   );

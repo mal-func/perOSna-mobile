@@ -16,9 +16,9 @@ const contrast = (a: string, b: string) => {
 
 describe("light theme colours", () => {
   it("keeps text readable on the page and on cards", () => {
-    for (const surface of ["#111923", "#19242D"]) {
-      for (const text of ["#F0E5D2", "#B8B5AA"]) expect(contrast(toLight(text), toLight(surface))).toBeGreaterThan(4.5);
-      for (const small of ["#929B9A", "#D47A48", "#668C82", "#86A88B", "#D46F65"]) expect(contrast(toLight(small), toLight(surface))).toBeGreaterThan(3);
+    for (const surface of ["#0F1216", "#171B21"]) {
+      for (const text of ["#ECEFF3", "#B9C0CA"]) expect(contrast(toLight(text), toLight(surface))).toBeGreaterThan(4.5);
+      for (const small of ["#8B95A3", "#7C9CFF", "#4DB6AC", "#5FBF8F", "#E5706B"]) expect(contrast(toLight(small), toLight(surface))).toBeGreaterThan(3);
     }
   });
 });

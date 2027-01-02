@@ -1,4 +1,5 @@
 import { t } from "../theme";
+import { AREA_ACCENTS } from "../colours";
 import { Children, isValidElement, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { useFocusEffect } from "expo-router";
@@ -14,11 +15,11 @@ import { notifyChanged, onChanged } from "../changes";
 export const display = "PerosnaDisplay";
 
 /** Accents a domain can take. Colour is always paired with its name. */
-export const AREA_ACCENTS = ["#D47A48", "#668C82", "#D5A45E", "#B9A1C9", "#86A88B", "#8197A8"];
+export { AREA_ACCENTS };
 
 export const color = {
-  bg: t("#111923"), card: t("#19242D"), raised: t("#22313A"), line: t("#35434A"), text: t("#F0E5D2"),
-  soft: t("#B8B5AA"), muted: t("#929B9A"), accent: t("#D47A48"), onAccent: t("#111923"), danger: t("#D46F65"), good: t("#86A88B"), blue: t("#668C82"),
+  bg: t("#0F1216"), card: t("#171B21"), raised: t("#1F252D"), line: t("#2C343E"), text: t("#ECEFF3"),
+  soft: t("#B9C0CA"), muted: t("#8B95A3"), accent: t("#7C9CFF"), onAccent: t("#0F1216"), danger: t("#E5706B"), good: t("#5FBF8F"), blue: t("#4DB6AC"),
 };
 
 export { notifyChanged, onChanged };
@@ -58,7 +59,7 @@ export function useData<T>(load: () => Promise<T>, deps: readonly unknown[]) {
 }
 
 /** A scrolling page that stays above the keyboard and clear of system bars. */
-export function Screen({ title, eyebrow, accent = color.accent, subtitle, back, right, children, floating, still }: {
+export function Screen({ title, eyebrow, accent = color.muted, subtitle, back, right, children, floating, still }: {
   title?: string; eyebrow?: string; accent?: string; subtitle?: string; back?: () => void; right?: ReactNode; children: ReactNode; floating?: ReactNode; /** Holds the page still while something inside is dragged. */ still?: boolean;
 }) {
   const insets = useSafeAreaInsets();
@@ -117,9 +118,10 @@ export function Card({ title, children, onPress }: { title?: string; children?: 
     : <View style={ui.card}>{body}</View>;
 }
 
-export const Section = ({ title, link, onLink }: { title: string; link?: string; onLink?: () => void }) => (
+/** `urgent` is for what needs the user now; nothing else takes the warning colour. */
+export const Section = ({ title, link, onLink, urgent }: { title: string; link?: string; onLink?: () => void; urgent?: boolean }) => (
   <View style={[ui.header, { marginTop: 10, borderTopWidth: 1, borderTopColor: color.line, paddingTop: 14 }]}>
-    <Text style={[ui.title, { flex: 1, fontSize: 18, fontFamily: display, fontWeight: "normal" }]}>{title}</Text>
+    <Text style={[ui.title, { flex: 1, fontSize: 18, fontFamily: display, fontWeight: "normal" }, urgent && { color: color.danger }]}>{title}</Text>
     {link ? <Pressable accessibilityRole="button" hitSlop={10} onPress={onLink}><Text style={ui.link}>{link}</Text></Pressable> : null}
   </View>
 );
@@ -132,7 +134,7 @@ export function Row({ title, meta, lead, right, onPress }: { title: string; meta
         <Text style={ui.itemTitle}>{title}</Text>
         {meta ? <Text style={ui.muted}>{meta}</Text> : null}
       </View>
-      {right ?? (onPress ? <Text style={{ color: color.accent, fontSize: 20 }}>›</Text> : null)}
+      {right ?? (onPress ? <Text style={{ color: color.muted, fontSize: 20 }}>›</Text> : null)}
     </Pressable>
   );
 }
@@ -140,8 +142,8 @@ export function Row({ title, meta, lead, right, onPress }: { title: string; meta
 export function Button({ label, onPress, subtle, disabled }: { label: string; onPress: () => void; subtle?: boolean; disabled?: boolean }) {
   return (
     <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-      style={pressed([ui.button, subtle && { backgroundColor: color.raised }, disabled && { opacity: 0.5 }])}>
-      <Text style={[ui.buttonText, subtle && { color: color.accent }]}>{label}</Text>
+      style={pressed([ui.button, subtle && { backgroundColor: color.raised, borderWidth: 1, borderColor: color.line }, disabled && { opacity: 0.5 }])}>
+      <Text style={[ui.buttonText, subtle && { color: color.text }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -206,7 +208,7 @@ export function Collapsible({ title, children }: { title: string; children: Reac
     <View style={{ gap: 9 }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => { glide(); setOpen(!open); }} style={pressed(ui.item)}>
         <Text style={[ui.itemTitle, { flex: 1 }]}>{title}</Text>
-        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={color.accent} />
+        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={color.muted} />
       </Pressable>
       {open ? children : null}
     </View>
@@ -241,8 +243,8 @@ export const ui = StyleSheet.create({
   buttonText: { color: color.onAccent, fontWeight: "700", fontSize: 13 },
   plus: { width: 48, height: 48, borderRadius: 15, backgroundColor: color.accent, alignItems: "center", justifyContent: "center" },
   chip: { borderWidth: 1, borderColor: color.line, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: color.raised },
-  chipOn: { backgroundColor: t("#3A302B"), borderColor: color.accent },
-  chipText: { color: color.accent, fontSize: 12 },
+  chipOn: { backgroundColor: t("#26304D"), borderColor: color.accent },
+  chipText: { color: color.soft, fontSize: 12 },
   chipTextOn: { color: color.text, fontWeight: "700" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
   sheet: { backgroundColor: color.card, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, gap: 14, borderTopWidth: 1, borderColor: color.line },
@@ -261,7 +263,7 @@ export function Select<T extends string | number | null>({ label, value, options
       <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${current}`} onPress={() => setOpen(true)} style={pressed(ui.select)}>
         <Text style={ui.muted}>{label}</Text>
         <Text numberOfLines={1} style={[ui.itemTitle, { flex: 1, textAlign: "right" }]}>{current}</Text>
-        <Ionicons name="chevron-down" size={16} color={color.accent} />
+        <Ionicons name="chevron-down" size={16} color={color.muted} />
       </Pressable>
       <Sheet visible={open} title={label} onClose={() => setOpen(false)}>
         <View>

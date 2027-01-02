@@ -91,7 +91,7 @@ export function DayHistory({ nodeId }: { nodeId: string }) {
                   <View style={{ height: 52, borderRadius: 9, justifyContent: "center", paddingHorizontal: 6, overflow: "hidden",
                     backgroundColor: quiet ? "transparent" : tint(block.nodeId), borderWidth: on ? 3 : quiet ? 1.5 : 0,
                     borderColor: on ? color.text : tint(block.nodeId), borderStyle: quiet ? "dashed" : "solid" }}>
-                    {width(block) > 58 ? <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: "700", color: quiet ? color.soft : t("#1A130B") }}>{title}</Text> : null}
+                    {width(block) > 58 ? <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: "700", color: quiet ? color.soft : t("#0B0F16") }}>{title}</Text> : null}
                   </View>
                   <Text numberOfLines={1} style={[ui.muted, { fontSize: 9 }]}>{width(block) > 46 ? clock(block.start) : ""}</Text>
                 </Pressable>

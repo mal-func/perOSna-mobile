@@ -33,7 +33,7 @@ export function SessionCard({ session, act, onOpen, titleOverride, context }: {
           {context ? <Text style={ui.muted}>{context}</Text> : null}
           <Text style={ui.muted}>{session.status === "focus" ? "In focus" : session.status === "background" ? "In background" : "Paused"}{context ? ` · started ${when(session.startedAt)}` : ""}</Text>
         </View>
-        <Text style={{ color: color.accent, fontWeight: "700", fontSize: 17, fontVariant: ["tabular-nums"] }}>{clock(elapsed)}</Text>
+        <Text style={{ color: session.status === "focus" ? color.accent : color.soft, fontWeight: "700", fontSize: 17, fontVariant: ["tabular-nums"] }}>{clock(elapsed)}</Text>
       </Pressable>
       <View style={ui.row}>
         {running

@@ -26,7 +26,7 @@ function Picture({ source, accent, height, children }: { source: number | { uri:
   return (
     <View style={[{ borderRadius: 24, overflow: "hidden", justifyContent: "flex-end" }, height ? { height } : { aspectRatio: 1 }]}>
       <Settle style={StyleSheet.absoluteFill}><Image source={source} resizeMode="cover" style={{ width: "100%", height: "100%" }} /></Settle>
-      <LinearGradient colors={["rgba(17,25,35,0.02)", "rgba(17,25,35,0.92)"]} style={{ padding: 15, paddingTop: 48, gap: 3 }}>
+      <LinearGradient colors={["rgba(15,18,22,0.02)", "rgba(15,18,22,0.92)"]} style={{ padding: 15, paddingTop: 48, gap: 3 }}>
         <View style={{ width: 24, height: 3, borderRadius: 2, backgroundColor: accent, marginBottom: 4 }} />
         {children}
       </LinearGradient>
@@ -34,8 +34,8 @@ function Picture({ source, accent, height, children }: { source: number | { uri:
   );
 }
 
-const name = { color: "#F0E5D2", fontFamily: display, fontSize: 23, lineHeight: 28 } as const;
-const detail = { color: "#D8D2C5", fontSize: 12 } as const;
+const name = { color: "#ECEFF3", fontFamily: display, fontSize: 23, lineHeight: 28 } as const;
+const detail = { color: "#D3D8E0", fontSize: 12 } as const;
 
 export function CoverTile({ index, id, title, photo, accent, lines, onPress, width = "48%", onLongPress, onPressOut }: {
   index: number; id: string; title: string; photo?: string; accent: string; lines: string[]; onPress: () => void;

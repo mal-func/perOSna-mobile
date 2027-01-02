@@ -1,4 +1,5 @@
 /** Read models for Home, item pages, the calendar and history. */
+import { presentColour } from "../colours";
 import type { SQLiteDatabase } from "expo-sqlite";
 import type { TrackingSession } from "@perosna/domain";
 
@@ -24,7 +25,7 @@ export async function loadTree(db: SQLiteDatabase): Promise<Tree> {
   return new Map(rows.map((row) => [row.id, {
     id: row.id, type: row.node_type, title: row.title, status: row.status, parentId: row.parent_id,
     createdAt: row.created_at, updatedAt: row.updated_at, done: /"taskStatus":"completed"/.test(row.properties_json),
-    accent: /"accent":"(#[0-9A-Fa-f]{6})"/.exec(row.properties_json)?.[1],
+    accent: presentColour(/"accent":"(#[0-9A-Fa-f]{6})"/.exec(row.properties_json)?.[1]),
     order: Number(/"order":(\d+)/.exec(row.properties_json)?.[1] ?? NaN),
   }]));
 }

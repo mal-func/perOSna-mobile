@@ -85,7 +85,7 @@ export default function HomeScreen() {
       <NotifyPrompt running={Boolean(data?.sessions.some((session) => session.status !== "paused"))} />
 
       {data?.overdue.length ? <>
-        <Section title={`Overdue · ${data.overdue.length}`} />
+        <Section urgent title={`Overdue · ${data.overdue.length}`} />
         <Text style={ui.muted}>Done puts the time on your timeline. Skipped leaves it unrecorded.</Text>
         {data.overdue.slice(0, 5).map((item) => <PlannedRow key={item.key} item={item} tree={data.tree} act={act} movable />)}
         {data.overdue.length > 5 ? <Text style={ui.muted}>{data.overdue.length - 5} more appear as these are marked.</Text> : null}

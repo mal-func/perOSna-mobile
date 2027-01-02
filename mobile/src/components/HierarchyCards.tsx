@@ -15,9 +15,9 @@ export function ActivityCard({ index, title, accent, photo, lines, onPress }: {
 }) {
   const words = (
     <>
-      <Text style={[ui.label, { color: photo ? "#F3D9A4" : accent }]}>ACTIVITY</Text>
-      <Text numberOfLines={2} style={[ui.title, { fontSize: 20 }, photo && { color: "#FFF8EC" }]}>{title}</Text>
-      {lines.map((line) => <Text key={line} numberOfLines={1} style={[ui.muted, photo && { color: "#E6DBC8" }]}>{line}</Text>)}
+      <Text style={[ui.label, { color: photo ? "#C9D6FF" : accent }]}>ACTIVITY</Text>
+      <Text numberOfLines={2} style={[ui.title, { fontSize: 20 }, photo && { color: "#FFFFFF" }]}>{title}</Text>
+      {lines.map((line) => <Text key={line} numberOfLines={1} style={[ui.muted, photo && { color: "#DCE1EA" }]}>{line}</Text>)}
     </>
   );
   return (
@@ -25,7 +25,7 @@ export function ActivityCard({ index, title, accent, photo, lines, onPress }: {
       <Pressable accessibilityRole="button" onPress={onPress}
         style={pressed({ width: 224, minHeight: 178, borderRadius: 22, overflow: "hidden", backgroundColor: color.card, borderTopWidth: 5, borderTopColor: accent })}>
         {photo ? <ImageBackground source={coverSource(title, title, photo)} resizeMode="cover" style={{ flex: 1, justifyContent: "flex-end" }}>
-          <LinearGradient colors={["rgba(12,9,7,0.15)", "rgba(12,9,7,0.9)"]} style={{ padding: 12, paddingTop: 48, gap: 3 }}>{words}</LinearGradient>
+          <LinearGradient colors={["rgba(9,12,16,0.15)", "rgba(9,12,16,0.9)"]} style={{ padding: 12, paddingTop: 48, gap: 3 }}>{words}</LinearGradient>
         </ImageBackground> : <View style={{ flex: 1, justifyContent: "flex-end", padding: 12, gap: 3 }}>{words}</View>}
       </Pressable>
     </Appear>

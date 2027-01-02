@@ -48,7 +48,7 @@ export function ItemMenu({ node, description, accent, hasPhoto, act, reload }: {
     <>
       <Pressable accessibilityRole="button" accessibilityLabel="Item options" hitSlop={12} style={{ padding: 6 }}
         onPress={() => { setDraft({ title: node.title, description }); setOpen("menu"); }}>
-        <Ionicons name="ellipsis-vertical" size={22} color={color.accent} />
+        <Ionicons name="ellipsis-vertical" size={22} color={color.soft} />
       </Pressable>
       <Sheet visible={open === "menu"} title={node.title} onClose={() => setOpen(null)}>
         <Row title="Edit details" onPress={() => setOpen("edit")} />

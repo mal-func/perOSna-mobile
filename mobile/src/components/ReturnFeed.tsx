@@ -39,10 +39,10 @@ export function ReturnFeed({ candidates, choices, choice, onChoose, picture, onR
             <View style={[ui.card, { flex: 1, gap: 9, padding: 0, overflow: "hidden" }]}>
               <Pressable accessibilityRole="button" onPress={() => onOpen(item)}>
                 <ImageBackground source={coverSource(picture(item.nodeId).title, picture(item.nodeId).id, picture(item.nodeId).photo)} style={{ height: 150, justifyContent: "flex-end" }}>
-                  <LinearGradient colors={["transparent", "rgba(20,15,11,0.92)"]} style={{ padding: 14, paddingTop: 40 }}>
-                    <Text style={[ui.label, { color: "#F3D9A4" }]}>{item.reason.toLocaleUpperCase()}</Text>
-                    <Text style={[ui.heading, { fontSize: 23, color: "#FFF8EC" }]}>{item.title}</Text>
-                    <Text style={[ui.muted, { color: "#E6DBC8" }]}>{item.path}</Text>
+                  <LinearGradient colors={["transparent", "rgba(10,13,18,0.92)"]} style={{ padding: 14, paddingTop: 40 }}>
+                    <Text style={[ui.label, { color: "#C9D6FF" }]}>{item.reason.toLocaleUpperCase()}</Text>
+                    <Text style={[ui.heading, { fontSize: 23, color: "#FFFFFF" }]}>{item.title}</Text>
+                    <Text style={[ui.muted, { color: "#DCE1EA" }]}>{item.path}</Text>
                   </LinearGradient>
                 </ImageBackground>
               </Pressable>

@@ -65,5 +65,5 @@ export function MovePicker({ nodeId, nodeType, visible, onClose, onMoved }: {
 
 const styles = StyleSheet.create({
   crumbs: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  crumb: { color: t("#D47A48"), fontSize: 12, paddingVertical: 4 },
+  crumb: { color: t("#7C9CFF"), fontSize: 12, paddingVertical: 4 },
 });
