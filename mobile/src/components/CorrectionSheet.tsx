@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { Alert, Text, View } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
 import type { TrackingSession } from "@perosna/domain";
 
-import { correctLocalSession, recordPastSession } from "../db/repository";
+import { correctLocalSession, recordPastSession, removeSession } from "../db/repository";
 import { allSessions, describeNode, loadTree } from "../db/views";
 import { changed, focusOverlaps, retime, timeProblem, type Overlap } from "../timeline/edit";
 import { NodePicker } from "./NodePicker";
@@ -86,6 +86,12 @@ export function CorrectionSheet({ session, reasonHint = "", onClose, onSaved }: 
     }
   };
 
+  const remove = () => Alert.alert("Remove from history?", `"${session.title}" is taken off the timeline and its time reads as unrecorded. This cannot be undone.`, [
+    { text: "Cancel", style: "cancel" },
+    { text: "Remove", style: "destructive", onPress: () => void removeSession(db, session.id)
+      .then(() => { onSaved(); onClose(); }).catch((cause) => setError(problemText(cause))) },
+  ]);
+
   return (
     <Sheet visible title={`Edit times: ${session.title}`} onClose={onClose}>
       {running ? <Text style={ui.text}>This session is still {session.status === "paused" ? "paused" : "running"}. Saving ends it at the end time below.</Text> : null}
@@ -106,6 +112,7 @@ export function CorrectionSheet({ session, reasonHint = "", onClose, onSaved }: 
       {error ? <Text style={ui.error}>{error}</Text> : null}
       <Button label={overlaps.length ? "Save anyway" : "Save"} disabled={Boolean(problem)} onPress={() => void save()} />
       <Button subtle label="Cancel" onPress={onClose} />
+      <Text accessibilityRole="button" style={[ui.link, { color: color.danger, textAlign: "center", paddingVertical: 6 }]} onPress={remove}>Remove from history</Text>
     </Sheet>
   );
 }

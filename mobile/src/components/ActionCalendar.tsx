@@ -17,11 +17,12 @@ const length = (seconds: number) => formatAmount(undefined, TIME, seconds);
 
 /**
  * The days an action was worked on, a month at a time. A filled day has tracked
- * work; a pencil mark has a note. Tapping a day shows its work here and its notes below.
+ * work; a pencil mark has a note. Tapping a day shows its notes below; work times only when asked for.
  */
 export function ActionCalendar({ nodeId, day, onPick }: { nodeId: string; day: string; onPick: (day: string) => void }) {
   const db = useSQLiteContext();
   const [month, setMonth] = useState(() => ({ year: new Date().getFullYear(), month: new Date().getMonth() }));
+  const [times, setTimes] = useState(false);
   const [correcting, setCorrecting] = useState<TrackingSession | null>(null);
   const { data, error, reload } = useData(async () => ({
     sessions: (await allSessions(db)).filter((session) => session.nodeId === nodeId),
@@ -73,12 +74,12 @@ export function ActionCalendar({ nodeId, day, onPick }: { nodeId: string; day: s
       <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: color.line, paddingTop: 10 }}>
         <Text style={ui.title}>{dateTitle(day)}</Text>
         {use ? <>
-          <Text style={ui.text}>{length(use.seconds)} recorded</Text>
-          {use.blocks.map((block) => <View key={block.key} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={ui.row}><Chip label={times ? "Hide work times" : `Show work times · ${length(use.seconds)}`} onPress={() => { glide(); setTimes(!times); }} /></View>
+          {!times ? null : use.blocks.map((block) => <View key={block.key} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Text style={[ui.muted, { flex: 1 }]}>{clock(block.start)} to {clock(block.end)} · {block.mode === "focus" ? "Focus" : "Background"}</Text>
             <Chip label="Edit times" onPress={() => setCorrecting(data.sessions.find((item) => item.id === block.sessionId) ?? null)} />
           </View>)}
-        </> : <Text style={ui.muted}>No work done on this day.</Text>}
+        </> : null}
       </View>
       <CorrectionSheet session={correcting} onClose={() => setCorrecting(null)} onSaved={changed} />
     </View>

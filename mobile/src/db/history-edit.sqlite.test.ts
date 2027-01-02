@@ -7,7 +7,8 @@ vi.mock("expo-crypto", () => ({
 }));
 
 import { retime } from "../timeline/edit";
-import { correctLocalSession, createNode, listCurrentSessions, recordPastSession, startLocalSession } from "./repository";
+import { correctLocalSession, createNode, listCurrentSessions, recordPastSession, removeSession, startLocalSession } from "./repository";
+import { exportLocalBackup, importLocalBackup } from "./backup";
 import { testDatabase } from "./testDatabase";
 import { allSessions } from "./views";
 
@@ -39,5 +40,18 @@ describe("editing history", () => {
     await correctLocalSession(db, session, "Edited times", retime(running!, started - 600_000, started - 1, later), new Date(later).toISOString(), true);
     expect(await listCurrentSessions(db)).toEqual([]);
     expect(await allSessions(db)).toMatchObject([{ id: session, status: "completed", endedAt: new Date(started - 1).toISOString() }]);
+  });
+});
+
+describe("removing a record made by mistake", () => {
+  it("takes the session out of history, even a corrected one, and older backups do not return it", async () => {
+    const { db, id } = await action();
+    const backupSource = await recordPastSession(db, { nodeId: id, mode: "focus", startedAt: "2026-01-02T09:00:00.000Z", endedAt: "2026-01-02T10:00:00.000Z" });
+    const backup = await exportLocalBackup(db);
+    await correctLocalSession(db, backupSource, "Edited times", [{ mode: "focus", startedAt: "2026-01-02T09:00:00.000Z", endedAt: "2026-01-02T09:30:00.000Z" }]);
+    await removeSession(db, backupSource);
+    await importLocalBackup(db, backup);
+    expect(await allSessions(db)).toEqual([]);
+    await expect(removeSession(db, backupSource)).rejects.toThrow("already gone");
   });
 });

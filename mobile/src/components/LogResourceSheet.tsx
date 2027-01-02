@@ -4,7 +4,7 @@ import { useSQLiteContext } from "expo-sqlite";
 
 import { earlierEntries, listTransactions, recordOpening, recordTransaction, type Earlier, type TransactionInput } from "../db/ledger";
 import { addResourceType, formatAmount, listResourceTypes, type ResourceType } from "../db/resources";
-import { Button, Input, Select, Sheet, ui, when } from "./ui";
+import { Button, DateTimeField, Input, Select, Sheet, ui, when } from "./ui";
 
 type Kind = TransactionInput["kind"];
 const KINDS: Array<[Kind, string]> = [["consumption", "Used"], ["addition", "Added"], ["adjustment", "Correction"], ["opening", "Opening balance"]];
@@ -23,12 +23,14 @@ export function LogResourceSheet({ visible, contextId, general, ledger, typeId: 
   const [unit, setUnit] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
+  /** Null means now. */
+  const [date, setDate] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { if (visible) void listResourceTypes(db).then(setTypes).catch(() => setError("Could not load resources.")); }, [db, visible]);
   useEffect(() => { if (fixed) setTypeId(fixed); }, [fixed]);
 
-  useEffect(() => { if (visible) setKind(initialKind); }, [visible, initialKind]);
+  useEffect(() => { if (visible) { setKind(initialKind); setDate(null); } }, [visible, initialKind]);
   useEffect(() => {
     setEarlier(null);
     if (visible && kind === "opening" && !creating) void listTransactions(db, typeId).then((rows) => setEarlier(earlierEntries(rows))).catch(() => setError("Could not load resources."));
@@ -41,6 +43,7 @@ export function LogResourceSheet({ visible, contextId, general, ledger, typeId: 
 
   const save = async (basis: "start" | "now" = "now") => {
     try {
+      if (kind !== "opening" && date && date.getTime() > Date.now() + 60_000) throw new Error("Choose today or an earlier day.");
       let id = typeId;
       if (creating) {
         id = await addResourceType(db, name, unit);
@@ -48,7 +51,7 @@ export function LogResourceSheet({ visible, contextId, general, ledger, typeId: 
         setTypes(await listResourceTypes(db));
       }
       if (kind === "opening") await recordOpening(db, { typeId: id, amount: value, basis, note });
-      else await recordTransaction(db, { typeId: id, kind, amount: value, contextId, general, note });
+      else await recordTransaction(db, { typeId: id, kind, amount: value, contextId, general, note, occurredAt: date?.toISOString() });
       setAmount(""); setNote(""); setError(null); setKind("consumption");
       onSaved();
       onClose();
@@ -68,6 +71,7 @@ export function LogResourceSheet({ visible, contextId, general, ledger, typeId: 
       </View> : null}
       <Input value={amount} onChangeText={setAmount} keyboardType={kind === "consumption" || kind === "addition" ? "decimal-pad" : "numbers-and-punctuation"} placeholder={kind === "opening" ? "How much you have" : "Amount"} />
       <Input value={note} onChangeText={setNote} placeholder="What for? (optional)" />
+      {kind === "opening" ? null : <DateTimeField dateOnly label="DATE" value={date ?? new Date()} onChange={setDate} />}
       {kind === "adjustment" ? <Text style={ui.muted}>Use a minus sign to lower the balance.</Text> : null}
       {error ? <Text style={ui.error}>{error}</Text> : null}
       {reconcile && earlier ? <View style={{ gap: 8 }}>

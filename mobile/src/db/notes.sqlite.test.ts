@@ -7,7 +7,7 @@ vi.mock("expo-crypto", () => ({
 }));
 
 import { createDatedNote, listNoteEntries, saveNote } from "./notes";
-import { quickCapture } from "./capture";
+import { captureActivity, quickCapture, setCaptureActivity } from "./capture";
 import { addCheckpoint, changeCheckpoint, createNode, deleteNode, renameCheckpoint, updateNode } from "./repository";
 import { testDatabase } from "./testDatabase";
 
@@ -93,5 +93,21 @@ describe("notes area", () => {
     expect(entries.find((item) => item.id === first)).toMatchObject({ title: "2 January 2027", date: "2027-01-02" });
     expect(entries.find((item) => item.id === old)).toMatchObject({ title: "My own title", details: "Body", date: "2026-12-29" });
     await expect(createDatedNote(db, id, "   ")).rejects.toThrow(/Write something/);
+  });
+});
+
+describe("default place for quick notes", () => {
+  it("files captures made outside any item in the chosen activity, until it is gone", async () => {
+    const { db } = await action();
+    const activity = await db.getFirstAsync<{ id: string }>("SELECT id FROM memory_nodes WHERE title = 'Writing'");
+    await setCaptureActivity(db, activity!.id);
+    const parents = async (id: string) => (await db.getFirstAsync<{ title: string }>(
+      `WITH RECURSIVE up(id) AS (SELECT parent_id FROM memory_hierarchy_edges WHERE child_id = ?
+         UNION SELECT e.parent_id FROM memory_hierarchy_edges e JOIN up ON e.child_id = up.id)
+       SELECT group_concat(n.title, '|') AS title FROM up JOIN memory_nodes n ON n.id = up.id`, id))!.title;
+    expect(await parents(await quickCapture(db, { kind: "note", title: "hello" }))).toContain("Writing");
+    await deleteNode(db, activity!.id);
+    expect(await captureActivity(db)).toBeNull();
+    expect(await parents(await quickCapture(db, { kind: "note", title: "again" }))).toContain("Uncategorised");
   });
 });

@@ -98,12 +98,14 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
     // What was deleted for good here does not come back from an older backup.
     const purged = new Set((await transaction.getAllAsync<{ id: string }>(
       "SELECT id FROM memory_nodes WHERE status = 'deleted' AND json_extract(properties_json, '$.purged') = 1")).map((row) => row.id));
-    const purgedSessions = new Set<string>();
+    const purgedSessions = new Set<string>((await transaction.getAllAsync<{ entity_id: string }>(
+      "SELECT entity_id FROM domain_events WHERE event_type = 'session_removed'")).map((row) => row.entity_id));
     const belongsToPurged = (table: string, row: BackupRow): boolean => {
       if (table === "memory_nodes") return purged.has(String(row.id));
       if (table === "memory_relationships") {
         return !["contains", "part of"].includes(String(row.relationship_type)) && (purged.has(String(row.source_id)) || purged.has(String(row.target_id)));
       }
+      if (table === "tracking_sessions" && purgedSessions.has(String(row.id))) return true;
       if (["tracking_sessions", "node_attachments", "node_checkpoints"].includes(table) && purged.has(String(row.node_id))) {
         if (table === "tracking_sessions") purgedSessions.add(String(row.id));
         return true;

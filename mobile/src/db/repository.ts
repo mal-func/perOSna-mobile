@@ -1808,6 +1808,25 @@ export async function correctLocalSession(
   });
 }
 
+/** Takes a stretch recorded by mistake out of history. Its time reads as unrecorded again. */
+export async function removeSession(db: SQLiteDatabase, sessionId: string): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const row = await transaction.getFirstAsync<{ node_id: string | null }>("SELECT node_id FROM tracking_sessions WHERE id = ?", sessionId);
+    if (!row) throw new Error("That record is already gone.");
+    await transaction.execAsync("DROP TRIGGER IF EXISTS tracking_corrections_no_delete;");
+    for (const table of ["tracking_session_corrections", "tracking_focus_group_memberships", "tracking_session_segments"]) {
+      await transaction.runAsync(`DELETE FROM ${table} WHERE session_id = ?`, sessionId);
+    }
+    await transaction.runAsync("DELETE FROM tracking_sessions WHERE id = ?", sessionId);
+    await transaction.execAsync(guard("tracking_session_corrections", "tracking_corrections", "delete"));
+    await appendChange(transaction, {
+      id: uuid(), entityType: "tracking_session", eventEntityType: "session", entityId: sessionId, operation: "delete",
+      payload: { id: sessionId }, eventType: "session_removed", occurredAt: timestamp, nodeId: row.node_id, sessionId,
+    });
+  });
+}
+
 export const DEFAULT_INACTIVITY_SECONDS = 3600;
 
 async function readInactivityThreshold(db: SQLiteDatabase): Promise<number> {

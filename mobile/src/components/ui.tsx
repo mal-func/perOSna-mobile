@@ -84,7 +84,11 @@ export function Screen({ title, eyebrow, accent = color.accent, subtitle, back, 
 }
 
 /** `fixed` leaves scrolling to the content, for long lists that scroll on their own. */
-export function Sheet({ visible, title, onClose, fixed, children }: { visible: boolean; title: string; onClose: () => void; fixed?: boolean; children: ReactNode }) {
+export function Sheet({ visible, title, onClose, fixed, action, children }: {
+  visible: boolean; title: string; onClose: () => void; fixed?: boolean;
+  /** A button that stays in view above the keyboard however far the sheet is scrolled. */
+  action?: { label: string; onPress: () => void; disabled?: boolean }; children: ReactNode;
+}) {
   const bottom = useSystemBottom();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
@@ -94,6 +98,9 @@ export function Sheet({ visible, title, onClose, fixed, children }: { visible: b
           <View style={ui.header}>
             <Text style={[ui.title, { flex: 1, fontSize: 17 }]}>{title}</Text>
             <Pressable accessibilityRole="button" hitSlop={12} onPress={onClose}><Text style={ui.link}>Close</Text></Pressable>
+            {action ? <Pressable accessibilityRole="button" accessibilityState={{ disabled: action.disabled }} disabled={action.disabled} onPress={action.onPress}
+              style={pressed([ui.button, { minHeight: 40, paddingVertical: 8, marginLeft: 14, opacity: action.disabled ? 0.5 : 1 }])}>
+              <Text style={ui.buttonText}>{action.label}</Text></Pressable> : null}
           </View>
           {fixed ? <View style={{ flexShrink: 1, gap: 10 }}>{children}</View>
             : <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>{children}</ScrollView>}
