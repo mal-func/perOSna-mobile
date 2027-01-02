@@ -1,19 +1,21 @@
 import { t } from "../theme";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Text, useWindowDimensions, View } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
 import Svg, { Circle, G, Line, Text as SvgText } from "react-native-svg";
 
 import { loadTree, sharedRelations } from "../db/views";
 import { colourOf } from "../colours";
-import { radialLayout, type MapInput } from "../graph/layout";
+import { clusterLayout, visible, type MapInput } from "../graph/layout";
 import { scopedLayout, scopeOf } from "../graph/scope";
 import { Bloom } from "./motion";
-import { AREA_ACCENTS, Chip, color, ui, useData } from "./ui";
+import { Chip, color, ui, useData } from "./ui";
 
 const LEVEL = { life_area: 0, activity: 1, action: 2 } as const;
 const DOT = [22, 14, 9] as const;
 const HEIGHT = 440;
+/** One colour per domain on the whole map; inside a domain, one per activity. */
+const PALETTE = ["#4C9BE8", "#E8734C", "#4CC38A", "#B57EDC", "#E5B93C", "#3CBFC4", "#E5678F", "#93B84B", "#7C83F2", "#C98A5C", "#5FA8A0", "#D96C6C"];
 
 /**
  * Everything at once. Drag to move, pinch or use the buttons to zoom, tap a dot
@@ -27,6 +29,7 @@ export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: 
 }) {
   const db = useSQLiteContext();
   const width = useWindowDimensions().width - 50;
+  const maxZoom = useRef(4);
   const [actions, setActions] = useState(true);
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 });
   const current = useRef(view);
@@ -37,6 +40,7 @@ export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: 
     const tree = await loadTree(db);
     return {
       tree,
+      // Colours follow the order of creation, so they stay put as things are added.
       links: await db.getAllAsync<{ id: string; source_id: string; target_id: string }>(
         "SELECT id, source_id, target_id FROM memory_relationships WHERE relationship_type NOT IN ('contains', 'part of')"),
       shared: selected ? await sharedRelations(db, tree, selected) : [],
@@ -52,25 +56,29 @@ export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: 
       if (touches.length > 1) {
         const distance = Math.hypot(touches[0]!.pageX - touches[1]!.pageX, touches[0]!.pageY - touches[1]!.pageY);
         if (!gesture.current.distance) gesture.current = { ...current.current, distance };
-        else setView({ ...current.current, zoom: Math.min(4, Math.max(0.5, gesture.current.zoom * (distance / gesture.current.distance))) });
+        else setView({ ...current.current, zoom: Math.min(maxZoom.current, Math.max(0.5, gesture.current.zoom * (distance / gesture.current.distance))) });
       } else if (!gesture.current.distance) {
         setView({ zoom: current.current.zoom, x: gesture.current.x + state.dx, y: gesture.current.y + state.dy });
       }
     },
   }));
 
-  const nodes: MapInput[] = data ? [...data.tree.values()].flatMap((node) => {
+  // Laying out thousands of items is work, so it is done only when they change, not on every drag.
+  const known = useMemo(() => new Map<string, MapInput>((data ? [...data.tree.values()] : []).flatMap((node) => {
     const level = LEVEL[node.type as keyof typeof LEVEL];
-    return node.status !== "active" || level === undefined || (level === 2 && !actions) ? [] : [{ id: node.id, parentId: node.parentId, level }];
-  }) : [];
-  const known = new Map(nodes.map((node) => [node.id, node]));
+    return node.status !== "active" || level === undefined || (level === 2 && !actions) ? [] : [[node.id, { id: node.id, parentId: node.parentId, level }] as const];
+  })), [data?.tree, actions]);
   const scope = scoped && data ? scopeOf(known, selected) : null;
-  const { placed, extent } = scope
-    ? scopedLayout(known, [...data!.links, ...data!.shared.map((item) => ({ source_id: selected!, target_id: item.id }))], scope)
-    : radialLayout(nodes);
+  const outward = scope ? data!.shared : null;
+  const { placed, extent } = useMemo(() => scope
+    ? scopedLayout(known, [...data!.links, ...(outward ?? []).map((item) => ({ source_id: selected!, target_id: item.id }))], scope)
+    : clusterLayout([...known.values()]), [known, scope, outward]);
   useEffect(() => { setView({ x: 0, y: 0, zoom: 1 }); }, [scope]);
   const fit = Math.min(width, HEIGHT) / (2 * extent + 90);
   const scale = fit * view.zoom;
+  // A big map can be entered far enough to read single actions.
+  const furthest = Math.max(4, 1.6 / fit);
+  maxZoom.current = furthest;
 
   // Choosing a dot from elsewhere on the page brings it to the middle.
   const chosen = selected ? placed.get(selected) : undefined;
@@ -83,11 +91,29 @@ export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: 
   }, [chosen, fit]);
 
   if (!data) return <Text style={ui.muted}>{error ?? "Drawing the map…"}</Text>;
-  const areas = [...known.values()].filter((node) => node.level === 0);
-  const tint = (id: string) => {
-    const area = data.tree.get(id)?.type === "life_area" ? areas.findIndex((node) => node.id === id) : -1;
-    return colourOf(data.tree, id) ?? AREA_ACCENTS[Math.max(0, area) % AREA_ACCENTS.length]!;
+  // Whole map: everything wears its domain's colour. Inside one: each activity its own.
+  const groupLevel = !scope ? 0 : known.get(scope)?.level === 0 ? 1 : 2;
+  const groups = [...known.values()].filter((node) => node.level === Math.min(groupLevel, 1))
+    .sort((a, b) => data.tree.get(a.id)!.createdAt.localeCompare(data.tree.get(b.id)!.createdAt) || a.id.localeCompare(b.id));
+  const colours = new Map(groups.map((node, index) => [node.id, data.tree.get(node.id)!.accent ?? PALETTE[index % PALETTE.length]!]));
+  const tint = (id: string): string => {
+    for (let node = data.tree.get(id); node; node = node.parentId ? data.tree.get(node.parentId) : undefined) {
+      const found = colours.get(node.id);
+      if (found) return found;
+    }
+    return colourOf(data.tree, id) ?? color.muted;
   };
+  const half = { x: width / 2 / scale, y: HEIGHT / 2 / scale };
+  const centre = { x: -view.x / scale, y: -view.y / scale };
+  const drawn = visible(placed, { left: centre.x - half.x, right: centre.x + half.x, top: centre.y - half.y, bottom: centre.y + half.y }, scale);
+  const shown = new Set(drawn.nodes.map((node) => node.id));
+  /** A link to something folded away ends at the blob holding it. */
+  const stand = (id: string): string => {
+    let node = placed.get(id);
+    while (node && !shown.has(node.id)) node = node.parentId ? placed.get(node.parentId) : undefined;
+    return node?.id ?? id;
+  };
+  let labels = 0;
   const near = new Set(selected ? [selected, ...data.links.flatMap((link) => link.source_id === selected ? [link.target_id] : link.target_id === selected ? [link.source_id] : []),
     ...data.shared.map((item) => item.id), ...[...placed.values()].filter((node) => node.parentId === selected).map((node) => node.id)] : []);
   const line = (key: string, from: string, to: string, stroke: string, width_: number, opacity: number, dash?: string) => {
@@ -104,21 +130,29 @@ export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: 
         <Bloom replay={`${actions}:${scope}`}>
           <Svg width={width} height={HEIGHT}>
             <G transform={`translate(${width / 2 + view.x} ${HEIGHT / 2 + view.y}) scale(${scale})`}>
-              {[...placed.values()].map((node) => node.parentId ? line(`h:${node.id}`, node.parentId, node.id, tint(node.id), 1.4, 0.35) : null)}
-              {data.links.map((link) => line(`l:${link.id}`, link.source_id, link.target_id, t("#F0E5D2"),
-                selected && (link.source_id === selected || link.target_id === selected) ? 2.8 : 1.6, 0.8))}
-              {selected ? data.shared.map((item) => line(`s:${item.id}`, selected, item.id, color.accent, 2, 0.9, "6 5")) : null}
-              {[...placed.values()].map((node) => {
+              {drawn.nodes.map((node) => node.level < 2 && node.r * scale > 14
+                ? <Circle key={`c:${node.id}`} cx={node.x} cy={node.y} r={node.r} fill={tint(node.id)} opacity={node.level === 0 ? 0.1 : 0.12} /> : null)}
+              {drawn.nodes.map((node) => node.parentId && shown.has(node.parentId) ? line(`h:${node.id}`, node.parentId, node.id, tint(node.id), 1.2, 0.35) : null)}
+              {data.links.map((link) => placed.has(link.source_id) && placed.has(link.target_id) && stand(link.source_id) !== stand(link.target_id)
+                ? line(`l:${link.id}`, stand(link.source_id), stand(link.target_id), t("#F0E5D2"),
+                  selected && (link.source_id === selected || link.target_id === selected) ? 2.8 : 1.6, 0.8) : null)}
+              {selected && placed.has(selected) ? data.shared.slice(0, 80).map((item) => line(`s:${item.id}`, stand(selected), stand(item.id), color.accent, 2, 0.9, "6 5")) : null}
+              {drawn.nodes.map((node) => {
                 const on = node.id === selected;
                 const title = data.tree.get(node.id)!.title;
-                const labelled = scope !== null || node.level === 0 || on || near.has(node.id) || scale * RADII_GAP > 46;
+                const folded = drawn.folded.has(node.id);
+                // A folded cluster is one blob as big as what it holds.
+                const radius = folded ? Math.max(node.r * 0.6, 6 / scale) : Math.max(Math.min(DOT[node.level], node.r), (node.level === 0 ? 7 : 3) / scale);
+                const roomy = node.level === 0 ? node.r * scale > 20 : node.r * scale > (node.level === 1 ? 34 : 26) || scale > 0.72;
+                const labelled = (on || near.has(node.id) || roomy) && labels < 60;
+                if (labelled) labels += 1;
                 return <G key={node.id}>
-                  {on ? <Circle cx={node.x} cy={node.y} r={(DOT[node.level] * fit + 9) / fit} fill={tint(node.id)} opacity={0.25} /> : null}
-                  <Circle cx={node.x} cy={node.y} r={Math.max(DOT[node.level], 6 / scale)} fill={tint(node.id)}
-                    stroke={on ? t("#FFF8EC") : t("#0C121A")} strokeWidth={(on ? 2.5 : 1.5) / scale} />
+                  {on ? <Circle cx={node.x} cy={node.y} r={radius + 9 / scale} fill={tint(node.id)} opacity={0.3} /> : null}
+                  <Circle cx={node.x} cy={node.y} r={radius} fill={tint(node.id)} fillOpacity={folded ? 0.75 : 1}
+                    stroke={on ? t("#FFF8EC") : t("#0C121A")} strokeWidth={(on ? 2.5 : 1) / scale} />
                   {/* A wider unseen target, so small dots are easy to hit. */}
-                  <Circle cx={node.x} cy={node.y} r={20 / scale} fill="transparent" onPress={() => onSelect(node.id)} />
-                  {labelled ? <SvgText x={node.x} y={node.y + Math.max(DOT[node.level], 6 / scale) + 13 / scale} textAnchor="middle"
+                  <Circle cx={node.x} cy={node.y} r={Math.max(radius, (node.level === 2 ? 12 : 20) / scale)} fill="transparent" onPress={() => onSelect(node.id)} />
+                  {labelled ? <SvgText x={node.x} y={node.y + radius + 13 / scale} textAnchor="middle"
                     fill={on ? t("#FFF8EC") : t("#B8B5AA")} fontSize={(node.level === 0 ? 12 : 10) / scale} fontWeight={node.level === 0 || on ? "700" : "400"}>
                     {title.length > 18 ? `${title.slice(0, 17)}…` : title}
                   </SvgText> : null}
@@ -130,14 +164,11 @@ export function NetworkMap({ selected, scoped, onSelect, refreshKey, onTouch }: 
       </View>
       <View style={ui.row}>
         <Chip label="−" onPress={() => setView({ ...view, x: view.x / 1.35, y: view.y / 1.35, zoom: Math.max(0.5, view.zoom / 1.35) })} />
-        <Chip label="+" onPress={() => setView({ ...view, x: view.x * 1.35, y: view.y * 1.35, zoom: Math.min(4, view.zoom * 1.35) })} />
+        <Chip label="+" onPress={() => setView({ ...view, x: view.x * 1.35, y: view.y * 1.35, zoom: Math.min(furthest, view.zoom * 1.35) })} />
         <Chip label="Recentre" onPress={() => setView({ x: 0, y: 0, zoom: 1 })} />
         <Chip label="Actions" selected={actions} onPress={() => setActions(!actions)} />
       </View>
-      <Text style={ui.muted}>Drag to move, pinch to zoom, tap a dot. Solid lines are your links; dashed lines come from shared people, items or resources.</Text>
+      <Text style={ui.muted}>Each domain has its own colour; open one to colour its activities. Drag to move, pinch to zoom, tap a dot. Solid lines are your links; dashed lines come from shared people, items or resources.</Text>
     </View>
   );
 }
-
-/** Spacing between neighbouring dots in map units, for deciding when names fit. */
-const RADII_GAP = 64;

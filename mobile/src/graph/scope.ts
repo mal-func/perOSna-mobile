@@ -1,5 +1,5 @@
 /** Which part of the hierarchy the map shows once something is chosen, and where each dot goes. */
-import type { MapInput, Placed } from "./layout";
+import { clusterLayout, type MapInput, type Placed } from "./layout";
 
 export interface ScopeLink { source_id: string; target_id: string; }
 
@@ -11,32 +11,34 @@ export function scopeOf(nodes: ReadonlyMap<string, MapInput>, selected: string |
 }
 
 /**
- * The scope in the middle, what it contains around it, and anything outside that
- * is linked to either on a ring further out, so no connection goes missing.
+ * The scope and everything inside it, and anything outside that is linked to
+ * any of it on a ring further out, so no connection goes missing.
  */
 export function scopedLayout(nodes: ReadonlyMap<string, MapInput>, links: readonly ScopeLink[], scopeId: string): {
   placed: Map<string, Placed>; extent: number; outside: Set<string>;
 } {
-  const children = [...nodes.values()].filter((node) => node.parentId === scopeId);
-  const inside = new Set([scopeId, ...children.map((node) => node.id)]);
+  const children = new Map<string, MapInput[]>();
+  for (const node of nodes.values()) {
+    if (node.parentId) children.set(node.parentId, [...(children.get(node.parentId) ?? []), node]);
+  }
+  const held: MapInput[] = [nodes.get(scopeId)!];
+  for (let index = 0; index < held.length; index += 1) held.push(...(children.get(held[index]!.id) ?? []));
+  const inside = new Set(held.map((node) => node.id));
   const outside = new Set<string>();
   for (const link of links) {
     for (const [from, to] of [[link.source_id, link.target_id], [link.target_id, link.source_id]] as const) {
       if (inside.has(from) && !inside.has(to) && nodes.has(to)) outside.add(to);
     }
   }
-  const placed = new Map<string, Placed>();
-  let extent = 0;
-  const ring = (list: readonly MapInput[], radius: number, turn: number) => {
-    list.forEach((node, index) => {
-      const angle = -Math.PI / 2 + turn + (2 * Math.PI * index) / list.length;
-      placed.set(node.id, { ...node, angle, x: radius * Math.cos(angle), y: radius * Math.sin(angle) });
-    });
-    if (list.length) extent = Math.max(extent, radius);
-  };
-  const inner = Math.max(150, (children.length * 70) / (2 * Math.PI));
-  placed.set(scopeId, { ...nodes.get(scopeId)!, angle: 0, x: 0, y: 0 });
-  ring(children, inner, 0);
-  ring([...outside].map((id) => nodes.get(id)!), Math.max(inner + 130, (outside.size * 70) / (2 * Math.PI)), Math.PI / 7);
-  return { placed, extent: Math.max(150, extent), outside };
+  const { placed, extent } = clusterLayout(held);
+  // The scope itself sits in the middle.
+  const middle = placed.get(scopeId)!;
+  const { x: dx, y: dy } = middle;
+  for (const node of placed.values()) { node.x -= dx; node.y -= dy; }
+  const radius = Math.max(middle.r + 110, (outside.size * 70) / (2 * Math.PI));
+  [...outside].forEach((id, index) => {
+    const angle = -Math.PI / 2 + Math.PI / 7 + (2 * Math.PI * index) / outside.size;
+    placed.set(id, { ...nodes.get(id)!, x: radius * Math.cos(angle), y: radius * Math.sin(angle), r: 20 });
+  });
+  return { placed, extent: outside.size ? radius : Math.max(150, middle.r, extent - Math.hypot(dx, dy)), outside };
 }

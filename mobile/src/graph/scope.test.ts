@@ -17,7 +17,7 @@ describe("map scope", () => {
 
   it("shows what is inside, plus anything outside that is linked", () => {
     const { placed, outside } = scopedLayout(nodes, [{ source_id: "admin", target_id: "guitar" }, { source_id: "music", target_id: "work" }], "work");
-    expect([...placed.keys()].sort()).toEqual(["admin", "guitar", "music", "work", "writing"]);
+    expect([...placed.keys()].sort()).toEqual(["admin", "draft", "guitar", "music", "work", "writing"]);
     expect([...outside].sort()).toEqual(["guitar", "music"]);
     expect(placed.get("work")).toMatchObject({ x: 0, y: 0 });
   });

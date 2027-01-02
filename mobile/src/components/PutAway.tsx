@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Alert, Text, View } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
 
-import { deleteNode, listArchived, listDeleted, restoreDeleted, unarchiveNode } from "../db/repository";
+import { deleteNode, listArchived, listDeleted, restoreDeleted, restoreNode } from "../db/repository";
 import { typeLabel } from "./Hierarchy";
 import { glide } from "./motion";
 import { Chip, Row, ui, useData, when } from "./ui";
@@ -27,7 +27,7 @@ export function PutAway() {
       {open ? data.map((item) => (
         <View key={item.id} style={{ gap: 4 }}>
           <Row title={item.title} meta={`${typeLabel(item.type)} · ${item.legacy ? "deleted" : "archived"} ${when(item.at)}`}
-            right={<Chip label="Restore" onPress={() => void act(() => item.legacy ? restoreDeleted(db, item.id) : unarchiveNode(db, item.id))} />} />
+            right={<Chip label="Restore" onPress={() => void act(() => item.legacy ? restoreDeleted(db, item.id) : restoreNode(db, item.id))} />} />
           <Text accessibilityRole="button" style={ui.muted} onPress={() => remove(item.id, item.title)}>Delete for good</Text>
         </View>
       )) : null}
