@@ -11,6 +11,7 @@ import { initializeDatabase } from "../src/db/initialize";
 import { markReminderOpened, reconcileScheduledReminders, snoozeReminder } from "../src/notifications";
 import { startPlannedAction } from "../src/notificationActions";
 import { answerSessionNotification } from "../src/sessionNotifications";
+import { WorkingHere } from "../src/components/WorkingHere";
 import { NotificationSync } from "../src/components/NotificationSync";
 import { notifyChanged } from "../src/components/ui";
 import { pickNewTime } from "../src/components/Planned";
@@ -118,6 +119,7 @@ export default function RootLayout() {
     <SQLiteProvider databaseName="perosna.db" onInit={initializeLocalApp}>
       <NotificationNavigation />
       <NotificationSync />
+      <WorkingHere />
       <StatusBar barStyle={isLight ? "dark-content" : "light-content"} />
       <TabFrame>
         <Stack screenOptions={{ headerShown: false, animation: "fade_from_bottom", contentStyle: { backgroundColor: t("#111923") } }} />

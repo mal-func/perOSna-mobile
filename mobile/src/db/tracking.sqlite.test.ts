@@ -11,7 +11,7 @@ vi.mock("expo-crypto", () => ({
 import { exportLocalBackup, importLocalBackup } from "./backup";
 import {
   createLocalFocusGroup, createNode, getCurrentFocusGroup, getInactivityThreshold, getTrackingMetricsForRange, listCurrentSessions, listSessionsInRange,
-  setInactivityThreshold, setPersistentBackground, setSessionFocusGroup, startLocalSession, transitionLocalSession,
+  setInactivityThreshold, setSessionFocusGroup, startLocalSession, transitionLocalSession,
 } from "./repository";
 import { INITIAL_SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, MIGRATION_11, MIGRATION_12, HIERARCHY_TRIGGERS } from "./schema";
 import { RealSQLiteAdapter } from "./testAdapter";
@@ -39,6 +39,18 @@ async function start(db: RealSQLiteAdapter, mode: "focus" | "background") {
 }
 
 describe("tracking controls", () => {
+  it("does not open a second session for the same item on a double tap", async () => {
+    const db = createDatabase();
+    const expo = db.asExpoDatabase();
+    const node = await createNode(expo, { title: "Once", nodeType: "life_area" });
+    const input = { nodeId: node, title: "Once", mode: "focus" as const };
+    const [first, second] = await Promise.all([startLocalSession(expo, input), startLocalSession(expo, input)]);
+    expect(second).toBe(first);
+    await transitionLocalSession(expo, first, { action: "pause", at: new Date().toISOString() });
+    expect(await startLocalSession(expo, input)).toBe(first);
+    expect(await listCurrentSessions(expo)).toMatchObject([{ id: first, status: "focus" }]);
+  });
+
   it("keeps one Focus: starting, resuming or refocusing sends the other to the background", async () => {
     const db = createDatabase();
     const expo = db.asExpoDatabase();
@@ -74,7 +86,7 @@ describe("tracking controls", () => {
     expect(await listCurrentSessions(expo)).toHaveLength(2);
   });
 
-  it("applies the chosen threshold and exemption, and restores the threshold", async () => {
+  it("applies the chosen threshold and restores it", async () => {
     const db = createDatabase();
     const expo = db.asExpoDatabase();
     const id = await start(db, "background");
@@ -83,8 +95,6 @@ describe("tracking controls", () => {
     expect(await flagged()).toBe(false);
     await setInactivityThreshold(expo, 1800);
     expect(await flagged()).toBe(true);
-    await setPersistentBackground(expo, id, true);
-    expect(await flagged()).toBe(false);
     await expect(setInactivityThreshold(expo, 5)).rejects.toThrow(/one minute/);
 
     const target = createDatabase();

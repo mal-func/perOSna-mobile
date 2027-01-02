@@ -22,6 +22,8 @@ appId: com.malfun.perosna
 - inputText: "Draft chapter"
 - pressKey: ENTER
 - tapOn: ".*Draft chapter.*"
+# Opening an action asks whether to work on it now.
+- tapOn: "Just looking"
 - tapOn: "Start"
 - assertVisible: "In focus"
 - back

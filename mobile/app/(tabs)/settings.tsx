@@ -17,7 +17,7 @@ export default function SettingsScreen() {
   const { data, error, act, reload } = useData(async () => ({
     threshold: await getInactivityThreshold(db),
     notifications: (await Notifications.getPermissionsAsync()).granted,
-    blocked: Platform.OS === "android" ? (await Promise.all(["perosna-reminders", "perosna-checkins", "perosna-running"].map((id) => Notifications.getNotificationChannelAsync(id))))
+    blocked: Platform.OS === "android" ? (await Promise.all(["perosna-reminders", "perosna-checkins-v2", "perosna-running"].map((id) => Notifications.getNotificationChannelAsync(id))))
       .filter((channel) => channel?.importance === Notifications.AndroidImportance.NONE).map((channel) => channel!.name) : [],
     checkins: readSetting("checkins") !== "off",
     ongoing: readSetting("ongoing") !== "off",
@@ -39,6 +39,7 @@ export default function SettingsScreen() {
       {error ? <Text style={ui.error}>{error}</Text> : null}
       {message ? <Text style={ui.success}>{message}</Text> : null}
       <Card title="Still working? check-ins">
+        <Text style={ui.muted}>Asks about what is in Focus. With no answer in 15 minutes it moves to Background.</Text>
         <View style={ui.row}>{([[true, "On"], [false, "Off"]] as const).map(([value, label]) =>
           <Chip key={label} label={label} selected={data?.checkins === value} onPress={() => void act(async () => writeSetting("checkins", value ? "on" : "off"))} />)}</View>
         <Text style={ui.muted}>Ask after</Text>

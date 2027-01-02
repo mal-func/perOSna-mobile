@@ -1273,11 +1273,21 @@ export async function startLocalSession(
   db: SQLiteDatabase,
   input: { nodeId: string; title: string; mode: "focus" | "background"; contextNote?: string },
 ): Promise<string> {
-  const id = uuid();
+  let id = uuid();
   const segmentId = uuid();
   const timestamp = now();
 
   await withLocalTransaction(db, async (transaction) => {
+    const open = await transaction.getFirstAsync<{ id: string; status: string }>(
+      "SELECT id, status FROM tracking_sessions WHERE node_id = ? AND status <> 'completed' ORDER BY started_at DESC", input.nodeId);
+    if (open) {
+      id = open.id;
+      if (open.status === input.mode) return;
+      if (input.mode === "focus") await sendFocusToBackground(transaction, open.id, timestamp);
+      await applyTransition(transaction, open.id,
+        { action: open.status === "paused" ? "resume" : "set-mode", mode: input.mode, at: timestamp }, timestamp);
+      return;
+    }
     const node = await transaction.getFirstAsync<{ status: string }>(
       "SELECT status FROM memory_nodes WHERE id = ?", input.nodeId,
     );
@@ -1758,23 +1768,6 @@ export async function setInactivityThreshold(db: SQLiteDatabase, seconds: number
     await appendChange(transaction, {
       id: uuid(), entityType: "tracking_settings", entityId: "local-user", operation: "update",
       payload: { inactivityThresholdSeconds: seconds }, eventType: "inactivity_threshold_changed", occurredAt: timestamp,
-    });
-  });
-}
-
-/** A persistent background session is never flagged for inactivity review. */
-export async function setPersistentBackground(db: SQLiteDatabase, sessionId: string, persistent: boolean): Promise<void> {
-  const timestamp = now();
-  await withLocalTransaction(db, async (transaction) => {
-    const result = await transaction.runAsync(
-      "UPDATE tracking_sessions SET persistent_background = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND status <> 'completed'",
-      persistent ? 1 : 0, timestamp, sessionId,
-    );
-    if (!result.changes) throw new Error("Open session not found.");
-    await appendChange(transaction, {
-      id: uuid(), entityType: "tracking_session", eventEntityType: "session", entityId: sessionId, operation: "update",
-      payload: { id: sessionId, persistentBackground: persistent }, eventType: "session_exemption_changed",
-      occurredAt: timestamp, sessionId,
     });
   });
 }

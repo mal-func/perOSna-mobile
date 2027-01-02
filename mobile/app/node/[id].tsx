@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Alert, Pressable, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -39,6 +39,7 @@ import {
 import { formatAmount, TIME } from "../../src/db/resources";
 import { allSessions, childrenOf, isDormant, lastWorkedByNode, loadTree, pathOf, recentWork, subtree } from "../../src/db/views";
 import { markOpened } from "../../src/opened";
+import { workHere } from "../../src/components/WorkingHere";
 
 type Record_ = { description: string | null; properties_json: string };
 
@@ -87,6 +88,20 @@ export default function ItemScreen() {
     };
   }, [db, id]);
 
+  // Opening an action asks once whether this is what is being worked on now.
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    const node = data?.node;
+    if (!node || node.id !== id || asked.current === id) return;
+    asked.current = id;
+    if (node.type !== "task" || node.done || node.status !== "active") return;
+    if (data.sessions.some((session) => session.nodeId === id && session.status === "focus")) return;
+    Alert.alert("Work on this now?", `"${node.title}" goes into Focus and anything else in Focus moves to Background. It moves to Background when you leave this action.`, [
+      { text: "Just looking", style: "cancel" },
+      { text: "Yes, work on it", onPress: () => void act(async () => workHere(id, await startLocalSession(db, { nodeId: id, title: node.title, mode: "focus" }))) },
+    ]);
+  }, [data, id]);
+
   if (!data?.node) {
     return <Screen back={() => router.back()}><Text style={ui.muted}>{data ? "Item not found." : error ?? "Loading…"}</Text></Screen>;
   }
@@ -104,7 +119,7 @@ export default function ItemScreen() {
   const areaNode = [...pathOf(tree, id), node].find((item) => item.type === "life_area");
   const area = areaNode && { id: areaNode.id, title: areaNode.title, photo: data.covers.get(areaNode.id) };
   const picture = (item: { id: string; title: string }) => activityPicture({ ...item, photo: data.covers.get(item.id) }, area);
-  const start = (mode: "focus" | "background") => void act(async () => { glide(); await startLocalSession(db, { nodeId: id, title: node.title, mode }); });
+  const start = () => void act(async () => { glide(); await startLocalSession(db, { nodeId: id, title: node.title, mode: "focus" }); });
 
   return (
     <Screen back={() => router.back()} title={node.title} eyebrow={typeLabel(level).toLocaleUpperCase()} accent={accent} right={<View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -144,7 +159,7 @@ export default function ItemScreen() {
           ]}
           description={data.description}>
           {!archived ? <View style={ui.row}>
-            {!data.sessions.length ? <><Button label="Start" onPress={() => start("focus")} /><Button subtle label="Track planning (background)" onPress={() => start("background")} /></> : null}
+            {!data.sessions.length ? <Button label="Start" onPress={start} /> : null}
             <Button subtle label={node.done ? "✓ Done" : "Mark done"} onPress={() => void act(async () => { glide(); await setTaskStatus(db, id, node.done ? "todo" : "completed"); })} />
           </View> : null}
         </ActionHero>

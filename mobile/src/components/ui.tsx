@@ -8,6 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { Appear, glide, pressed, Rise } from "./motion";
 import { useSystemBottom } from "./TabBar";
+import { notifyChanged, onChanged } from "../changes";
 
 /** Display face for headings; controls and dense text stay in the system sans. */
 export const display = "PerosnaDisplay";
@@ -20,11 +21,7 @@ export const color = {
   soft: t("#B8B5AA"), muted: t("#929B9A"), accent: t("#D47A48"), onAccent: t("#111923"), danger: t("#D46F65"), good: t("#86A88B"), blue: t("#668C82"),
 };
 
-/** Every mounted view hears about a change made by any other, so none goes stale. */
-const changed = new Set<() => void>();
-export const notifyChanged = () => changed.forEach((listener) => listener());
-/** For things outside a screen that follow changes; returns the way to stop. */
-export const onChanged = (listener: () => void) => { changed.add(listener); return () => { changed.delete(listener); }; };
+export { notifyChanged, onChanged };
 
 /** Loads on every focus and after any change; `reload` to ask again. */
 export function useData<T>(load: () => Promise<T>, deps: readonly unknown[]) {
@@ -43,8 +40,7 @@ export function useData<T>(load: () => Promise<T>, deps: readonly unknown[]) {
   latest.current = reload;
   useEffect(() => {
     const listener = () => void latest.current();
-    changed.add(listener);
-    return () => { changed.delete(listener); };
+    return onChanged(listener);
   }, []);
   /** Runs a change, reports its error, then reloads. */
   const act = async (work: () => Promise<unknown>): Promise<boolean> => {

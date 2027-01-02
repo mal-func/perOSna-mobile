@@ -4,7 +4,7 @@ import { Pressable, Text, View } from "react-native";
 import type { TrackingSession } from "@perosna/domain";
 import { useSQLiteContext } from "expo-sqlite";
 
-import { reviewLocalSession, setPersistentBackground, transitionLocalSession } from "../db/repository";
+import { transitionLocalSession } from "../db/repository";
 import { Chip, color, ui, when } from "./ui";
 
 const clock = (seconds: number) => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds) % 60]
@@ -42,9 +42,6 @@ export function SessionCard({ session, act, onOpen, titleOverride, context }: {
         {running ? <Chip label={session.status === "focus" ? "To background" : "To focus"}
           onPress={() => void act(() => transitionLocalSession(db, session.id, { action: "set-mode", mode: session.status === "focus" ? "background" : "focus", at: at() }))} /> : null}
         <Chip label="Complete" onPress={() => void act(() => transitionLocalSession(db, session.id, { action: "complete", at: at() }))} />
-        {session.status === "background" ? <Chip label="Long-running" selected={session.persistentBackground}
-          onPress={() => void act(() => setPersistentBackground(db, session.id, !session.persistentBackground))} /> : null}
-        {session.inactivityReviewRecommended ? <Chip label="Still active?" onPress={() => void act(() => reviewLocalSession(db, session.id, at()))} /> : null}
       </View>
     </View>
   );
