@@ -13,7 +13,7 @@ import { createNode } from "../db/repository";
 import { testDatabase } from "../db/testDatabase";
 import { activityPicture, defaultCoverKey } from "./keys";
 
-describe("life area pictures", () => {
+describe("domain pictures", () => {
   it("matches the painted default to the name and is stable for any other", () => {
     expect(defaultCoverKey("My Music", "x")).toBe("music");
     expect(defaultCoverKey("Arts", "x")).toBe("music");
@@ -23,7 +23,7 @@ describe("life area pictures", () => {
     expect(defaultCoverKey("Garden", "abc")).toBe(defaultCoverKey("Garden", "abc"));
   });
 
-  it("never gives an activity its life area's picture unless its owner chose one", () => {
+  it("never gives an activity its domain's picture unless its owner chose one", () => {
     const area = { id: "a", title: "Fitness" };
     for (const title of ["Fitness", "Gym", "Stretching", "Reading"]) {
       for (const id of ["x", "y", "z"]) expect(activityPicture({ id, title }, area)).not.toBe("preset:fitness");

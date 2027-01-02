@@ -7,8 +7,9 @@ import {
   getBreadcrumbs, listParentCandidates, moveNode, 
 } from "../db/repository";
 import { NodePicker } from "./NodePicker";
+import { typeName } from "../labels";
 
-export const typeLabel = (value: string) => value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+export const typeLabel = (value: string) => typeName(value).replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export function Breadcrumbs({ nodeId, refreshKey }: { nodeId: string; refreshKey: unknown }) {
   const db = useSQLiteContext();

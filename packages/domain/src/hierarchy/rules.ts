@@ -30,7 +30,7 @@ export function canContain(parentType: string, childType: string): boolean {
   return allowedParentTypes(childType).includes(parentType);
 }
 
-/** Everything except a life area lives inside something. */
+/** Everything except a domain lives inside something. */
 export function requiresParent(childType: string): boolean {
   return childType !== "life_area";
 }

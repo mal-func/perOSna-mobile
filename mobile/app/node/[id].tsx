@@ -228,7 +228,7 @@ export default function ItemScreen() {
         <Row title="More details" meta={level === "action" ? "Schedule, items, people, resources, measurements" : "Summary, plans, resources, usual times"}
           onPress={() => router.push({ pathname: "/node-more/[id]", params: { id } })} />
         {level === "action" ? null : <>
-          <Section title={level === "life_area" ? "Timeline of this area" : "Timeline of this activity"} />
+          <Section title={level === "life_area" ? "Timeline of this domain" : "Timeline of this activity"} />
           <DayHistory key={id} nodeId={id} />
         </>}
       </> : null}

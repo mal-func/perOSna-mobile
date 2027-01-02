@@ -10,6 +10,7 @@ import { Button, Chip, Collapsible, color, Row, Screen, Section, Select, Sheet, 
 import { createRelationship, deleteRelationship, listNodeRelationships, updateRelationship, type LocalRelationship } from "../../src/db/repository";
 import { containedWith, loadTree, sharedRelations, type Related } from "../../src/db/views";
 import { RELATION_TYPES } from "../../src/relationships";
+import { typeName } from "../../src/labels";
 
 type NodeItem = { id: string; title: string; node_type: string };
 const titleCase = (value: string) => value.replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -84,7 +85,7 @@ export default function GraphScreen() {
   return (
     <Screen title="Connections" eyebrow="EXPLORE" still={held}>
       {root ? <Row title={root.title} meta={`${titleCase(root.node_type)} · tap to choose another`} onPress={() => setDialog({ kind: "root" })} />
-        : <Text style={ui.muted}>Create a life area in Explore first.</Text>}
+        : <Text style={ui.muted}>Create a domain in Explore first.</Text>}
       <View style={ui.row}>
         {root ? <Chip label="Open its page" onPress={() => router.push(`/node/${root.id}`)} /> : null}
         {scoped && parentId ? <Chip label={`‹ ${nodes.find((node) => node.id === parentId)?.title ?? "Up a level"}`} onPress={() => openNode(parentId)} /> : null}
@@ -94,7 +95,7 @@ export default function GraphScreen() {
 
       {root ? <>
         <Section title="Connections" link={types.length > 1 || filter ? (filter ? `Showing: ${filter}` : "Filter") : undefined} onLink={() => setDialog({ kind: "filter" })} />
-        {visible.map((item) => <Row key={item.id} title={item.relatedNodeTitle} meta={`${item.direction === "outgoing" ? "→" : "←"} ${item.relationshipType} · ${titleCase(item.relatedNodeType)}`}
+        {visible.map((item) => <Row key={item.id} title={item.relatedNodeTitle} meta={`${item.direction === "outgoing" ? "→" : "←"} ${item.relationshipType} · ${titleCase(typeName(item.relatedNodeType))}`}
           onPress={() => openNode(item.relatedNodeId)}
           right={<Pressable accessibilityRole="button" accessibilityLabel={`Edit connection to ${item.relatedNodeTitle}`} hitSlop={12}
             onPress={() => setDialog({ kind: "edit", link: item, type: item.relationshipType })}><Text style={ui.link}>Edit</Text></Pressable>} />)}

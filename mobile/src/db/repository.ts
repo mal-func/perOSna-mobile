@@ -32,6 +32,7 @@ import {
   isHierarchyEdgeType,
   requiresParent,
 } from "@perosna/domain";
+import { typeName } from "../labels";
 
 type NodeRow = {
   id: string;
@@ -354,10 +355,10 @@ async function assertValidParent(
   if (!parent) throw new Error("That parent item no longer exists.");
   if (parent.status !== "active") throw new Error("Only active items can contain new items.");
   if (!canContain(parent.node_type, child.nodeType)) {
-    const allowed = allowedParentTypes(child.nodeType).map((type) => type.replace(/_/g, " "));
+    const allowed = allowedParentTypes(child.nodeType).map(typeName);
     throw new Error(allowed.length
       ? `This item can only be placed under: ${allowed.join(", ")}.`
-      : "A life area cannot have a parent.");
+      : "A domain cannot have a parent.");
   }
   const cycle = await transaction.getFirstAsync<{ id: string }>(
     `WITH RECURSIVE ancestors(id) AS (
@@ -1001,7 +1002,7 @@ export async function deleteNode(db: SQLiteDatabase, nodeId: string): Promise<vo
     );
     if (!root || root.title === PURGED_TITLE && root.status === "deleted") throw new Error("Item not found.");
     if (!["life_area", "activity", "action", "task", "note", "idea"].includes(root.node_type)) {
-      throw new Error("Only life areas, activities, actions and notes can be deleted here.");
+      throw new Error("Only domains, activities, actions and notes can be deleted here.");
     }
     const descendants = await transaction.getAllAsync<{ id: string; node_type: string; title: string; status: string }>(
       `WITH RECURSIVE subtree(id) AS (
@@ -2634,17 +2635,17 @@ export async function setAvailability(db: SQLiteDatabase, nodeId: string, value:
   const windows = windowsOf(value);
   if (windows.some((window) => !window.weekdays.length || window.from >= window.to)) throw new Error("Choose days and an end time after the start.");
   await editProperties(db, nodeId, "availability_changed", (properties, nodeType) => {
-    if (nodeType !== "life_area" && nodeType !== "activity") throw new Error("Set usual times on a life area or activity.");
+    if (nodeType !== "life_area" && nodeType !== "activity") throw new Error("Set usual times on a domain or activity.");
     if (windows.length) properties.availability = windows;
     else delete properties.availability;
   });
 }
 
-/** The user's colour for a life area or activity. */
+/** The user's colour for a domain or activity. */
 export async function setAccent(db: SQLiteDatabase, nodeId: string, accent: string | null): Promise<void> {
   if (accent && !/^#[0-9a-f]{6}$/i.test(accent)) throw new Error("Choose one of the colours.");
   await editProperties(db, nodeId, "accent_changed", (properties, nodeType) => {
-    if (nodeType !== "life_area" && nodeType !== "activity") throw new Error("Only life areas and activities have a colour.");
+    if (nodeType !== "life_area" && nodeType !== "activity") throw new Error("Only domains and activities have a colour.");
     if (accent) properties.accent = accent;
     else delete properties.accent;
   });

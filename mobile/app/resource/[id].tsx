@@ -12,6 +12,7 @@ import { listTransactions, reverseTransaction, summarise, type TransactionKind }
 import { formatAmount, IDLE, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
 import { adherence } from "../../src/db/insights";
 import { loadTree, pathOf, subtree } from "../../src/db/views";
+import { typeName } from "../../src/labels";
 
 const KIND: Record<TransactionKind, string> = { opening: "Opening balance", addition: "Added", consumption: "Used", adjustment: "Correction", reversal: "Reversal" };
 
@@ -59,7 +60,7 @@ export default function ResourceScreen() {
     if (!nodeId) return "General";
     const found = tree.get(nodeId);
     const removed = [...pathOf(tree, nodeId), ...(found ? [found] : [])].find((item) => item.status === "deleted");
-    return removed ? `Uncategorised · removed ${removed.type.replace(/_/g, " ")}: ${removed.title}` : found?.title ?? "Uncategorised";
+    return removed ? `Uncategorised · removed ${typeName(removed.type)}: ${removed.title}` : found?.title ?? "Uncategorised";
   };
 
   return (
@@ -96,7 +97,7 @@ export default function ResourceScreen() {
       </View> : null}
 
       {node?.type !== "action" && rows.length ? <>
-        <Section title={`By ${!node ? "life area" : node.type === "life_area" ? "activity" : "action"}`} />
+        <Section title={`By ${!node ? "domain" : node.type === "life_area" ? "activity" : "action"}`} />
         <Bars rows={rows} format={amount} />
       </> : null}
 

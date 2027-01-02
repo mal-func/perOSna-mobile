@@ -3,11 +3,12 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import type { TrackingSession } from "@perosna/domain";
 
 import { listLocalOccurrences, listLocalSchedules, listSessionsInRange } from "./repository";
+import { typeName } from "../labels";
 
 export interface TreeNode {
   id: string; type: string; title: string; status: string; parentId: string | null;
   createdAt: string; updatedAt: string; done: boolean;
-  /** Life areas and activities: the chosen colour. */
+  /** Domains and activities: the chosen colour. */
   accent?: string;
 }
 export type Tree = Map<string, TreeNode>;
@@ -42,7 +43,7 @@ export function describeNode(tree: Tree, nodeId: string | null, fallback = ""): 
   const node = nodeId ? tree.get(nodeId) : undefined;
   const chain = node ? [...pathOf(tree, node.id), node] : [];
   const removed = chain.find((item) => item.status === "deleted");
-  if (removed) return { title: "Uncategorised", removed: true, path: `Removed ${removed.type.replace(/_/g, " ")}${removed.title === "Deleted item" ? "" : `: ${removed.title}`}` };
+  if (removed) return { title: "Uncategorised", removed: true, path: `Removed ${typeName(removed.type)}${removed.title === "Deleted item" ? "" : `: ${removed.title}`}` };
   return { title: node?.title ?? fallback, removed: !node, path: chain.slice(0, -1).map((item) => item.title).join(" › ") };
 }
 

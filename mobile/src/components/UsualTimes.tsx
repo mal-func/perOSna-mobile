@@ -20,7 +20,7 @@ export const insideWindow = (window: Availability, start: Date, minutes: number)
 
 const BLANK: Availability = { weekdays: [], from: "18:00", to: "20:00" };
 
-/** The times of the week an activity or life area is usually worked on; as many as needed. */
+/** The times of the week an activity or domain is usually worked on; as many as needed. */
 export function UsualTimes({ nodeId, value, act }: {
   nodeId: string; value: Availability[]; act: (work: () => Promise<unknown>) => Promise<boolean>;
 }) {

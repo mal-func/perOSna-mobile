@@ -9,7 +9,7 @@ export function defaultColour(id: string): string {
 
 interface Coloured { id: string; type: string; parentId: string | null; accent?: string; }
 
-/** The nearest colour: the item's own, then its activity's, then its life area's if it has one. */
+/** The nearest colour: the item's own, then its activity's, then its domain's if it has one. */
 export function colourOf(tree: ReadonlyMap<string, Coloured>, id: string | null | undefined): string | undefined {
   let node = id ? tree.get(id) : undefined;
   for (let depth = 0; node && depth < 8; depth += 1) {

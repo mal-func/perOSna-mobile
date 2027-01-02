@@ -332,7 +332,7 @@ PRAGMA user_version = 3;
 
 export const MIGRATION_4 = `
 -- Support fast activity-history lookups for node detail and Home's
--- hierarchical life-area recency summaries.
+-- hierarchical domain recency summaries.
 CREATE INDEX IF NOT EXISTS idx_domain_events_node_time
   ON domain_events(node_id, occurred_at);
 CREATE INDEX IF NOT EXISTS idx_domain_events_entity_id_time

@@ -23,7 +23,7 @@ describe("hierarchy rules", () => {
     expect(isHierarchyEdgeType("related to")).toBe(false);
   });
 
-  it("requires a parent for everything except a life area", () => {
+  it("requires a parent for everything except a domain", () => {
     expect(requiresParent("life_area")).toBe(false);
     for (const type of ["activity", "action", "note"]) expect(requiresParent(type)).toBe(true);
   });

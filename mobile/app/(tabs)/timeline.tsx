@@ -22,7 +22,7 @@ export default function TimelineScreen() {
     </View>}>
       <Select label="Showing" value={scope} onChange={setScope} options={[{ value: null as string | null, label: "All activity" },
         ...(["life_area", "activity"] as const).flatMap((type) => (data ?? []).filter((node) => node.type === type)
-          .map((node) => ({ value: node.id as string | null, label: node.title, group: type === "life_area" ? "LIFE AREAS" : "ACTIVITIES" })))]} />
+          .map((node) => ({ value: node.id as string | null, label: node.title, group: type === "life_area" ? "DOMAINS" : "ACTIVITIES" })))]} />
       <TimeAxis key={scope ?? "all"} nodeId={scope} />
     </Screen>
   );

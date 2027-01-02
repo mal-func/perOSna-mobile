@@ -5,7 +5,7 @@ import { radialLayout, type MapInput } from "./layout";
 const node = (id: string, level: 0 | 1 | 2, parentId: string | null = null): MapInput => ({ id, level, parentId });
 
 describe("network map layout", () => {
-  it("shows every life area even with nothing linked", () => {
+  it("shows every domain even with nothing linked", () => {
     const { placed } = radialLayout([node("a", 0), node("b", 0), node("c", 0)]);
     expect(placed.size).toBe(3);
     expect(new Set([...placed.values()].map((item) => `${Math.round(item.x)},${Math.round(item.y)}`)).size).toBe(3);

@@ -28,7 +28,7 @@ export function Unscheduled({ tree, cards, onSaved }: { tree: Tree; cards: Timel
       </Pressable>
       {!open ? null : <>
       {cards.length > 6 ? <>
-        <Select label="Area" value={area} onChange={setArea} options={[{ value: null as string | null, label: "All areas" },
+        <Select label="Domain" value={area} onChange={setArea} options={[{ value: null as string | null, label: "All domains" },
           ...areas.map((item) => ({ value: item.id as string | null, label: item.title }))]} />
         <Select label="Order" value={newest ? "new" : "old"} onChange={(next) => setNewest(next === "new")}
           options={[{ value: "old", label: "Oldest first" }, { value: "new", label: "Newest first" }]} />

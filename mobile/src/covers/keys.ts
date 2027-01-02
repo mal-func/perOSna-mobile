@@ -39,7 +39,7 @@ export function defaultCoverKey(title: string, id: string): CoverKey {
   return namedBy(title) ?? OTHER_COVERS[hash(id) % OTHER_COVERS.length]!;
 }
 
-/** An activity's own picture if it has one, otherwise a built-in one that is not its life area's. */
+/** An activity's own picture if it has one, otherwise a built-in one that is not its domain's. */
 export function activityPicture(
   activity: { id: string; title: string; photo?: string }, area?: { id: string; title: string; photo?: string },
 ): string {

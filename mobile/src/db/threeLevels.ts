@@ -78,7 +78,7 @@ export async function ensureActivity(db: SQLiteDatabase, contextId?: string | nu
     const context = await db.getFirstAsync<{ node_type: string }>("SELECT node_type FROM memory_nodes WHERE id = ?", contextId);
     if (context?.node_type === "activity") return contextId;
     if (context?.node_type === "life_area") return placeholder(db, "activity", contextId);
-    throw new Error("Choose a life area or an activity.");
+    throw new Error("Choose a domain or an activity.");
   }
   return placeholder(db, "activity", await placeholder(db, "life_area", null));
 }
@@ -95,7 +95,7 @@ function newType(node: Row, parent: Row | undefined): Level {
 }
 
 /**
- * Fits every node into life area → activity → action, with notes and ideas
+ * Fits every node into domain → activity → action, with notes and ideas
  * under actions. Nothing is deleted: the old type is kept in properties and a
  * replaced parent stays connected as a "related to" link. Running it again
  * changes nothing. The hierarchy triggers must be absent while this runs.
@@ -212,7 +212,7 @@ async function recordPeople(db: SQLiteDatabase): Promise<void> {
   `);
 }
 
-/** Starter categories are inserted once, only when the database has no life areas. */
+/** Starter categories are inserted once, only when the database has no domains. */
 export const DEFAULT_LIFE_AREAS = [
   { id: "00000000-0000-5000-8000-000000000001", title: "Research", description: "Reading, experiments, analysis and academic writing." },
   { id: "00000000-0000-5000-8000-000000000002", title: "Career", description: "Employment, professional work and career development." },

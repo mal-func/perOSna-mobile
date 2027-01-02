@@ -9,7 +9,7 @@ appId: com.malfun.perosna
     commands:
       - tapOn: "Wait"
 - tapOn: "Explore"
-- tapOn: "New life area"
+- tapOn: "New domain"
 - inputText: "Research"
 - pressKey: ENTER
 - assertVisible: "Research"

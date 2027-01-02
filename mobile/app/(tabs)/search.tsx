@@ -8,6 +8,7 @@ import { searchLocalNodes } from "../../src/db/repository";
 import { listItems, type Item } from "../../src/db/items";
 import { listPeople, type Person } from "../../src/db/people";
 import { lastWorkedByNode, loadTree, pathLabel, subtree, type Tree } from "../../src/db/views";
+import { typeName } from "../../src/labels";
 
 type SearchResult = {
   id: string;
@@ -21,7 +22,7 @@ type SearchResult = {
 type RelatedNode = { id: string; title: string; node_type: string; relationship_type: string; direction: "outgoing" | "incoming" };
 
 const TYPE_LABELS: Record<string, string> = {
-  life_area: "Life area", activity: "Activity", action: "Action", note: "Note", idea: "Idea",
+  life_area: "Domain", activity: "Activity", action: "Action", note: "Note", idea: "Idea",
 };
 
 export default function SearchScreen() {
@@ -231,7 +232,7 @@ export default function SearchScreen() {
       </View> : null}
       {grouped.map(([type, items]) => (
         <View key={type} style={styles.group}>
-          <Text style={styles.groupTitle}>{TYPE_LABELS[type] ?? type.replace(/_/g, " ")} <Text style={styles.groupCount}>{items.length}</Text></Text>
+          <Text style={styles.groupTitle}>{TYPE_LABELS[type] ?? typeName(type)} <Text style={styles.groupCount}>{items.length}</Text></Text>
           {items.map((item) => (
             <Pressable key={item.id} onPress={() => void openResult(item)} style={[styles.result, selected?.id === item.id && styles.resultSelected]}>
               <View style={styles.resultMain}>
@@ -250,7 +251,7 @@ export default function SearchScreen() {
         </Pressable>
       ) : null}
       {query.trim() && !loading && results.length === 0 && items.length === 0 && people.length === 0 && !error ? <View style={styles.empty}><Text style={styles.emptyTitle}>No matching results</Text><Text style={styles.meta}>Try a broader term or include archived items.</Text></View> : null}
-      {!query.trim() ? <View style={styles.empty}><Text style={styles.emptyTitle}>Search your whole memory</Text><Text style={styles.meta}>Life areas, activities, actions, notes, ideas, items and people.</Text></View> : null}
+      {!query.trim() ? <View style={styles.empty}><Text style={styles.emptyTitle}>Search your whole memory</Text><Text style={styles.meta}>Domains, activities, actions, notes, ideas, items and people.</Text></View> : null}
 
       {selected ? <View style={styles.detail}>
         <Text style={styles.detailEyebrow}>SELECTED ITEM · {TYPE_LABELS[selected.node_type] ?? selected.node_type}</Text>
@@ -271,7 +272,7 @@ export default function SearchScreen() {
             <Text style={styles.relatedDirection}>{item.direction === "outgoing" ? "TO" : "FROM"}</Text>
             <View style={{ flex: 1 }}>
               <Text style={styles.relatedTitle}>{item.title}</Text>
-              <Text style={styles.resultMeta}>{item.relationship_type.replace(/_/g, " ")} · {TYPE_LABELS[item.node_type] ?? item.node_type}</Text>
+              <Text style={styles.resultMeta}>{item.relationship_type.replace(/_/g, " ")} · {TYPE_LABELS[item.node_type] ?? typeName(item.node_type)}</Text>
             </View>
             <Text style={styles.chevron}>›</Text>
           </Pressable>

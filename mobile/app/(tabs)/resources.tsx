@@ -72,7 +72,7 @@ export default function ResourcesScreen() {
           </Pressable>)}</View>
           {within.map((row) => <Row key={row.id} title={row.title} meta={time(row.usage[TIME]!)}
             onPress={tree.get(row.id) ? () => router.push(`/node/${row.id}`) : undefined} />)}
-          {selected && tree.get(selected) ? <Chip label="Open this life area" onPress={() => router.push(`/node/${selected}`)} /> : null}
+          {selected && tree.get(selected) ? <Chip label="Open this domain" onPress={() => router.push(`/node/${selected}`)} /> : null}
           <Chip label="Full breakdown" onPress={() => open(TIME)} />
         </> : <Text style={ui.muted}>Nothing here for this period yet.</Text>}
       </View>

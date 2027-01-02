@@ -15,7 +15,7 @@ export interface Picture { id: string; title: string; photo?: string; }
 /** One thing to go back to at a time, with enough to decide without opening it. */
 export function ReturnFeed({ candidates, choices, choice, onChoose, picture, onResume, onOpen, onSchedule }: {
   candidates: Candidate[]; choices: JumpChoice[]; choice: string; onChoose: (key: string) => void;
-  /** The picture behind a candidate: its activity's, or the life area's for the area itself. */
+  /** The picture behind a candidate: its activity's, or the domain's for the domain itself. */
   picture: (nodeId: string) => Picture;
   onResume: (candidate: Candidate) => void; onOpen: (candidate: Candidate) => void; onSchedule: (candidate: Candidate) => void;
 }) {
@@ -30,7 +30,7 @@ export function ReturnFeed({ candidates, choices, choice, onChoose, picture, onR
         <Text style={ui.muted}>{candidates.length ? `${Math.min(page + 1, candidates.length)}/${candidates.length}` : ""}</Text>
       </View>
       <Select label="Show" value={current.key} onChange={(key) => { setPage(0); onChoose(key); }}
-        options={choices.map((item) => ({ value: item.key, label: item.label, group: item.key.startsWith("area:") ? "LIFE AREAS" : "BY WHEN" }))} />
+        options={choices.map((item) => ({ value: item.key, label: item.label, group: item.key.startsWith("area:") ? "DOMAINS" : "BY WHEN" }))} />
       {candidates.length ? null : <Text style={ui.muted}>Nothing to show in this view yet.</Text>}
       <ScrollView key={choice} horizontal pagingEnabled nestedScrollEnabled showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(event) => setPage(Math.round(event.nativeEvent.contentOffset.x / width))}>

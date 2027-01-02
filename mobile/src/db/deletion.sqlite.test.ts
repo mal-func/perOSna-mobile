@@ -18,7 +18,7 @@ import { exportLocalBackup, importLocalBackup } from "./backup";
 import { childrenOf, loadTree, recentWork } from "./views";
 import { MIGRATION_10 } from "./schema";
 
-describe("starter life areas", () => {
+describe("starter domains", () => {
   it("seeds useful defaults once and does not recreate a deleted starter category", async () => {
     const adapter = await testDatabase(10);
     const db = adapter.asExpoDatabase();
@@ -60,7 +60,7 @@ describe("starter life areas", () => {
     expect(areas.find((area) => area.id === deleted!.id)?.title).toBe("Deleted item");
   });
 
-  it("does not add starter categories to an existing database with user-created life areas", async () => {
+  it("does not add starter categories to an existing database with user-created domains", async () => {
     const adapter = await testDatabase(9);
     const db = adapter.asExpoDatabase();
     await createNode(db, { title: "My own area", nodeType: "life_area" });
@@ -72,7 +72,7 @@ describe("starter life areas", () => {
 });
 
 describe("deleting hierarchy categories", () => {
-  it("deletes a life area and all descendants for good, cancels planning, erases tracked time and keeps resource records", async () => {
+  it("deletes a domain and all descendants for good, cancels planning, erases tracked time and keeps resource records", async () => {
     const adapter = await testDatabase(9);
     const db = adapter.asExpoDatabase();
     const area = await createNode(db, { title: "Research", nodeType: "life_area" });
@@ -153,7 +153,7 @@ describe("deleting hierarchy categories", () => {
     expect(await db.getFirstAsync("SELECT COUNT(*) AS count FROM domain_events WHERE event_type = 'node_purged'")).toEqual({ count: 3 });
   });
 
-  it("deleting an activity removes its actions but leaves its life area and sibling activity active", async () => {
+  it("deleting an activity removes its actions but leaves its domain and sibling activity active", async () => {
     const adapter = await testDatabase(9);
     const db = adapter.asExpoDatabase();
     const area = await createNode(db, { title: "Work", nodeType: "life_area" });
@@ -168,7 +168,7 @@ describe("deleting hierarchy categories", () => {
     expect(tree.get(action)?.status).toBe("deleted");
     expect(childrenOf(tree, area, "activity").map((node) => node.id)).toEqual([sibling]);
   });
-  it("deleting an action leaves its activity and life area intact", async () => {
+  it("deleting an action leaves its activity and domain intact", async () => {
     const adapter = await testDatabase(9);
     const db = adapter.asExpoDatabase();
     const area = await createNode(db, { title: "Health", nodeType: "life_area" });

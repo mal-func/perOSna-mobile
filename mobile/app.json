@@ -19,7 +19,7 @@
         {
           "cameraPermission": false,
           "microphonePermission": false,
-          "photosPermission": "PerOSna uses a photo you choose as a life area's picture. It stays on this phone."
+          "photosPermission": "PerOSna uses a photo you choose as a domain's picture. It stays on this phone."
         }
       ],
       "./plugins/withReleaseSigning"

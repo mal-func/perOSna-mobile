@@ -125,7 +125,7 @@ export default function HomeScreen() {
       </> : null}
 
       {data?.areas.length ? <>
-        <Section title="Life areas" />
+        <Section title="Domains" />
         <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
           {data.areas.map((area) => <Pressable key={area.id} accessibilityRole="button" onPress={() => open(area.id)}
             style={{ width: 170, borderTopWidth: 3, borderTopColor: data.tree.get(area.id)?.accent ?? color.accent, paddingTop: 8, gap: 3 }}>

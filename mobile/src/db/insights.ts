@@ -133,7 +133,7 @@ export async function pickUp(db: SQLiteDatabase, tree: Tree, now = Date.now()): 
     }));
 }
 
-/** Life areas by tracked time in the last seven days. */
+/** Domains by tracked time in the last seven days. */
 export async function mostActiveAreas(db: SQLiteDatabase, tree: Tree, now = Date.now()): Promise<Array<{ id: string; title: string; seconds: number }>> {
   const sessions = await allSessions(db);
   return childrenOf(tree, null, "life_area").map((area) => {
@@ -235,7 +235,7 @@ export async function returnCandidates(
 
 export interface AreaSummary { id: string; title: string; recent: string | null; weekSeconds: number; ongoing: number; nextAt: string | null; }
 
-/** One line of state per life area that has something in it. */
+/** One line of state per domain that has something in it. */
 export async function areaSummaries(db: SQLiteDatabase, tree: Tree, now = Date.now()): Promise<AreaSummary[]> {
   const sessions = await allSessions(db);
   const planned = await plannedItems(db, tree, null);

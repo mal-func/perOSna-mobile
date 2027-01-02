@@ -38,7 +38,7 @@ describe("notification Start action", () => {
     expect(current?.segments.at(-1)?.endedAt).toBeNull();
   });
 
-  it("does not start a life area or activity from an action reminder", async () => {
+  it("does not start a domain or activity from an action reminder", async () => {
     const { db, area } = await actionTree();
     expect(await startPlannedAction(db, area)).toBe("not_action");
     expect(await startPlannedAction(db, null)).toBe("missing");

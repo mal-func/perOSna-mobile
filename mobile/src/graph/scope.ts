@@ -3,7 +3,7 @@ import type { MapInput, Placed } from "./layout";
 
 export interface ScopeLink { source_id: string; target_id: string; }
 
-/** A life area or activity opens itself; an action opens the activity it sits in. */
+/** A domain or activity opens itself; an action opens the activity it sits in. */
 export function scopeOf(nodes: ReadonlyMap<string, MapInput>, selected: string | null): string | null {
   const node = selected ? nodes.get(selected) : undefined;
   if (!node) return null;

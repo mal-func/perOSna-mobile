@@ -13,7 +13,7 @@ import { notifyChanged, onChanged } from "../changes";
 /** Display face for headings; controls and dense text stay in the system sans. */
 export const display = "PerosnaDisplay";
 
-/** Accents a life area can take. Colour is always paired with its name. */
+/** Accents a domain can take. Colour is always paired with its name. */
 export const AREA_ACCENTS = ["#D47A48", "#668C82", "#D5A45E", "#B9A1C9", "#86A88B", "#8197A8"];
 
 export const color = {

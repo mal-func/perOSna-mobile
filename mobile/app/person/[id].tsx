@@ -40,7 +40,7 @@ export default function PersonScreen() {
     <Screen back={() => router.back()} title={data.person.name} eyebrow="PERSON" subtitle={`${data.person.actions} associated actions`}>
       <Section title="Activities" />
       {data.activities.map((activity) => <Row key={activity.id} title={activity.title}
-        meta={[`Life area: ${activity.lifeArea ?? "Uncategorised"}`, `${activity.actions} linked actions`].join(" · ")}
+        meta={[`Domain: ${activity.lifeArea ?? "Uncategorised"}`, `${activity.actions} linked actions`].join(" · ")}
         onPress={() => router.push(`/node/${activity.id}`)} />)}
       {!data.activities.length ? <Text style={ui.muted}>No activities are linked to this person yet.</Text> : null}
 

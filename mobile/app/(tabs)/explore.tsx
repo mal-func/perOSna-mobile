@@ -12,7 +12,7 @@ import { listCovers } from "../../src/db/covers";
 import { formatAmount, TIME } from "../../src/db/resources";
 import { allSessions, childrenOf, loadTree, sessionLastWorkedAt, subtree } from "../../src/db/views";
 
-/** A wall of life areas: a picture each, with what it has taken. */
+/** A wall of domains: a picture each, with what it has taken. */
 export default function ExploreScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
@@ -38,13 +38,13 @@ export default function ExploreScreen() {
   const open = (id: string) => router.push(`/node/${id}`);
 
   return (
-    <Screen title="Explore" eyebrow="YOUR WORLD" accent={color.blue} subtitle="Life areas, activities and the small actions that connect them.">
+    <Screen title="Explore" eyebrow="YOUR WORLD" accent={color.blue} subtitle="Domains, activities and the small actions that connect them.">
       <View style={ui.row}>
         <Chip label="Search" onPress={() => router.push({ pathname: "/(tabs)/search", params: { scopeNodeId: "" } })} />
         <Chip label="Connections" onPress={() => router.push("/(tabs)/graph")} />
       </View>
       {error ? <Text style={ui.error}>{error}</Text> : null}
-      <AddRow placeholder="New life area" onAdd={(title) => act(() => createNode(db, { title, nodeType: "life_area" }))} />
+      <AddRow placeholder="New domain" onAdd={(title) => act(() => createNode(db, { title, nodeType: "life_area" }))} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 14 }}>
         {data?.areas.map((area, index) => <CoverTile key={area.id} index={index} id={area.id} title={area.title} photo={data.covers.get(area.id)}
           accent={area.accent ?? color.accent} onPress={() => open(area.id)}
