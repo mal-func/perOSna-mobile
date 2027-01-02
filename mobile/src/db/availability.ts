@@ -2,7 +2,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { localWallTime, occurrenceDates, occurrenceKeyFor } from "@perosna/domain";
 
-import { availability, type Availability, type Planned, type Span } from "../timeline/availability";
+import { availability, gaps, type Availability, type Planned, type Span } from "../timeline/availability";
 import { dayKey } from "../timeline/month";
 import { listLocalOccurrences, listLocalRecurrenceRules, listLocalSchedules } from "./repository";
 import { allSessions, type Tree } from "./views";
@@ -55,9 +55,18 @@ export async function plannedSpans(db: SQLiteDatabase, tree: Tree, from: number,
   return { timed, untimed };
 }
 
-export async function periodAvailability(db: SQLiteDatabase, tree: Tree, from: Date, to: Date, now = Date.now()): Promise<Availability & { untimed: number }> {
+/** What each part of the period is made of, for looking into one of them. */
+export interface PeriodParts { scheduled: Planned[]; left: Span[]; gone: Span[]; }
+
+export async function periodAvailability(db: SQLiteDatabase, tree: Tree, from: Date, to: Date, now = Date.now()): Promise<Availability & { untimed: number; parts: PeriodParts }> {
   const { timed, untimed } = await plannedSpans(db, tree, from.getTime(), to.getTime());
   const tracked: Span[] = (await allSessions(db)).flatMap((session) => session.segments)
     .map((segment) => ({ start: Date.parse(segment.startedAt), end: segment.endedAt ? Date.parse(segment.endedAt) : now }));
-  return { ...availability(from.getTime(), to.getTime(), now, timed, tracked), untimed };
+  const split = Math.min(Math.max(now, from.getTime()), to.getTime());
+  const parts = {
+    scheduled: timed.filter((item) => item.end > split).sort((a, b) => a.start - b.start),
+    left: gaps(timed, split, to.getTime()),
+    gone: gaps(tracked, from.getTime(), split),
+  };
+  return { ...availability(from.getTime(), to.getTime(), now, timed, tracked), untimed, parts };
 }

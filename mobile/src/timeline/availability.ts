@@ -79,3 +79,15 @@ export function periodBounds(kind: PeriodKind, now: Date, custom?: { first: Date
   const { first, last } = custom ?? { first: now, last: now };
   return { from: day(first), to: day(last < first ? first : last, 1) };
 }
+
+/** The stretches of [from, to) that no span covers. */
+export function gaps(spans: readonly Span[], from: number, to: number): Span[] {
+  const result: Span[] = [];
+  let edge = from;
+  for (const span of clip(spans, from, to).sort((a, b) => a.start - b.start)) {
+    if (span.start > edge) result.push({ start: edge, end: span.start });
+    edge = Math.max(edge, span.end);
+  }
+  if (to > edge) result.push({ start: edge, end: to });
+  return result;
+}

@@ -1,3 +1,4 @@
+import { currentBudget, usedByDay } from "./money";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("expo-crypto", () => ({
@@ -194,5 +195,20 @@ describe("review fixes", () => {
     await importLocalBackup(other, await exportLocalBackup(one.db));
     expect(await listBudgets(other, MONEY)).toHaveLength(1);
     expect((await listAllocations(other, kept)).map((item) => item.amount)).toEqual([70]);
+  });
+});
+
+describe("resource card figures", () => {
+  it("picks the budget today falls in and adds up the last seven days", () => {
+    const budget = (id: string, start_date: string, end_date: string) => ({ id, resource_type_id: "resource-money", start_date, end_date, amount: 100, status: "active" as const });
+    const month = budget("month", "2026-03-01", "2026-03-31");
+    const week = budget("week", "2026-03-09", "2026-03-15");
+    expect(currentBudget([month, week], "2026-03-10")?.id).toBe("week");
+    expect(currentBudget([month, week], "2026-03-20")?.id).toBe("month");
+    expect(currentBudget([month, week], "2026-04-01")).toBeNull();
+    const row = (delta: number, day: string, reversed = 0) => ({ id: day + delta, resource_type_id: "resource-money", kind: "consumption" as const, delta, node_id: null, note: null, occurred_at: `${day}T12:00:00`, reverses_id: null, reversed });
+    const days = usedByDay([row(-40, "2026-03-10"), row(-5, "2026-03-10"), row(-9, "2026-03-09", 1), row(-7, "2026-03-01")], 7, "2026-03-10");
+    expect(days.map((item) => item.used)).toEqual([0, 0, 0, 0, 0, 0, 45]);
+    expect(days[0]!.day).toBe("2026-03-04");
   });
 });

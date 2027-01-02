@@ -5,12 +5,13 @@ import { useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 
 import { LogResourceSheet } from "../../src/components/LogResourceSheet";
+import { ResourceCard } from "../../src/components/ResourceCard";
 import { MeasureSheet } from "../../src/components/MeasureSheet";
 import { Ring, type Slice } from "../../src/components/Ring";
-import { AREA_ACCENTS, Button, Chip, color, Row, PeriodSelect, periodStart, Screen, Section, Select, ui, useData, type Period } from "../../src/components/ui";
+import { AREA_ACCENTS, Button, Chip, color, Row, PeriodSelect, periodStart, Screen, Section, ui, useData, type Period } from "../../src/components/ui";
 import { listItems } from "../../src/db/items";
-import { listTransactions, summarise } from "../../src/db/ledger";
-import { expectations } from "../../src/db/money";
+import { listTransactions } from "../../src/db/ledger";
+import { expectations, listBudgets } from "../../src/db/money";
 import { aggregate, AGGREGATION_LABEL, formatMetric, listMetrics, listObservations } from "../../src/db/metrics";
 import { formatAmount, IDLE, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
 import { loadTree } from "../../src/db/views";
@@ -21,8 +22,6 @@ export default function ResourcesScreen() {
   const router = useRouter();
   const [period, setPeriod] = useState<Period>("month");
   const [sheet, setSheet] = useState<"resource" | "measure" | null>(null);
-  /** What the ring shows: time, or one resource. */
-  const [shown, setShown] = useState<string>(TIME);
   const [selected, setSelected] = useState<string | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
   const { data, error, reload } = useData(async () => {
@@ -36,6 +35,7 @@ export default function ResourcesScreen() {
     return {
       since, transactions, observations, tree, inside, report,
       due: Object.fromEntries(await Promise.all((await listResourceTypes(db)).map(async (item) => [item.id, (await expectations(db, item.id)).due.length] as const))),
+      budgets: Object.fromEntries(await Promise.all((await listResourceTypes(db)).map(async (item) => [item.id, await listBudgets(db, item.id)] as const))),
       types: await listResourceTypes(db),
       metrics: await listMetrics(db), items: (await listItems(db)).length,
     };
@@ -45,51 +45,35 @@ export default function ResourcesScreen() {
   const { since, transactions, observations, types, report, metrics, tree, inside } = data;
   const time = (seconds: number) => formatAmount(undefined, TIME, seconds);
   const open = (id: string) => router.push({ pathname: "/resource/[id]", params: { id, period } });
-  const type = types.find((item) => item.id === shown);
-  const format = (value: number) => shown === TIME || shown === IDLE ? time(value) : formatAmount(type, shown, value);
   const slices: Slice[] = report.rows.map((row, index) => ({
-    id: row.id, title: row.title, value: row.usage[shown] ?? 0, color: tree.get(row.id)?.accent ?? AREA_ACCENTS[index % AREA_ACCENTS.length]!,
+    id: row.id, title: row.title, value: row.usage[TIME] ?? 0, color: tree.get(row.id)?.accent ?? AREA_ACCENTS[index % AREA_ACCENTS.length]!,
   }));
-  if (shown === TIME && report.total[IDLE]) slices.push({ id: IDLE, title: "Idle / unrecorded", value: report.total[IDLE]!, color: t("#4A5A62") });
+  if (report.total[IDLE]) slices.push({ id: IDLE, title: "Idle / unrecorded", value: report.total[IDLE]!, color: t("#4A5A62") });
   const parts = slices.filter((slice) => slice.value > 0).sort((a, b) => b.value - a.value);
-  const within = selected ? (inside.get(selected) ?? []).filter((row) => (row.usage[shown] ?? 0) > 0) : [];
+  const within = selected ? (inside.get(selected) ?? []).filter((row) => (row.usage[TIME] ?? 0) > 0) : [];
 
   return (
     <Screen title="Resources">
       {error ? <Text style={ui.error}>{error}</Text> : null}
       <PeriodSelect value={period} onChange={setPeriod} />
-      {types.map((type) => {
-        const amount = (value: number) => formatAmount(type, type.id, value);
-        const sum = summarise(transactions.filter((row) => row.resource_type_id === type.id), since);
-        const funded = transactions.some((row) => row.resource_type_id === type.id && (row.kind === "opening" || (row.kind === "addition" && !row.reversed)));
-        return <Pressable key={type.id} accessibilityRole="button" onPress={() => open(type.id)} style={[ui.card, { gap: 4 }]}>
-          <Text style={ui.label}>{type.name.toLocaleUpperCase()}{funded ? " BALANCE" : ""}</Text>
-          {funded ? <Text style={ui.heading}>{amount(sum.balance)}</Text>
-            : <View style={{ alignSelf: "flex-start" }}><Chip label="Set an opening balance" onPress={() => setOpening(type.id)} /></View>}
-          <View style={ui.row}>
-            <Text style={ui.muted}>Used</Text><Text style={ui.text}>{amount(sum.consumed)}</Text>
-            {sum.added ? <><Text style={ui.muted}>· added</Text><Text style={ui.text}>{amount(sum.added)}</Text></> : null}
-          </View>
-          {data.due[type.id] ? <Text style={ui.link}>{data.due[type.id]} repeating entr{data.due[type.id] === 1 ? "y" : "ies"} to confirm</Text> : null}
-          <Text style={ui.muted}>Budget, repeating money and history ›</Text>
-        </Pressable>;
-      })}
+      {types.map((type) => <ResourceCard key={type.id} type={type} since={since} due={data.due[type.id] ?? 0}
+        rows={transactions.filter((row) => row.resource_type_id === type.id)} budgets={data.budgets[type.id] ?? []}
+        onOpen={() => open(type.id)} onSetOpening={() => setOpening(type.id)} />)}
       <Button label="Add resource use" onPress={() => setSheet("resource")} />
       <View style={[ui.card, { gap: 12 }]}>
-        <Select label="Show" value={shown} onChange={(next) => { setShown(next); setSelected(null); }}
-          options={[{ value: TIME, label: "Time" }, ...types.map((item) => ({ value: item.id as string, label: item.name }))]} />
+        <Text style={ui.label}>WHERE THE TIME WENT</Text>
         {parts.length ? <>
-          <Ring slices={parts} selected={selected} onSelect={setSelected} format={format}
+          <Ring slices={parts} selected={selected} onSelect={setSelected} format={time}
             total={parts.reduce((sum, slice) => sum + slice.value, 0)} totalLabel="Tap a part" />
           <View style={ui.row}>{parts.map((slice) => <Pressable key={slice.id} accessibilityRole="button" accessibilityState={{ selected: selected === slice.id }}
             onPress={() => setSelected(selected === slice.id ? null : slice.id)} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 5, paddingRight: 8 }}>
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: slice.color }} />
             <Text style={[ui.text, selected === slice.id && { color: color.text, fontWeight: "700" }]}>{slice.title}</Text>
           </Pressable>)}</View>
-          {within.map((row) => <Row key={row.id} title={row.title} meta={format(row.usage[shown]!)}
+          {within.map((row) => <Row key={row.id} title={row.title} meta={time(row.usage[TIME]!)}
             onPress={tree.get(row.id) ? () => router.push(`/node/${row.id}`) : undefined} />)}
           {selected && tree.get(selected) ? <Chip label="Open this life area" onPress={() => router.push(`/node/${selected}`)} /> : null}
-          <Chip label="Full breakdown" onPress={() => open(shown)} />
+          <Chip label="Full breakdown" onPress={() => open(TIME)} />
         </> : <Text style={ui.muted}>Nothing here for this period yet.</Text>}
       </View>
 

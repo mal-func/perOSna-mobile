@@ -341,3 +341,21 @@ export function summariseBudget(budget: Pick<Budget, "amount" | "start_date" | "
   const remaining = round(budget.amount - consumed);
   return { budget: budget.amount, consumed, received, remaining, overspend: Math.max(0, -remaining), allocated, committed, remainingAfterAllocations: round(remaining - committed), lines };
 }
+
+/** The active budget that today falls in; the shortest when several do. */
+export function currentBudget(budgets: readonly Budget[], today = dayKey(Date.now())): Budget | null {
+  const length = (item: Budget) => dayFromKey(item.end_date).getTime() - dayFromKey(item.start_date).getTime();
+  return budgets.filter((item) => item.start_date <= today && today <= item.end_date).sort((a, b) => length(a) - length(b))[0] ?? null;
+}
+
+/** What was used on each of the last days, oldest first, today last. Reversed entries do not count. */
+export function usedByDay(rows: readonly Transaction[], days = 7, today = dayKey(Date.now())): Array<{ day: string; used: number }> {
+  const result = Array.from({ length: days }, (_, index) => ({ day: addDays(today, index - days + 1), used: 0 }));
+  const at = new Map(result.map((item) => [item.day, item]));
+  for (const row of rows) {
+    if (row.kind !== "consumption" || row.reversed) continue;
+    const item = at.get(dayKey(Date.parse(row.occurred_at)));
+    if (item) item.used = round(item.used - row.delta);
+  }
+  return result;
+}
