@@ -1127,20 +1127,6 @@ export async function listArchived(db: SQLiteDatabase): Promise<ArchivedItem[]> 
   return db.getAllAsync<ArchivedItem>(
     "SELECT id, title, node_type AS type, updated_at AS archivedAt FROM memory_nodes WHERE status = 'archived' ORDER BY updated_at DESC");
 }
-export async function unarchiveNode(db: SQLiteDatabase, nodeId: string): Promise<void> {
-  const timestamp = now();
-  await withLocalTransaction(db, async (transaction) => {
-    const current = await transaction.getFirstAsync<{ node_type: string; title: string }>(
-      "SELECT node_type, title FROM memory_nodes WHERE id = ? AND status = 'archived'", nodeId);
-    if (!current) throw new Error("Archived item not found.");
-    await transaction.runAsync("UPDATE memory_nodes SET status = 'active', updated_at = ? WHERE id = ?", timestamp, nodeId);
-    await appendChange(transaction, {
-      id: uuid(), entityType: "node", entityId: nodeId, operation: "transition",
-      payload: { id: nodeId, status: "active", nodeType: current.node_type, title: current.title },
-      eventType: "node_restored", occurredAt: timestamp, nodeId,
-    });
-  });
-}
 export async function listDeleted(db: SQLiteDatabase): Promise<DeletedItem[]> {
   return db.getAllAsync<DeletedItem>(
     `SELECT n.id, n.title, n.node_type AS type, MAX(e.occurred_at) AS deletedAt
@@ -2639,6 +2625,16 @@ export async function setAvailability(db: SQLiteDatabase, nodeId: string, value:
     if (windows.length) properties.availability = windows;
     else delete properties.availability;
   });
+}
+
+/** Keeps domains in the order the user arranged them. */
+export async function setDomainOrder(db: SQLiteDatabase, ids: readonly string[]): Promise<void> {
+  for (const [order, id] of ids.entries()) {
+    await editProperties(db, id, "domains_rearranged", (properties, nodeType) => {
+      if (nodeType !== "life_area") throw new Error("Only domains can be arranged.");
+      properties.order = order;
+    });
+  }
 }
 
 /** The user's colour for a domain or activity. */

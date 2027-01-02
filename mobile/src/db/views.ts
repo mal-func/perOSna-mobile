@@ -10,6 +10,8 @@ export interface TreeNode {
   createdAt: string; updatedAt: string; done: boolean;
   /** Domains and activities: the chosen colour. */
   accent?: string;
+  /** Domains: the place the user dragged it to. */
+  order?: number;
 }
 export type Tree = Map<string, TreeNode>;
 
@@ -23,6 +25,7 @@ export async function loadTree(db: SQLiteDatabase): Promise<Tree> {
     id: row.id, type: row.node_type, title: row.title, status: row.status, parentId: row.parent_id,
     createdAt: row.created_at, updatedAt: row.updated_at, done: /"taskStatus":"completed"/.test(row.properties_json),
     accent: /"accent":"(#[0-9A-Fa-f]{6})"/.exec(row.properties_json)?.[1],
+    order: Number(/"order":(\d+)/.exec(row.properties_json)?.[1] ?? NaN),
   }]));
 }
 
@@ -64,7 +67,9 @@ export function subtree(tree: Tree, rootId: string): Set<string> {
 }
 
 export const childrenOf = (tree: Tree, id: string | null, type: string): TreeNode[] =>
-  [...tree.values()].filter((node) => node.type === type && node.status === "active" && (id === null || node.parentId === id));
+  [...tree.values()].filter((node) => node.type === type && node.status === "active" && (id === null || node.parentId === id))
+    // Arranged ones first, in their places; the rest keep the order they were made in.
+    .sort((a, b) => (Number.isFinite(a.order) ? a.order! : Number.MAX_SAFE_INTEGER) - (Number.isFinite(b.order) ? b.order! : Number.MAX_SAFE_INTEGER));
 
 export const allSessions = (db: SQLiteDatabase): Promise<TrackingSession[]> =>
   listSessionsInRange(db, "1970-01-01T00:00:00.000Z", "9999-01-01T00:00:00.000Z");

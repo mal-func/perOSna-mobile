@@ -18,11 +18,11 @@ import { areaSummaries, returnCandidates } from "./insights";
 import { addPersonToAction, listActionPeople, listPeople, listPersonActions, removePersonFromAction, setPersonNote } from "./people";
 import { adherence, homePlanSections, mostActiveAreas, pickUp } from "./insights";
 import { currentPlan, planItem, reminderChoiceFromOffset, removePlan, reschedule, settlePlanned } from "./plan";
-import { createNode, listLocalRecurrenceRules, setAvailability, startLocalSession, transitionLocalSession, updateNode } from "./repository";
+import { createNode, listLocalRecurrenceRules, setAvailability, setDomainOrder, startLocalSession, transitionLocalSession, updateNode } from "./repository";
 import { addResourceType, logResource, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
 import { applyThreeLevels } from "./threeLevels";
-import { allSessions, containedWith, isDormant, itemTimeline, lastWorkedByNode, loadTree, pathLabel, plannedEnd, plannedItems, recentWork, sharedRelations } from "./views";
+import { allSessions, childrenOf, containedWith, isDormant, itemTimeline, lastWorkedByNode, loadTree, pathLabel, plannedEnd, plannedItems, recentWork, sharedRelations } from "./views";
 
 async function world() {
   const adapter = await testDatabase();
@@ -329,5 +329,16 @@ describe("formatted notes", () => {
     // An edit made without the editor shows as plain text rather than stale formatting.
     await updateNode(db, note!.id, { title: note!.title, description: "plain now" });
     expect((await listNoteEntries(db, jog)).find((item) => item.id === note!.id)!.rich).toBeNull();
+  });
+});
+
+describe("arranging domains", () => {
+  it("keeps the chosen order, with newer domains after", async () => {
+    const { db, area } = await world();
+    const work = await createNode(db, { title: "Work", nodeType: "life_area" });
+    const titles = async () => childrenOf(await loadTree(db), null, "life_area").map((node) => node.title);
+    await setDomainOrder(db, [work, area]);
+    await createNode(db, { title: "Music", nodeType: "life_area" });
+    expect((await titles()).filter((title) => ["Work", "Health", "Music"].includes(title))).toEqual(["Work", "Health", "Music"]);
   });
 });

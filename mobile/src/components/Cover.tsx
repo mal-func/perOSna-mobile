@@ -37,12 +37,13 @@ function Picture({ source, accent, height, children }: { source: number | { uri:
 const name = { color: "#F0E5D2", fontFamily: display, fontSize: 23, lineHeight: 28 } as const;
 const detail = { color: "#D8D2C5", fontSize: 12 } as const;
 
-export function CoverTile({ index, id, title, photo, accent, lines, onPress }: {
+export function CoverTile({ index, id, title, photo, accent, lines, onPress, width = "48%", onLongPress, onPressOut }: {
   index: number; id: string; title: string; photo?: string; accent: string; lines: string[]; onPress: () => void;
+  width?: "48%" | "100%"; onLongPress?: () => void; onPressOut?: () => void;
 }) {
   return (
-    <Appear index={index} style={{ width: "48%" }}>
-      <Pressable accessibilityRole="button" onPress={onPress} style={pressed({})}>
+    <Appear index={index} style={{ width }}>
+      <Pressable accessibilityRole="button" onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut} style={pressed({})}>
         <Picture source={coverSource(title, id, photo)} accent={accent}>
           <Text numberOfLines={2} style={name}>{title}</Text>
           {lines.map((line) => <Text key={line} numberOfLines={1} style={detail}>{line}</Text>)}
