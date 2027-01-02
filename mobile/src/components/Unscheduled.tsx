@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 
 import { childrenOf, pathLabel, subtree, type TimelineCard, type Tree } from "../db/views";
@@ -10,6 +10,7 @@ import { Chip, Input, Row, Select, ui, when } from "./ui";
 export function Unscheduled({ tree, cards, onSaved }: { tree: Tree; cards: TimelineCard[]; onSaved: () => void }) {
   const router = useRouter();
   const [area, setArea] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [newest, setNewest] = useState(false);
   const [all, setAll] = useState(false);
@@ -22,14 +23,17 @@ export function Unscheduled({ tree, cards, onSaved }: { tree: Tree; cards: Timel
   const areas = childrenOf(tree, null, "life_area").filter((item) => cards.some((card) => subtree(tree, item.id).has(card.nodeId)));
   return (
     <View style={[ui.card, { gap: 9 }]}>
-      <Text style={ui.title}>Not yet scheduled · {cards.length}</Text>
-      {cards.length ? <>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
+        <Text style={ui.title}>Not yet scheduled · {cards.length} {open ? "▴" : "▾"}</Text>
+      </Pressable>
+      {!open ? null : <>
+      {cards.length > 6 ? <>
         <Select label="Area" value={area} onChange={setArea} options={[{ value: null as string | null, label: "All areas" },
           ...areas.map((item) => ({ value: item.id as string | null, label: item.title }))]} />
         <Select label="Order" value={newest ? "new" : "old"} onChange={(next) => setNewest(next === "new")}
           options={[{ value: "old", label: "Oldest first" }, { value: "new", label: "Newest first" }]} />
         <Input value={query} onChangeText={setQuery} placeholder="Find a task" />
-      </> : <Text style={ui.muted}>Every open task has a time.</Text>}
+      </> : cards.length ? null : <Text style={ui.muted}>Every open task has a time.</Text>}
       {message ? <Text style={ui.success}>{message}</Text> : null}
       {ordered.slice(0, all ? undefined : 6).map((card) => <Row key={card.key} title={card.title}
         meta={[pathLabel(tree, card.nodeId), `added ${when(tree.get(card.nodeId)!.createdAt, true)}`].filter(Boolean).join(" · ")}
@@ -39,6 +43,7 @@ export function Unscheduled({ tree, cards, onSaved }: { tree: Tree; cards: Timel
       {ordered.length > 6 ? <Chip label={all ? "Show fewer" : `Show all ${ordered.length}`} onPress={() => setAll(!all)} /> : null}
       {planning ? <ScheduleSheet visible nodeId={planning.id} title={planning.title} onClose={() => setPlanning(null)}
         onSaved={(text) => { setMessage(text); onSaved(); }} /> : null}
+      </>}
     </View>
   );
 }

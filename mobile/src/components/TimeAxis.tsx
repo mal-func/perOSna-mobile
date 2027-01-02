@@ -13,7 +13,7 @@ import { pressed } from "./motion";
 import { CorrectionSheet, RecordTimeSheet } from "./CorrectionSheet";
 import { ScheduleSheet } from "./ScheduleSheet";
 import { Unscheduled } from "./Unscheduled";
-import { Button, Chip, color, DateTimeField, Row, Sheet, ui, useData, when } from "./ui";
+import { Button, Chip, color, DateTimeField, Row, Sheet, ui, useData, when, Select } from "./ui";
 
 const HOUR = 3_600_000;
 /** Open sessions keep growing on screen. */
@@ -172,12 +172,7 @@ export function TimeAxis({ nodeId = null, compact = false, refreshKey }: { nodeI
           <Pressable accessibilityRole="button" accessibilityLabel="Later" onPress={() => setChosen(stepAnchor(zoom, anchor, 1))} style={pressed(ui.chip)}><Text style={ui.link}>›</Text></Pressable>
           <Chip label="Now" onPress={goNow} />
         </View>
-        <View style={{ flexDirection: "row", backgroundColor: color.card, borderRadius: 10, padding: 3 }}>
-          {(Object.keys(ZOOMS) as Zoom[]).map((key) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: zoom === key }}
-            onPress={() => setZoom(key)} style={{ flex: 1, alignItems: "center", paddingVertical: 7, borderRadius: 8, backgroundColor: zoom === key ? color.raised : "transparent" }}>
-            <Text style={{ color: zoom === key ? color.accent : color.muted, fontSize: 12, fontWeight: "600" }}>{ZOOMS[key].label}</Text>
-          </Pressable>)}
-        </View>
+        <Select label="Zoom" value={zoom} onChange={setZoom} options={(Object.keys(ZOOMS) as Zoom[]).map((key) => ({ value: key, label: ZOOMS[key].label }))} />
       </>}
       <ScrollView key={`${zoom}:${chosen}`} ref={scroller} horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false}
         onContentSizeChange={centre} style={{ backgroundColor: color.card, borderRadius: 10 }}>

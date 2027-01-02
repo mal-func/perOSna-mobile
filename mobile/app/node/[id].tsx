@@ -32,12 +32,13 @@ import { saveNote } from "../../src/db/notes";
 import { toggleCheck } from "../../src/richText";
 import { listCovers } from "../../src/db/covers";
 import { nextSteps, returnCandidates } from "../../src/db/insights";
-import { materializeUpcoming } from "../../src/db/plan";
+import { currentPlan, materializeUpcoming, planLabel } from "../../src/db/plan";
+import { PlannedRow } from "../../src/components/Planned";
 import {
   createNode, listCheckpoints, listCurrentSessions, restoreNode, setLifecycle, setTaskStatus, startLocalSession, transitionLocalSession,
 } from "../../src/db/repository";
 import { formatAmount, TIME } from "../../src/db/resources";
-import { allSessions, childrenOf, isDormant, lastWorkedByNode, loadTree, pathOf, recentWork, subtree } from "../../src/db/views";
+import { allSessions, childrenOf, isDormant, lastWorkedByNode, loadTree, pathOf, plannedEnd, plannedItems, recentWork, subtree } from "../../src/db/views";
 import { markOpened } from "../../src/opened";
 import { workHere } from "../../src/components/WorkingHere";
 
@@ -68,6 +69,8 @@ export default function ItemScreen() {
     const scope = subtree(tree, id);
     const worked = await lastWorkedByNode(db);
     return {
+      plan: await currentPlan(db, id),
+      overdue: (await plannedItems(db, tree, new Set([id]))).filter((item) => item.status !== "completed" && plannedEnd(item) < Date.now()),
       node, tree, properties, description: record?.description ?? "",
       sessions: (await listCurrentSessions(db)).filter((session) => session.nodeId && scope.has(session.nodeId)),
       covers: await listCovers(db),
@@ -161,9 +164,12 @@ export default function ItemScreen() {
           {!archived ? <View style={ui.row}>
             {!data.sessions.length ? <Button label="Start" onPress={start} /> : null}
             <Button subtle label={node.done ? "✓ Done" : "Mark done"} onPress={() => void act(async () => { glide(); await setTaskStatus(db, id, node.done ? "todo" : "completed"); })} />
+            <Button subtle label={data.plan ? "Change schedule" : "Schedule"} onPress={() => setPlanFor({ id, title: node.title })} />
           </View> : null}
+          {data.plan ? <Text style={ui.text}>{planLabel(data.plan)}</Text> : null}
         </ActionHero>
         {data.sessions.map((session) => <SessionCard key={session.id} session={session} act={act} />)}
+        {data.overdue.slice(0, 3).map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable />)}
         <ActionCalendar key={id} nodeId={id} day={day} onPick={pick} />
         <NotesArea accent={accent} day={day} onToday={() => setPicked(null)} nodeId={id} nodeTitle={node.title} archived={archived} reentryNote={text("reentryNote")} nextStep={text("nextStep")}
           refreshKey={data} onChanged={() => void reload()} />

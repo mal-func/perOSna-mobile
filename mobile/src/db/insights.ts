@@ -14,7 +14,8 @@ export function homePlanSections(planned: PlannedItem[], now = Date.now()): {
 } {
   const pending = planned.filter((item) => item.status !== "completed");
   return {
-    overdue: pending.filter((item) => plannedEnd(item) < now && plannedEnd(item) > now - 7 * DAY).slice(-3),
+    // Every one waits to be marked Done or Skipped, newest first.
+    overdue: pending.filter((item) => plannedEnd(item) < now).reverse(),
     upcoming: pending.filter((item) => plannedEnd(item) >= now).slice(0, 4),
   };
 }

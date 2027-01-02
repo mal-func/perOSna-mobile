@@ -10,17 +10,16 @@ import { typeLabel } from "../../src/components/Hierarchy";
 import { Involved } from "../../src/components/Involved";
 import { ItemsCard } from "../../src/components/ItemsCard";
 import { PlannedRow } from "../../src/components/Planned";
-import { ScheduleSheet, type Series } from "../../src/components/ScheduleSheet";
+import { ScheduleSheet } from "../../src/components/ScheduleSheet";
 import { Card, Chip, Collapsible, color, Row, Screen, Section, ui, useData, when } from "../../src/components/ui";
 import { UsualTimes, windowsLabel } from "../../src/components/UsualTimes";
 import { adherence, offBy } from "../../src/db/insights";
 import { formatMetric, summariseMetrics } from "../../src/db/metrics";
-import { materializeUpcoming, stopRepeating } from "../../src/db/plan";
+import { materializeUpcoming } from "../../src/db/plan";
 import { windowsOf, type Availability } from "../../src/db/repository";
 import { formatAmount, listResourceTypes, resourceReport, TIME } from "../../src/db/resources";
 import {
   allSessions, childrenOf, containedWith, history, isDormant, lastWorkedByNode, loadTree, loggedRelations, plannedItems, recentWork, sharedRelations, subtree,
-  type PlannedItem,
 } from "../../src/db/views";
 
 type Record_ = { description: string | null; properties_json: string };
@@ -31,7 +30,6 @@ export default function ItemDetailsScreen() {
   const router = useRouter();
   const db = useSQLiteContext();
   const [sheet, setSheet] = useState<"schedule" | null>(null);
-  const [series, setSeries] = useState<Series | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const { data, error, act, reload } = useData(async () => {
@@ -91,27 +89,15 @@ export default function ItemDetailsScreen() {
   const accent = colourOf(tree, id) ?? color.accent;
   const usedItems = [...new Map(data.items.filter((item) => subtree(tree, id).has(item.node_id)).map((item) => [item.id, item])).values()];
   const usual = windowsOf(properties.availability);
-  // Starts from how it repeats now, so only what is changed changes.
-  const editSeries = (item: PlannedItem) => void act(async () => {
-    const rule = await db.getFirstAsync<{ frequency: string; interval: number; duration_seconds: number | null; by_weekday_json: string | null; reminder_offset_seconds: number | null }>(
-      "SELECT r.frequency, r.interval, r.duration_seconds, r.by_weekday_json, r.reminder_offset_seconds FROM task_occurrences o JOIN recurrence_rules r ON r.id = o.recurrence_rule_id WHERE o.id = ?", item.id);
-    if (!rule) throw new Error("That repeating plan no longer exists.");
-    setSeries({
-      occurrenceId: item.id, at: item.at, repeat: rule.frequency === "custom" ? "weekly" : rule.frequency as Series["repeat"],
-      interval: rule.interval, minutes: Math.round((rule.duration_seconds ?? 3600) / 60),
-      weekdays: rule.by_weekday_json ? JSON.parse(rule.by_weekday_json) as number[] : [],
-      reminderOffsetSeconds: rule.reminder_offset_seconds,
-    });
-    setSheet("schedule");
-  });
-
   return (
     <Screen back={() => router.back()} title="More details" eyebrow={node.title.toLocaleUpperCase()} accent={accent}>
       {error ? <Text style={ui.error}>{error}</Text> : null}
       {message ? <Text style={ui.success}>{message}</Text> : null}
-      <Section title="Schedule" link={archived ? undefined : "+ Add time"} onLink={() => setSheet("schedule")} />
-        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable onSeries={editSeries} />)}
-        {data.planned.some((item) => item.repeats) ? <Chip label="Stop repeating" onPress={() => void act(() => stopRepeating(db, id))} /> : null}
+      {/* An action's schedule is on its own page. */}
+      {level !== "action" ? <>
+        <Section title="Schedule" link={archived ? undefined : data.planned.length ? "Change" : "+ Schedule"} onLink={() => setSheet("schedule")} />
+        {data.planned.map((item) => <PlannedRow key={item.key} item={item} tree={tree} act={act} movable />)}
+      </> : null}
       {level === "action" ? <>
         <ItemsCard nodeId={id} archived={archived} />
         <Involved nodeId={id} archived={archived} />
@@ -159,9 +145,9 @@ export default function ItemDetailsScreen() {
         {data.log.map((entry) => <Text key={entry.id} style={ui.muted}>{when(entry.occurredAt)} · {entry.eventType}{entry.title ? ` · ${entry.title}` : ""}</Text>)}
       </Collapsible>
 
-      <ScheduleSheet key={series?.occurrenceId ?? "new"} visible={sheet === "schedule"} nodeId={id} title={node.title} series={series}
+      <ScheduleSheet visible={sheet === "schedule"} nodeId={id} title={node.title}
         usual={usual.length ? usual : data.parentUsual}
-        onClose={() => { setSheet(null); setSeries(null); }} onSaved={(text) => { setMessage(text); void reload(); }} />
+        onClose={() => setSheet(null)} onSaved={(text) => { setMessage(text); void reload(); }} />
     </Screen>
   );
 }

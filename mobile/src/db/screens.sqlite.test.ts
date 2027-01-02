@@ -17,12 +17,12 @@ import { quickCapture } from "./capture";
 import { areaSummaries, returnCandidates } from "./insights";
 import { addPersonToAction, listActionPeople, listPeople, listPersonActions, removePersonFromAction, setPersonNote } from "./people";
 import { adherence, homePlanSections, mostActiveAreas, pickUp } from "./insights";
-import { changeFromHere, planItem, reminderChoiceFromOffset, reschedule } from "./plan";
+import { currentPlan, planItem, reminderChoiceFromOffset, removePlan, reschedule, settlePlanned } from "./plan";
 import { createNode, listLocalRecurrenceRules, setAvailability, startLocalSession, transitionLocalSession, updateNode } from "./repository";
 import { addResourceType, logResource, resourceReport } from "./resources";
 import { testDatabase } from "./testDatabase";
 import { applyThreeLevels } from "./threeLevels";
-import { containedWith, isDormant, itemTimeline, lastWorkedByNode, loadTree, pathLabel, plannedItems, recentWork, sharedRelations } from "./views";
+import { allSessions, containedWith, isDormant, itemTimeline, lastWorkedByNode, loadTree, pathLabel, plannedEnd, plannedItems, recentWork, sharedRelations } from "./views";
 
 async function world() {
   const adapter = await testDatabase();
@@ -214,20 +214,42 @@ describe("periods, targets and planned against actual", () => {
     expect(Math.round((Date.parse(moved.end!) - Date.parse(moved.at)) / 86_400_000)).toBe(7);
   });
 
-  it("changes a repeating plan from one occurrence on and leaves earlier ones", async () => {
+  it("keeps one plan per item: a new one replaces it, and what is past stays to be marked", async () => {
     const { db, jog } = await world();
-    const start = new Date(Date.now() + 86_400_000);
-    await planItem(db, { nodeId: jog, title: "Jog", start, durationMinutes: 30, repeat: "daily", remindMinutes: null });
-    let tree = await loadTree(db);
-    const third = (await plannedItems(db, tree, null))[2]!;
-    await changeFromHere(db, third.id, { nodeId: jog, title: "Jog", start: new Date(third.at), durationMinutes: 45, repeat: "daily", interval: 3, remindMinutes: null });
-    tree = await loadTree(db);
-    const after = await plannedItems(db, tree, null);
-    const length = (item: (typeof after)[number]) => (Date.parse(item.end!) - Date.parse(item.at)) / 60_000;
-    expect(after.slice(0, 2).map(length)).toEqual([30, 30]);
-    expect(after.slice(2).every((item) => length(item) === 45)).toBe(true);
-    expect(Math.round((Date.parse(after[3]!.at) - Date.parse(after[2]!.at)) / 86_400_000)).toBe(3);
-    expect((await listLocalRecurrenceRules(db)).map((rule) => rule.status).sort()).toEqual(["active", "ended"]);
+    const yesterday = new Date(Date.now() - 86_400_000);
+    yesterday.setHours(9, 0, 0, 0);
+    await planItem(db, { nodeId: jog, title: "Jog", start: yesterday, durationMinutes: 30, repeat: "daily", remindMinutes: null });
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    await planItem(db, { nodeId: jog, title: "Jog", start: tomorrow, durationMinutes: 45, repeat: "none", remindMinutes: null });
+    const tree = await loadTree(db);
+    const now = Date.now();
+    const all = await plannedItems(db, tree, null);
+    expect(all.filter((item) => plannedEnd(item) >= now).map((item) => [item.source, item.at])).toEqual([["schedule", tomorrow.toISOString()]]);
+    const late = all.filter((item) => plannedEnd(item) < now);
+    expect(late.length).toBeGreaterThan(0);
+    expect(await currentPlan(db, jog)).toMatchObject({ repeat: "none", minutes: 45 });
+
+    await settlePlanned(db, late[0]!, "done");
+    for (const item of late.slice(1)) await settlePlanned(db, item, "skipped");
+    expect((await allSessions(db)).map((session) => [session.nodeId, session.startedAt])).toEqual([[jog, late[0]!.at]]);
+    expect((await plannedItems(db, tree, null)).filter((item) => plannedEnd(item) < now && item.status !== "completed")).toEqual([]);
+
+    await removePlan(db, jog);
+    expect(await currentPlan(db, jog)).toBeNull();
+  });
+
+  it("records nothing for a skipped time and settles a one-off plan either way", async () => {
+    const { db, jog, soup } = await world();
+    const start = new Date(Date.now() - 7_200_000);
+    await planItem(db, { nodeId: jog, title: "Jog", start, durationMinutes: 30, repeat: "none", remindMinutes: null });
+    await planItem(db, { nodeId: soup, title: "Soup", start, durationMinutes: 30, repeat: "none", remindMinutes: null });
+    const tree = await loadTree(db);
+    const items = await plannedItems(db, tree, null);
+    await settlePlanned(db, items.find((item) => item.nodeId === jog)!, "skipped");
+    expect(await allSessions(db)).toEqual([]);
+    await settlePlanned(db, items.find((item) => item.nodeId === soup)!, "done");
+    expect((await allSessions(db)).map((session) => session.nodeId)).toEqual([soup]);
+    expect(await plannedItems(db, tree, null)).toEqual([]);
   });
 });
 

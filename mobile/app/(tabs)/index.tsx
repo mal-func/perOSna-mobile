@@ -41,7 +41,8 @@ export default function HomeScreen() {
     return {
       tree, sessions, steps,
       sleep: await sleepState(db),
-      plans: [...planSections.overdue, ...planSections.upcoming],
+      overdue: planSections.overdue,
+      plans: planSections.upcoming,
       candidates: await returnCandidates(db, tree),
       areas: await areaSummaries(db, tree),
       recent: (await recentWork(db, tree, null, 10)).filter((item) => !running.has(item.nodeId) && !listed.has(item.nodeId)).slice(0, 8),
@@ -82,6 +83,13 @@ export default function HomeScreen() {
       }) : null}
       {data ? <SleepCard state={data.sleep} act={act} /> : null}
       <NotifyPrompt running={Boolean(data?.sessions.some((session) => session.status !== "paused"))} />
+
+      {data?.overdue.length ? <>
+        <Section title={`Overdue · ${data.overdue.length}`} />
+        <Text style={ui.muted}>Done puts the time on your timeline. Skipped leaves it unrecorded.</Text>
+        {data.overdue.slice(0, 5).map((item) => <PlannedRow key={item.key} item={item} tree={data.tree} act={act} movable />)}
+        {data.overdue.length > 5 ? <Text style={ui.muted}>{data.overdue.length - 5} more appear as these are marked.</Text> : null}
+      </> : null}
 
       {data?.steps.length ? <>
         <Section title="Next steps" />

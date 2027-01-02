@@ -3,8 +3,9 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import type { PlannedItem } from "./views";
 
 import {
-  cancelLocalSchedule, createLocalRecurrenceRule, createLocalSchedule, listLocalOccurrences, listLocalRecurrenceRules,
-  materializeLocalOccurrences, rescheduleLocalOccurrence, updateLocalOccurrence, updateLocalRecurrenceRuleStatus,
+  cancelLocalSchedule, closeLocalSchedule, createLocalRecurrenceRule, createLocalSchedule, listLocalOccurrences, listLocalRecurrenceRules,
+  listLocalSchedules, listSessionsInRange, materializeLocalOccurrences, recordPastSession, rescheduleLocalOccurrence, updateLocalOccurrence,
+  updateLocalRecurrenceRuleStatus,
 } from "./repository";
 import { askToNotify, cancelOccurrenceReminder, cancelScheduleReminder, reconcileScheduledReminders, scheduleLocalScheduleReminder, scheduleOccurrenceReminder } from "../notifications";
 
@@ -53,7 +54,88 @@ export async function materializeUpcoming(db: SQLiteDatabase): Promise<void> {
   if (await count() > before) await reconcileScheduledReminders(db);
 }
 
+/** What is planned for an item now, for telling and for editing. One item has one plan. */
+export interface CurrentPlan {
+  kind: NonNullable<PlanInput["kind"]>; at: string; minutes: number; repeat: Repeat; interval: number; weekdays: number[];
+  until: string | null; periodEnd: string | null; targetHours: number | null; reminderOffsetSeconds: number | null;
+}
+
+export async function currentPlan(db: SQLiteDatabase, nodeId: string): Promise<CurrentPlan | null> {
+  const rule = (await listLocalRecurrenceRules(db)).filter((item) => item.nodeId === nodeId && item.status === "active").at(-1);
+  if (rule) {
+    const time = rule.localTime ?? "09:00";
+    const next = (await listLocalOccurrences(db, undefined, undefined, nodeId))
+      .find((item) => item.recurrenceRuleId === rule.id && item.status === "pending" && item.scheduledStartAt);
+    return {
+      kind: "block", at: next?.scheduledStartAt ?? new Date(`${localDate(new Date())}T${time}`).toISOString(),
+      minutes: Math.round((rule.durationSeconds ?? 3600) / 60), repeat: rule.frequency === "custom" ? "weekly" : rule.frequency as Repeat,
+      interval: rule.interval, weekdays: rule.byWeekday ?? [], until: rule.endDate, periodEnd: null, targetHours: null,
+      reminderOffsetSeconds: rule.reminderOffsetSeconds,
+    };
+  }
+  const item = (await listLocalSchedules(db)).filter((entry) => entry.nodeId === nodeId && entry.status === "active")
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1);
+  if (!item) return null;
+  const at = item.plannedStartAt ?? item.deadlineAt ?? (item.plannedStartDate ? new Date(`${item.plannedStartDate}T00:00`).toISOString() : null);
+  if (!at) return null;
+  const reminder = await db.getFirstAsync<{ fire_at: string }>(
+    "SELECT fire_at FROM reminders WHERE schedule_id = ? AND status <> 'cancelled' AND status <> 'dismissed'", item.id);
+  const longer = item.targetDurationSeconds !== null || Boolean(item.plannedEndDate && item.plannedEndDate !== item.plannedStartDate);
+  return {
+    kind: item.scheduleKind === "deadline" ? "deadline" : item.plannedStartAt ? "block" : longer ? "period" : "day",
+    at, minutes: item.plannedStartAt && item.plannedEndAt ? Math.round((Date.parse(item.plannedEndAt) - Date.parse(item.plannedStartAt)) / 60_000) : 60,
+    repeat: "none", interval: 1, weekdays: [], until: null,
+    periodEnd: item.plannedEndDate, targetHours: item.targetDurationSeconds ? item.targetDurationSeconds / 3600 : null,
+    reminderOffsetSeconds: reminder ? Math.max(0, Math.round((Date.parse(at) - Date.parse(reminder.fire_at)) / 1000)) : null,
+  };
+}
+
+/** The plan in one line, such as "Weekly · Mon 5 Jan, 10:00 AM". */
+export function planLabel(plan: CurrentPlan): string {
+  const at = new Date(plan.at);
+  const day = at.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+  const time = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (plan.repeat !== "none") {
+    const unit = { daily: "day", weekly: "week", monthly: "month" }[plan.repeat];
+    return `${plan.interval > 1 ? `Every ${plan.interval} ${unit}s` : `Every ${unit}`} at ${time} · next ${day}`;
+  }
+  if (plan.kind === "day") return `On ${day}`;
+  if (plan.kind === "deadline") return `Due ${day}, ${time}`;
+  if (plan.kind === "period") return `${day} to ${new Date(`${plan.periodEnd}T00:00`).toLocaleDateString([], { day: "numeric", month: "short" })}`;
+  return `${day}, ${time}`;
+}
+
+const planned = async (db: SQLiteDatabase, nodeId: string) => ({
+  schedules: (await listLocalSchedules(db)).filter((item) => item.nodeId === nodeId && item.status === "active").map((item) => item.id),
+  rules: (await listLocalRecurrenceRules(db)).filter((item) => item.nodeId === nodeId && item.status !== "ended").map((item) => item.id),
+});
+
+/** Ends the given plans. Times already past and still open stay, waiting to be marked. */
+async function withdraw(db: SQLiteDatabase, old: Awaited<ReturnType<typeof planned>>): Promise<void> {
+  for (const id of old.schedules) await removeSchedule(db, id);
+  for (const id of old.rules) {
+    await updateLocalRecurrenceRuleStatus(db, id, "ended");
+    const rows = await db.getAllAsync<{ id: string }>("SELECT id FROM task_occurrences WHERE recurrence_rule_id = ? AND status = 'pending'", id);
+    for (const row of rows) await finishOccurrence(db, row.id, "dismissed");
+  }
+}
+
+export async function removePlan(db: SQLiteDatabase, nodeId: string): Promise<void> {
+  await listLocalOccurrences(db); // marks what is already past as overdue first
+  await withdraw(db, await planned(db, nodeId));
+}
+
+/** Schedules an item, replacing whatever was planned for it before. */
 export async function planItem(db: SQLiteDatabase, input: PlanInput): Promise<string> {
+  await listLocalOccurrences(db);
+  const old = await planned(db, input.nodeId);
+  // The new plan is saved first, so a rejected one leaves the old plan untouched.
+  const message = await addPlan(db, input);
+  await withdraw(db, old);
+  return message;
+}
+
+async function addPlan(db: SQLiteDatabase, input: PlanInput): Promise<string> {
   const end = new Date(input.start.getTime() + input.durationMinutes * 60_000);
   const kind = input.kind ?? "block";
   if (input.repeat === "none") {
@@ -156,40 +238,26 @@ export async function reschedule(db: SQLiteDatabase, item: PlannedItem, start: D
   if (fireAt) await scheduleLocalScheduleReminder(db, id, item.title, fireAt);
 }
 
-/**
- * Changes a repeating plan from one occurrence onwards: the old rule ends, its
- * pending occurrences from that day are withdrawn and the new plan replaces them.
- * Earlier occurrences and finished ones are left alone.
- */
-export async function changeFromHere(db: SQLiteDatabase, occurrenceId: string, input: PlanInput): Promise<string> {
-  const from = await db.getFirstAsync<{ recurrence_rule_id: string; scheduled_date: string | null; scheduled_start_at: string | null }>(
-    "SELECT recurrence_rule_id, scheduled_date, scheduled_start_at FROM task_occurrences WHERE id = ?", occurrenceId,
-  );
-  if (!from) throw new Error("That occurrence no longer exists.");
-  const rows = await db.getAllAsync<{ id: string }>(
-    `SELECT id FROM task_occurrences WHERE recurrence_rule_id = ? AND status IN ('pending', 'overdue')
-       AND COALESCE(scheduled_date, substr(scheduled_start_at, 1, 10)) >= ?`,
-    from.recurrence_rule_id, from.scheduled_date ?? from.scheduled_start_at!.slice(0, 10),
-  );
-  // Save the new plan first, so a rejected one leaves the old plan untouched.
-  const message = await planItem(db, input);
-  await updateLocalRecurrenceRuleStatus(db, from.recurrence_rule_id, "ended");
-  for (const row of rows) await finishOccurrence(db, row.id, "dismissed");
-  return message;
-}
-
 export async function finishOccurrence(db: SQLiteDatabase, id: string, status: "completed" | "skipped" | "dismissed"): Promise<void> {
   await cancelOccurrenceReminder(db, id);
   await updateLocalOccurrence(db, id, status);
 }
 
-/** Ends a repeating schedule; past occurrences stay as history. */
-export async function stopRepeating(db: SQLiteDatabase, nodeId: string): Promise<void> {
-  for (const rule of await listLocalRecurrenceRules(db)) {
-    if (rule.nodeId !== nodeId || rule.status === "ended") continue;
-    await updateLocalRecurrenceRuleStatus(db, rule.id, "ended");
-    for (const occurrence of await listLocalOccurrences(db, new Date().toISOString(), undefined, nodeId)) {
-      if (occurrence.status === "pending") await finishOccurrence(db, occurrence.id, "skipped");
+/**
+ * Settles a planned time that has passed. Done records that time on the timeline,
+ * unless work on the item was already tracked in it. Skipped records nothing.
+ */
+export async function settlePlanned(db: SQLiteDatabase, item: PlannedItem, outcome: "done" | "skipped"): Promise<void> {
+  const end = item.end ? Date.parse(item.end) : null;
+  if (outcome === "done" && !item.allDay && !item.period && !item.deadline && end !== null && end <= Date.now()) {
+    const segments = (await listSessionsInRange(db, item.at, item.end!))
+      .flatMap((session) => session.segments.map((segment) => ({ ...segment, nodeId: session.nodeId })))
+      .filter((segment) => Date.parse(segment.startedAt) < end && Date.parse(segment.endedAt ?? new Date().toISOString()) > Date.parse(item.at));
+    if (!segments.some((segment) => segment.nodeId === item.nodeId)) {
+      await recordPastSession(db, { nodeId: item.nodeId, mode: segments.some((segment) => segment.mode === "focus") ? "background" : "focus", startedAt: item.at, endedAt: item.end! });
     }
   }
+  if (item.source === "occurrence") return finishOccurrence(db, item.id, outcome === "done" ? "completed" : "skipped");
+  await cancelScheduleReminder(db, item.id);
+  await closeLocalSchedule(db, item.id, outcome === "done" ? "superseded" : "cancelled");
 }

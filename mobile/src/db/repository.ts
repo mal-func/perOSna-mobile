@@ -2186,7 +2186,9 @@ export async function updateLocalSchedule(
   });
 }
 
-export async function cancelLocalSchedule(db: SQLiteDatabase, scheduleId: string): Promise<void> {
+export const cancelLocalSchedule = (db: SQLiteDatabase, scheduleId: string) => closeLocalSchedule(db, scheduleId, "cancelled");
+/** "superseded" is a plan that was carried out. */
+export async function closeLocalSchedule(db: SQLiteDatabase, scheduleId: string, status: "cancelled" | "superseded"): Promise<void> {
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
     const row = await transaction.getFirstAsync<{ node_id: string | null }>(
@@ -2195,12 +2197,12 @@ export async function cancelLocalSchedule(db: SQLiteDatabase, scheduleId: string
     );
     if (!row) throw new Error("Active schedule not found.");
     await transaction.runAsync(
-      "UPDATE planning_schedules SET status = 'cancelled', updated_at = ? WHERE id = ? AND status = 'active'",
-      timestamp, scheduleId,
+      "UPDATE planning_schedules SET status = ?, updated_at = ? WHERE id = ? AND status = 'active'",
+      status, timestamp, scheduleId,
     );
     await appendChange(transaction, {
       id: uuid(), entityType: "planning_schedule", entityId: scheduleId, operation: "transition",
-      payload: { id: scheduleId, status: "cancelled" }, eventType: "schedule_cancelled",
+      payload: { id: scheduleId, status }, eventType: status === "cancelled" ? "schedule_cancelled" : "schedule_completed",
       occurredAt: timestamp, nodeId: row.node_id,
     });
   });
