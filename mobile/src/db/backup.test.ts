@@ -41,6 +41,7 @@ class FakeSQLite {
       const row = (this.tables.get(statusTable[1]!) ?? []).find((item) => item.id === values[0]);
       return row ? [{ status: row.status }] as T[] : [];
     }
+    if (sql.includes("'$.purged'")) return [];
     // Hierarchy normalisation has its own real-SQLite tests.
     if (/FROM memory_(nodes ORDER BY|relationships WHERE relationship_type IN)/.test(sql)) return [];
     throw new Error(`Unsupported query: ${sql}`);

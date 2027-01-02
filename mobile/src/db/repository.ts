@@ -988,13 +988,18 @@ export async function archiveNode(db: SQLiteDatabase, nodeId: string): Promise<v
 }
 
 /** Soft-delete a primary item and its descendants while preserving every historical row. */
+/**
+ * Removes an item and everything inside it for good. Notes, files, checkpoints,
+ * connections and tracked time are erased. Money and other resource records stay,
+ * pointing at a nameless marker, so balances remain correct.
+ */
 export async function deleteNode(db: SQLiteDatabase, nodeId: string): Promise<void> {
   const timestamp = now();
   await withLocalTransaction(db, async (transaction) => {
     const root = await transaction.getFirstAsync<{ node_type: string; title: string; status: string }>(
       "SELECT node_type, title, status FROM memory_nodes WHERE id = ?", nodeId,
     );
-    if (!root || root.status !== "active") throw new Error("Active item not found.");
+    if (!root || root.title === PURGED_TITLE && root.status === "deleted") throw new Error("Item not found.");
     if (!["life_area", "activity", "action", "task", "note", "idea"].includes(root.node_type)) {
       throw new Error("Only life areas, activities, actions and notes can be deleted here.");
     }
@@ -1006,14 +1011,10 @@ export async function deleteNode(db: SQLiteDatabase, nodeId: string): Promise<vo
        )
        SELECT n.id, n.node_type, n.title, n.status
          FROM memory_nodes n JOIN subtree s ON s.id = n.id
-        WHERE n.status <> 'deleted'`,
+ `,
       nodeId,
     );
     for (const item of descendants) {
-      await transaction.runAsync(
-        "UPDATE memory_nodes SET status = 'deleted', updated_at = ? WHERE id = ?",
-        timestamp, item.id,
-      );
       const schedules = await transaction.getAllAsync<{ id: string }>(
         "SELECT id FROM planning_schedules WHERE node_id = ? AND status = 'active'", item.id,
       );
@@ -1062,14 +1063,7 @@ export async function deleteNode(db: SQLiteDatabase, nodeId: string): Promise<vo
           eventType: "reminder_cancelled", occurredAt: timestamp, nodeId: item.id,
         });
       }
-      await appendChange(transaction, {
-        id: uuid(), entityType: "node", entityId: item.id, operation: "delete",
-        payload: {
-          id: item.id, status: "deleted", nodeType: item.node_type, title: item.title,
-          deletedRootId: nodeId, deletedRootTitle: root.title, previousStatus: item.status,
-        },
-        eventType: "node_deleted", occurredAt: timestamp, nodeId: item.id,
-      });
+      await purgeNode(transaction, item.id, timestamp);
     }
   });
 }
@@ -1077,11 +1071,81 @@ export async function deleteNode(db: SQLiteDatabase, nodeId: string): Promise<vo
 export interface DeletedItem { id: string; title: string; type: string; deletedAt: string; }
 
 /** The items that were deleted directly; what went with them comes back with them. */
+const PURGED_TITLE = "Deleted item";
+
+// The history tables are append-only; erasing is the one case that lifts that.
+const guard = (table: string, short: string, verb: "update" | "delete") =>
+  `CREATE TRIGGER IF NOT EXISTS ${short}_no_${verb} BEFORE ${verb.toUpperCase()} ON ${table}
+   BEGIN SELECT RAISE(ABORT, '${table} are append-only'); END;`;
+
+async function purgeNode(transaction: SQLiteDatabase, id: string, timestamp: string): Promise<void> {
+  const ids = async (sql: string, ...params: string[]) =>
+    (await transaction.getAllAsync<{ id: string }>(sql, ...params)).map((row) => row.id);
+  const sessions = await ids("SELECT id FROM tracking_sessions WHERE node_id = ?", id);
+  const parts = [
+    id, ...sessions,
+    ...await ids("SELECT id FROM tracking_session_segments WHERE session_id IN (SELECT id FROM tracking_sessions WHERE node_id = ?)", id),
+    ...await ids("SELECT id FROM node_checkpoints WHERE node_id = ?", id),
+    ...await ids("SELECT id FROM node_attachments WHERE node_id = ?", id),
+    ...await ids("SELECT id FROM memory_relationships WHERE (source_id = ? OR target_id = ?) AND relationship_type NOT IN ('contains', 'part of')", id, id),
+  ];
+  const list = JSON.stringify(parts);
+
+  await transaction.execAsync("DROP TRIGGER IF EXISTS domain_events_no_update; DROP TRIGGER IF EXISTS tracking_corrections_no_delete;");
+  for (const table of ["tracking_session_corrections", "tracking_focus_group_memberships", "tracking_session_segments"]) {
+    await transaction.runAsync(`DELETE FROM ${table} WHERE session_id IN (SELECT id FROM tracking_sessions WHERE node_id = ?)`, id);
+  }
+  for (const table of ["tracking_sessions", "node_attachments", "node_checkpoints", "action_people", "item_action_links"]) {
+    await transaction.runAsync(`DELETE FROM ${table} WHERE node_id = ?`, id);
+  }
+  // Parent links stay: they hold no content, and resource totals still roll up through them.
+  await transaction.runAsync("DELETE FROM memory_relationships WHERE (source_id = ? OR target_id = ?) AND relationship_type NOT IN ('contains', 'part of')", id, id);
+  await transaction.runAsync("UPDATE task_occurrences SET status = 'dismissed', updated_at = ? WHERE node_id = ? AND status <> 'dismissed'", timestamp, id);
+  await transaction.runAsync("UPDATE budget_allocations SET status = 'removed', updated_at = ? WHERE node_id = ?", timestamp, id);
+  await transaction.runAsync(
+    `UPDATE memory_nodes SET title = ?, description = NULL, status = 'deleted', updated_at = ?,
+       properties_json = CASE WHEN json_extract(properties_json, '$.starterCategory') THEN '{"purged":true,"starterCategory":true}' ELSE '{"purged":true}' END
+     WHERE id = ?`, PURGED_TITLE, timestamp, id);
+  // The logs keep that something happened, not what it said.
+  await transaction.runAsync(
+    `UPDATE domain_events SET metadata_json = '{"purged":true}'
+      WHERE node_id = ? OR entity_id IN (SELECT value FROM json_each(?)) OR session_id IN (SELECT value FROM json_each(?))`,
+    id, list, list);
+  await transaction.runAsync(
+    `UPDATE change_log SET payload_json = json_object('id', entity_id, 'purged', 1) WHERE entity_id IN (SELECT value FROM json_each(?))`, list);
+  await transaction.execAsync(guard("domain_events", "domain_events", "update") + guard("tracking_session_corrections", "tracking_corrections", "delete"));
+  await appendChange(transaction, {
+    id: uuid(), entityType: "node", entityId: id, operation: "delete",
+    payload: { id, status: "deleted", purged: true },
+    eventType: "node_purged", occurredAt: timestamp, nodeId: id,
+  });
+}
+
+export interface ArchivedItem { id: string; title: string; type: string; archivedAt: string }
+export async function listArchived(db: SQLiteDatabase): Promise<ArchivedItem[]> {
+  return db.getAllAsync<ArchivedItem>(
+    "SELECT id, title, node_type AS type, updated_at AS archivedAt FROM memory_nodes WHERE status = 'archived' ORDER BY updated_at DESC");
+}
+export async function unarchiveNode(db: SQLiteDatabase, nodeId: string): Promise<void> {
+  const timestamp = now();
+  await withLocalTransaction(db, async (transaction) => {
+    const current = await transaction.getFirstAsync<{ node_type: string; title: string }>(
+      "SELECT node_type, title FROM memory_nodes WHERE id = ? AND status = 'archived'", nodeId);
+    if (!current) throw new Error("Archived item not found.");
+    await transaction.runAsync("UPDATE memory_nodes SET status = 'active', updated_at = ? WHERE id = ?", timestamp, nodeId);
+    await appendChange(transaction, {
+      id: uuid(), entityType: "node", entityId: nodeId, operation: "transition",
+      payload: { id: nodeId, status: "active", nodeType: current.node_type, title: current.title },
+      eventType: "node_restored", occurredAt: timestamp, nodeId,
+    });
+  });
+}
 export async function listDeleted(db: SQLiteDatabase): Promise<DeletedItem[]> {
   return db.getAllAsync<DeletedItem>(
     `SELECT n.id, n.title, n.node_type AS type, MAX(e.occurred_at) AS deletedAt
        FROM memory_nodes n JOIN domain_events e ON e.node_id = n.id AND e.event_type = 'node_deleted'
       WHERE n.status = 'deleted' AND json_extract(e.metadata_json, '$.deletedRootId') = n.id
+        AND json_extract(n.properties_json, '$.purged') IS NULL
       GROUP BY n.id ORDER BY deletedAt DESC`);
 }
 

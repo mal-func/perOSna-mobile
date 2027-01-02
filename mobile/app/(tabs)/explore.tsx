@@ -4,7 +4,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { Text, View } from "react-native";
 import { calculateTrackingMetrics } from "@perosna/domain";
 
-import { DeletedItems } from "../../src/components/DeletedItems";
+import { PutAway } from "../../src/components/PutAway";
 import { CoverTile } from "../../src/components/Cover";
 import { AddRow, Chip, color, Row, Screen, ui, useData, when } from "../../src/components/ui";
 import { createNode, restoreNode } from "../../src/db/repository";
@@ -57,7 +57,7 @@ export default function ExploreScreen() {
       {data?.archived.length ? <Chip label={`${showArchived ? "Hide" : "Show"} archived (${data.archived.length})`} onPress={() => setShowArchived(!showArchived)} /> : null}
       {showArchived ? data?.archived.map((node) => <Row key={node.id} title={node.title} onPress={() => open(node.id)}
         right={<Chip label="Restore" onPress={() => void act(() => restoreNode(db, node.id))} />} />) : null}
-      <DeletedItems />
+      <PutAway />
     </Screen>
   );
 }

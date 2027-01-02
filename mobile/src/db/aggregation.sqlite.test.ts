@@ -53,7 +53,7 @@ describe("aggregation at each level", () => {
   it("names a deleted action as removed wherever its history is shown", async () => {
     const { db, jog } = await world();
     await deleteNode(db, jog);
-    expect(describeNode(await loadTree(db), jog)).toEqual({ title: "Uncategorised", removed: true, path: "Removed action: Jog" });
+    expect(describeNode(await loadTree(db), jog)).toEqual({ title: "Uncategorised", removed: true, path: "Removed action" });
   });
 });
 

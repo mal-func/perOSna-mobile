@@ -57,7 +57,7 @@ describe("starter life areas", () => {
     );
     expect(areas).toHaveLength(DEFAULT_LIFE_AREAS.length);
     expect(areas.find((area) => area.id === deleted!.id)?.status).toBe("deleted");
-    expect(areas.find((area) => area.id === deleted!.id)?.title).toBe("Research");
+    expect(areas.find((area) => area.id === deleted!.id)?.title).toBe("Deleted item");
   });
 
   it("does not add starter categories to an existing database with user-created life areas", async () => {
@@ -72,7 +72,7 @@ describe("starter life areas", () => {
 });
 
 describe("deleting hierarchy categories", () => {
-  it("soft-deletes a life area and all descendants, cancels future planning, and preserves history as unclassified", async () => {
+  it("deletes a life area and all descendants for good, cancels planning, erases tracked time and keeps resource records", async () => {
     const adapter = await testDatabase(9);
     const db = adapter.asExpoDatabase();
     const area = await createNode(db, { title: "Research", nodeType: "life_area" });
@@ -136,14 +136,13 @@ describe("deleting hierarchy categories", () => {
     expect(await db.getAllAsync<{ status: string }>("SELECT status FROM reminders WHERE id IN ('rem-schedule', 'rem-occurrence')"))
       .toEqual([{ status: "cancelled" }, { status: "cancelled" }]);
 
-    const retained = await listSessionsInRange(db, session!.started_at, end);
-    expect(retained).toHaveLength(1);
-    expect(retained[0]!.nodeId).toBe(action);
-    const metrics = await getTrackingMetricsForRange(db, session!.started_at, end);
-    expect(metrics.focusSeconds).toBe(0);
-    expect(metrics.grossTrackedSeconds).toBe(0);
-    expect(metrics.unassignedSeconds).toBe(60);
-    expect(metrics.unassignedIntervals).toHaveLength(1);
+    expect(await listSessionsInRange(db, session!.started_at, end)).toEqual([]);
+    expect(await db.getFirstAsync("SELECT COUNT(*) AS count FROM tracking_session_segments")).toEqual({ count: 0 });
+    const words = await db.getAllAsync<{ text: string }>(
+      "SELECT metadata_json AS text FROM domain_events UNION ALL SELECT payload_json FROM change_log");
+    expect(words.filter((row) => row.text.includes("Read paper"))).toEqual([]);
+    // The history stays append-only afterwards.
+    await expect(db.runAsync("UPDATE domain_events SET metadata_json = '{}'")).rejects.toThrow("append-only");
 
     const tree = await loadTree(db);
     const report = await resourceReport(db, tree, null);
@@ -151,10 +150,7 @@ describe("deleting hierarchy categories", () => {
     expect(childrenOf(tree, null, "life_area").map((node) => node.id)).toContain(siblingArea);
     expect(childrenOf(tree, null, "life_area").map((node) => node.id)).not.toContain(area);
     expect(await recentWork(db, tree, null)).toEqual([]);
-    const deletedEvents = await db.getAllAsync<{ event_type: string }>(
-      "SELECT event_type FROM domain_events WHERE event_type = 'node_deleted'",
-    );
-    expect(deletedEvents).toHaveLength(3);
+    expect(await db.getFirstAsync("SELECT COUNT(*) AS count FROM domain_events WHERE event_type = 'node_purged'")).toEqual({ count: 3 });
   });
 
   it("deleting an activity removes its actions but leaves its life area and sibling activity active", async () => {
@@ -183,5 +179,23 @@ describe("deleting hierarchy categories", () => {
     expect(tree.get(area)?.status).toBe("active");
     expect(tree.get(activity)?.status).toBe("active");
     expect(tree.get(action)?.status).toBe("deleted");
+  });
+});
+
+describe("erasing notes for good", () => {
+  it("does not bring them back from an older backup", async () => {
+    const db = (await testDatabase(10)).asExpoDatabase();
+    const area = await createNode(db, { title: "Home", nodeType: "life_area" });
+    const activity = await createNode(db, { title: "Garden", nodeType: "activity", parentId: area });
+    const action = await createNode(db, { title: "Weeding", nodeType: "action", parentId: activity });
+    const note = await createNode(db, { title: "Secret seeds", description: "under the shed", nodeType: "note", parentId: action });
+    await startLocalSession(db, { nodeId: action, title: "Weeding", mode: "focus" });
+    const backup = await exportLocalBackup(db);
+    await deleteNode(db, action);
+    await importLocalBackup(db, backup);
+    expect(await db.getFirstAsync("SELECT title, description, status FROM memory_nodes WHERE id = ?", note))
+      .toEqual({ title: "Deleted item", description: null, status: "deleted" });
+    expect(await db.getFirstAsync("SELECT COUNT(*) AS count FROM tracking_sessions")).toEqual({ count: 0 });
+    expect(await db.getFirstAsync("SELECT COUNT(*) AS count FROM memory_relationships WHERE relationship_type NOT IN ('contains', 'part of') AND (source_id = ? OR target_id = ?)", action, action)).toEqual({ count: 0 });
   });
 });

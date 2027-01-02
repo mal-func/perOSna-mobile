@@ -95,6 +95,22 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
     for (const session of await transaction.getAllAsync<{ id: string; status: string }>("SELECT id, status FROM tracking_sessions")) {
       localSessions.set(session.id, session.status);
     }
+    // What was deleted for good here does not come back from an older backup.
+    const purged = new Set((await transaction.getAllAsync<{ id: string }>(
+      "SELECT id FROM memory_nodes WHERE status = 'deleted' AND json_extract(properties_json, '$.purged') = 1")).map((row) => row.id));
+    const purgedSessions = new Set<string>();
+    const belongsToPurged = (table: string, row: BackupRow): boolean => {
+      if (table === "memory_nodes") return purged.has(String(row.id));
+      if (table === "memory_relationships") {
+        return !["contains", "part of"].includes(String(row.relationship_type)) && (purged.has(String(row.source_id)) || purged.has(String(row.target_id)));
+      }
+      if (["tracking_sessions", "node_attachments", "node_checkpoints"].includes(table) && purged.has(String(row.node_id))) {
+        if (table === "tracking_sessions") purgedSessions.add(String(row.id));
+        return true;
+      }
+      return ["tracking_session_segments", "tracking_focus_group_memberships", "tracking_session_corrections"].includes(table)
+        && purgedSessions.has(String(row.session_id));
+    };
     for (const table of TABLES) {
       const rows = (backup.tables[table] ?? []) as BackupRow[];
       if (!rows.length) continue;
@@ -103,6 +119,7 @@ export async function importLocalBackup(db: SQLiteDatabase, raw: string): Promis
       for (const source of rows) {
         if (Object.keys(source).some((key) => !allowed.has(key))) throw new Error(`Unknown column in ${table}.`);
         const row = remapOccurrence(source, occurrenceIds);
+        if (belongsToPurged(table, row)) { skipped += 1; continue; }
 
         // Deletion is a tombstone: when a backup carries it, it must also
         // remove an already-present local copy from active views.

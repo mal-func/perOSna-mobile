@@ -25,10 +25,10 @@ export function ItemMenu({ node, description, accent, hasPhoto, act, reload }: {
     setOpen(null);
     Alert.alert(
       category ? "Delete this category and its contents?" : "Delete this item?",
-      "It will disappear from active views. Its tracked time stays in the timeline as Uncategorised, labelled with what was removed. Future schedules and reminders are cancelled. You can restore the item later from the bottom of Explore.",
+      "This is permanent. Its notes, files, connections and tracked time are erased, and plans and reminders are cancelled. Money and other resource records stay so balances remain correct. To keep the option of bringing it back, archive it instead.",
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: () => void act(async () => {
+        { text: "Delete for good", style: "destructive", onPress: () => void act(async () => {
           await deleteNode(db, node.id);
           router.back();
           await reconcileScheduledReminders(db);
@@ -38,7 +38,7 @@ export function ItemMenu({ node, description, accent, hasPhoto, act, reload }: {
   };
   const archive = () => {
     setOpen(null);
-    Alert.alert("Archive this item?", "It is hidden from active views. Its history stays.", [
+    Alert.alert("Archive this item?", "It is hidden from active views and keeps everything. Bring it back any time from the bottom of Explore.", [
       { text: "Cancel", style: "cancel" },
       { text: "Archive", style: "destructive", onPress: () => void act(() => archiveNode(db, node.id)).then((ok) => { if (ok) router.back(); }) },
     ]);
